@@ -78,8 +78,8 @@ NUMPY_MKL_PINS = (
         "25e3dcfa3c325950e4802f29ff3cb7c598b4e6fef46591d8f322015e0b9c27c3",
     ),
     (
-        "mkl-service==2.8.0",
-        "5cdc96f8038f3fd4ed30f39705750244ace0cb800ec761736c4752c2fd08bb43",
+        "mkl-service==2.9.0",
+        "b052fb0e16ed4a48ebd3a653d5649c2e86dd7901fe895b3573bb516c7899d04a",
     ),
 )
 

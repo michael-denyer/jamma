@@ -58,7 +58,7 @@ class MemoryPlan:
 
     One figure per phase of the run and their maximum. Pure: the gating call
     sites read ``available_gb`` once themselves and hand both figures to
-    ``memory.require``.
+    ``ExecutableAssociationPlan.require``.
     """
 
     total_peak_gb: float
@@ -168,6 +168,23 @@ class ExecutableAssociationPlan:
             association_gb=association_gb,
         )
 
+    def require(
+        self, quote: MemoryPlan, *, available_gb: float, operation: str
+    ) -> None:
+        """Raise ``MemoryError`` unless the quote's peak passes this plan's ceilings.
+
+        Every gate on a whole association run comes here with a quote from
+        ``price``, whose ``eigen`` argument and the plan's own kinship shape
+        and mode select the phases the peak covers.
+        """
+        memory.require(
+            quote.total_peak_gb,
+            available_gb,
+            operation,
+            budget_gb=self.mem_budget_gb,
+            resident_gb=self.resident_gb,
+        )
+
     def _kinship_phase_gb(self, kinship: KinshipShape) -> float:
         """Peak while the kinship matrix is read or accumulated."""
         if kinship.loaded:
@@ -254,16 +271,17 @@ class ExecutableAssociationPlan:
 
 
 def _quote_fits(plan: ExecutableAssociationPlan, *, available_gb: float) -> bool:
-    """Apply the same two ceilings as ``memory.require`` to the association phase.
+    """Apply the plan's ceilings to the association phase alone.
 
     Narrowing the chunk or the phenotype group moves only that phase. The
     kinship, eigen, and statistics figures are fixed by the sample counts,
     so the preflight gates them once on the whole quote.
     """
-    required_gb = plan.price(eigen=None).association_gb
-    within_budget = plan.mem_budget_gb is None or required_gb <= plan.mem_budget_gb
-    return within_budget and memory.fits(
-        max(0.0, required_gb - plan.resident_gb), available_gb
+    return memory.admits(
+        plan.price(eigen=None).association_gb,
+        available_gb=available_gb,
+        budget_gb=plan.mem_budget_gb,
+        resident_gb=plan.resident_gb,
     )
 
 

@@ -258,12 +258,10 @@ def plan_loco_passes(
     )
     if max_batch_chrs is not None:
         batch_size = min(batch_size, max_batch_chrs)
-    if batch_size > 1 and (
-        not memory.fits(fixed_gb + batch_size * retained.matrix_gb, available_gb)
-        or (
-            budget_gb is not None
-            and fixed_gb + batch_size * retained.matrix_gb > budget_gb
-        )
+    if batch_size > 1 and not memory.admits(
+        fixed_gb + batch_size * retained.matrix_gb,
+        available_gb=available_gb,
+        budget_gb=budget_gb,
     ):
         batch_size -= 1
     return _LocoPassPlan(

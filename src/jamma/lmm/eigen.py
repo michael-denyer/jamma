@@ -233,14 +233,15 @@ def eigendecompose_kinship_in_scope(
     if retained_gb and not plan.no_vendor:
         plan = plan._replace(required_gb=plan.required_gb + retained_gb)
     required_gb = plan.required_gb
-    incremental_gb = max(0.0, required_gb - k_resident_gb)
 
     # Warn when the chosen DSYEVD peak may exceed available memory and no DSYEVR
     # fallback exists (potential OOM at the real allocation).
     if (
         not plan.no_vendor
         and not plan.use_dsyevr
-        and not memory.fits(incremental_gb, available_gb)
+        and not memory.admits(
+            required_gb, available_gb=available_gb, resident_gb=k_resident_gb
+        )
     ):
         logger.warning(
             f"DSYEVD peak ({required_gb:.1f}GB) may exceed available memory "

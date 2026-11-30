@@ -64,10 +64,11 @@ def plan_loco_workers(
             eigen_plan.required_gb, association_gb
         )
 
-    def fits(workers: int) -> bool:
-        peak = retained.while_consuming_gb + consumer(workers)
-        return (budget_gb is None or peak <= budget_gb) and memory.fits(
-            peak, available_gb
+    def admits(workers: int) -> bool:
+        return memory.admits(
+            retained.while_consuming_gb + consumer(workers),
+            available_gb=available_gb,
+            budget_gb=budget_gb,
         )
 
     # Monotone search keeps even an unbounded environment request cheap and
@@ -75,7 +76,7 @@ def plan_loco_workers(
     low, high = 1, requested + 1
     while low + 1 < high:
         middle = (low + high) // 2
-        if fits(middle):
+        if admits(middle):
             low = middle
         else:
             high = middle

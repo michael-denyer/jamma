@@ -2,7 +2,7 @@
 
 ``lmm.association_plan.ExecutableAssociationPlan.price`` owns the run's
 quote. This module holds what every layer shares: the machine read
-(``available_ram_gb``), the gate (``fits``, ``require``) that compares a
+(``available_ram_gb``), the gate (``admits``, ``require``) that compares a
 price against it, and the shape-only size (``array_gb``) the quote is
 built from.
 """
@@ -70,10 +70,36 @@ def margin_gb(peak_gb: float) -> float:
 def fits(required_gb: float, available_gb: float) -> bool:
     """Whether *required_gb* plus the margin fits in *available_gb*.
 
-    The one inequality every memory gate spells: strict, with the margin
-    taken of the requirement, never of the machine.
+    The RAM inequality under ``admits``: strict, with the margin taken of
+    the requirement, never of the machine.
     """
     return (required_gb + margin_gb(required_gb)) < available_gb
+
+
+def admits(
+    required_gb: float,
+    *,
+    available_gb: float,
+    budget_gb: float | None = None,
+    resident_gb: float = 0.0,
+) -> bool:
+    """Whether a peak of *required_gb* passes both of the run's ceilings.
+
+    The one admission predicate: every memory gate and every planner that
+    sizes against the machine asks it. ``budget_gb`` bounds the whole peak.
+    Free RAM need only cover what is not already resident, so
+    ``resident_gb`` is credited against the RAM check alone.
+
+    Args:
+        required_gb: Estimated peak requirement.
+        available_gb: What the system reports free.
+        budget_gb: User-set ceiling in GB, or None for no ceiling.
+        resident_gb: Storage already resident and included in required_gb.
+    """
+    # ``not >`` rather than ``<=``: the public kinship and eigen functions take
+    # an unvalidated budget, and a NaN one has always been ignored, not refused.
+    within_budget = budget_gb is None or not required_gb > budget_gb
+    return within_budget and fits(max(0.0, required_gb - resident_gb), available_gb)
 
 
 def headroom_gb(available_gb: float) -> float:
@@ -121,18 +147,21 @@ def require(
     Raises:
         MemoryError: Naming which ceiling failed, and how to override.
     """
-    over_budget = budget_gb is not None and required_gb > budget_gb
-    incremental_gb = max(0.0, required_gb - resident_gb)
-    insufficient = not fits(incremental_gb, available_gb)
-    if not over_budget and not insufficient:
+    if admits(
+        required_gb,
+        available_gb=available_gb,
+        budget_gb=budget_gb,
+        resident_gb=resident_gb,
+    ):
         return
 
-    if over_budget:
+    if budget_gb is not None and required_gb > budget_gb:
         message = (
             f"Estimated memory ({required_gb:.1f}GB) for {operation} exceeds "
             f"budget ({budget_gb}GB). Use --no-check-memory to override."
         )
     else:
+        incremental_gb = max(0.0, required_gb - resident_gb)
         margin = margin_gb(incremental_gb)
         message = (
             f"Insufficient memory for {operation}. "

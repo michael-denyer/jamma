@@ -16,9 +16,10 @@ kinship matrix while maintaining numerical equivalence with GEMMA.
 from __future__ import annotations
 
 import numpy as np
+from numpy.typing import ArrayLike
 
 
-def impute_and_center(X: np.ndarray) -> np.ndarray:
+def impute_and_center(X: ArrayLike) -> np.ndarray:
     """Impute missing values to SNP mean and center.
 
     When X is a writable NumPy array, operates in-place for zero-copy
@@ -49,9 +50,17 @@ def impute_and_center(X: np.ndarray) -> np.ndarray:
     """
     # nanmean materializes a float copy of the entire input. Reduce through
     # boolean masks instead, keeping scratch to two bytes per genotype.
+    inplace = isinstance(X, np.ndarray) and X.flags.writeable
+    X = np.asarray(X)
+    if not np.issubdtype(X.dtype, np.inexact):
+        X = X.astype(np.float64)
+        inplace = True  # The conversion owns its new buffer.
     nan_mask = np.isnan(X)
     observed = ~nan_mask
     counts = observed.sum(axis=0)
+    col_min = np.min(X, axis=0, initial=np.inf, where=observed)
+    col_max = np.max(X, axis=0, initial=-np.inf, where=observed)
+    constant = (counts == 0) | ((col_min == col_max) & np.isfinite(col_min))
     sums = np.sum(X, axis=0, where=observed)
     mean_dtype = sums.dtype if np.issubdtype(sums.dtype, np.inexact) else np.float64
     snp_means = np.divide(
@@ -63,14 +72,19 @@ def impute_and_center(X: np.ndarray) -> np.ndarray:
     snp_means = np.nan_to_num(snp_means, nan=0.0)
 
     # In-place path: writable numpy arrays avoid an O(N*M) copy
-    if isinstance(X, np.ndarray) and X.flags.writeable:
+    if inplace:
         np.copyto(X, snp_means, where=nan_mask)
         X -= snp_means
+        if np.any(constant):
+            X[..., constant] = 0.0
         return X
 
     # Copy-based path for immutable or non-writable arrays
     X_imputed = np.where(nan_mask, snp_means, X)
-    return X_imputed - snp_means
+    centered = X_imputed - snp_means
+    if np.any(constant):
+        centered[..., constant] = 0.0
+    return centered
 
 
 def impute_center_and_standardize(X: np.ndarray) -> np.ndarray:

@@ -162,21 +162,25 @@ int wald_stats(
 
     double f_stat = (p.P_yy - Px_yy) * tau;
 
+    /* Guard against non-finite beta/SE or NaN/-inf f_stat from pathological
+     * Px_yy / tau. Positive +inf f_stat on a finite exact fit is valid and
+     * maps to z = 0 -> p = 0.0 in f_to_pvalue, matching stats.py. */
+    if (isnan(f_stat) || f_stat == -INFINITY ||
+        !isfinite(beta) || !isfinite(se)) {
+        *beta_out   = (double)NAN;
+        *se_out     = (double)NAN;
+        *f_stat_out = (double)NAN;
+        return 0;
+    }
+
     *beta_out   = beta;
     *se_out     = se;
     *f_stat_out = f_stat;
-
-    /* Guard against non-finite results from pathological Px_yy / tau.
-     * Without this, NaN f_stat passes is_valid=1 to f_to_pvalue, which
-     * clamps NaN to 1e-10 and returns a bogus near-1 p-value. */
-    if (!isfinite(f_stat) || !isfinite(beta) || !isfinite(se))
-        return 0;
-
     return 1;
 }
 
 /* Score statistics. Returns 1 if valid, 0 if degenerate (P_xx <= 0,
- * P_yy < 0, Px_yy < 0, or any output non-finite), which sets all three
+ * P_yy < 0, Px_yy < 0, or beta/se/f_stat invalid), which sets all three
  * outputs to NaN. */
 int score_stats(
     pab_terms_t p,
@@ -185,6 +189,12 @@ int score_stats(
     double *beta_out, double *se_out, double *f_stat_out
 )
 {
+    /* The final Schur update may square P_xy before dividing by P_xx.
+     * Recover its residual when that intermediate product overflowed. */
+    if (p.Px_yy == -INFINITY && p.P_xx > 0.0 && isfinite(p.P_yy)) {
+        double projection = p.P_xy / sqrt(p.P_xx);
+        p.Px_yy = p.P_yy - projection * projection;
+    }
     if (p.P_xx <= 0.0 || p.P_yy < 0.0 || p.Px_yy < 0.0) {
         *beta_out   = (double)NAN;
         *se_out     = (double)NAN;
@@ -203,9 +213,21 @@ int score_stats(
                             : variance_beta;
     double se = sqrt(variance_safe);
 
-    double f_stat = (double)n_samples * (p.P_xy * p.P_xy) / (P_yy * p.P_xx);
+    double numerator = (double)n_samples * (p.P_xy * p.P_xy);
+    double denominator = P_yy * p.P_xx;
+    double f_stat;
+    if (isfinite(numerator) && isfinite(denominator) && denominator > 0.0 &&
+        (numerator != 0.0 || p.P_xy == 0.0)) {
+        f_stat = numerator / denominator;
+    } else {
+        /* For finite projections the correlation is bounded by one even
+         * when their unscaled products overflow or underflow. */
+        double correlation = (p.P_xy / sqrt(p.P_xx)) / sqrt(P_yy);
+        f_stat = (double)n_samples * correlation * correlation;
+    }
 
-    if (!isfinite(f_stat) || !isfinite(beta) || !isfinite(se)) {
+    if (!isfinite(f_stat) || !isfinite(P_yy) || !isfinite(p.P_xx) ||
+        !isfinite(beta) || !isfinite(se)) {
         *beta_out   = (double)NAN;
         *se_out     = (double)NAN;
         *f_stat_out = (double)NAN;

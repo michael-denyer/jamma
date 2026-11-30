@@ -385,3 +385,39 @@ class TestErrorMessageDifferentiation:
             max_threads=1,
         )
         assert kernel.compute_chunk(np.zeros((1, 8)), 1, 0) is expected
+
+
+@pytest.mark.tier0
+def test_mode4_boundary_hits_do_not_double_count_or_include_nan_snps():
+    from jamma.lmm.chunk_runner_numpy import _count_lambda_boundary_hits
+
+    arrays = {
+        "lambdas": np.array([1e-5, 1e-5]),
+        "lambdas_mle": np.array([1e-5, 0.5]),
+        "logls": np.array([-10.0, np.nan]),
+    }
+    n_at_lmin, n_at_lmax = _count_lambda_boundary_hits(
+        mode=MODE_SPECS[4], arrays=arrays, l_min=1e-5, l_max=1e5
+    )
+    assert n_at_lmin == 1
+    assert n_at_lmax == 0
+
+
+@pytest.mark.tier1
+def test_run_lmm_loco_populates_timing():
+    from jamma.genotype.dataset import GenotypeDataset
+    from jamma.io.plink import read_fam_phenotypes
+    from jamma.lmm.loco import run_lmm_loco
+    from jamma.lmm.schema import LmmConfig
+    from tests.fixture_paths import LOCO
+    from tests.support import require_fixture
+
+    require_fixture(LOCO.bed, LOCO.bim, LOCO.fam)
+    res = run_lmm_loco(
+        dataset=GenotypeDataset.open_plink(LOCO.bfile),
+        phenotypes=read_fam_phenotypes(LOCO.fam),
+        config=LmmConfig(check_memory=False, show_progress=False),
+    )
+    assert res.timing.processed == res.n_tested
+    assert res.timing.processed > 0
+    assert res.timing.compute_s > 0.0

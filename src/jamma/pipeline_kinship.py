@@ -149,7 +149,8 @@ def compute_kinship(config: PipelineConfig, mode: Literal[1, 2]) -> KinshipResul
 
     kinship_s = time.perf_counter() - t_kinship
 
-    kinship_base = config.output_dir / f"{config.output_prefix}.cXX.txt"
+    kinship_ext = "cXX.txt" if mode == 1 else "sXX.txt"
+    kinship_base = config.output_dir / f"{config.output_prefix}.{kinship_ext}"
     kinship_path = write_kinship_matrix(K, kinship_base, legacy_text=config.legacy_text)
     logger.info(f"Kinship matrix written to {kinship_path}")
     n_out = K.shape[0]

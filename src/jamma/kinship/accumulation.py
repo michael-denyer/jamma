@@ -34,6 +34,12 @@ def validate_valid_indices(valid_indices: np.ndarray, n_samples: int) -> None:
     Raises:
         ValueError: If indices are empty, out of bounds, duplicated, or unsorted.
     """
+    if (
+        not isinstance(valid_indices, np.ndarray)
+        or valid_indices.ndim != 1
+        or not np.issubdtype(valid_indices.dtype, np.integer)
+    ):
+        raise ValueError("valid_indices must be a 1-D integer numpy array")
     if len(valid_indices) == 0:
         raise ValueError("valid_indices must not be empty")
     if valid_indices.min() < 0 or valid_indices.max() >= n_samples:

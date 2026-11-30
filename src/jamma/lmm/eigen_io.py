@@ -38,6 +38,7 @@ from jamma.utils.atomic_publish import AtomicOutput
 from jamma.utils.npy_cache import (
     read_array_artifact,
     save_npy_atomic,
+    sidecar_npy_path,
     write_npy_cache,
 )
 
@@ -55,7 +56,7 @@ def _npy_cache_path(txt_path: Path) -> Path:
 
     .eigenU.txt → .eigenU.npy, .eigenD.txt → .eigenD.npy
     """
-    return txt_path.with_suffix(".npy")
+    return sidecar_npy_path(txt_path)
 
 
 def _checked_shape(data: np.ndarray, *, what: str, ndim: int, path: Path) -> np.ndarray:
@@ -213,6 +214,14 @@ def read_eigen_files(
             f"the current filtering."
         )
 
+    if not np.all(np.isfinite(eigenvalues)):
+        raise ValueError(f"Eigenvalue file contains non-finite value(s): {eigenD_path}")
+    for start in range(0, n_rows, 256):
+        if not np.all(np.isfinite(eigenvectors[start : start + 256])):
+            raise ValueError(
+                f"Eigenvector file contains non-finite value(s): {eigenU_path}"
+            )
+
     n_negative = int(np.sum(eigenvalues < 0))
     if n_negative > 0:
         raise ValueError(
@@ -286,7 +295,7 @@ def _write_array(
             array, _npy_cache_path(path), source_mtime_ns=path.stat().st_mtime_ns
         )
     else:
-        npy_path = path.with_suffix(".npy")
+        npy_path = sidecar_npy_path(path)
         logger.info(f"Writing {what} to {npy_path}")
         save_npy_atomic(array, npy_path)
 

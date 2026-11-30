@@ -575,3 +575,42 @@ def test_rejects_index_size_shorter_than_the_header(tmp_path: Path):
 
     with pytest.raises(BgenFormatError, match=r"rs0.*header overruns"):
         _first_block(dataset)
+
+
+def test_rejects_non_sqlite_bgi_as_format_error(tmp_path: Path):
+    files = write_bgen(tmp_path / "badbgi.bgen", _probs())
+    files.bgi.write_bytes(b"not a sqlite database")
+
+    with pytest.raises(BgenFormatError):
+        _open(files)
+
+
+def test_rejects_sample_block_len_under_8(tmp_path: Path):
+    files = write_bgen(tmp_path / "short_sblk.bgen", _probs())
+    data = bytearray(files.bgen.read_bytes())
+    (header_len,) = struct.unpack_from("<I", data, 4)
+    # Sample block starts at 4 + header_len; set block_len = 4 (< 8)
+    struct.pack_into("<I", data, 4 + header_len, 4)
+    files.bgen.write_bytes(bytes(data))
+
+    with pytest.raises(BgenFormatError, match="sample identifier block"):
+        _open(files)
+
+
+def test_rejects_corrupt_zstd_payload_as_format_error(tmp_path: Path):
+    files = write_bgen(tmp_path / "badzstd.bgen", _probs(1), compression="zstd")
+    raw = files.bgen.read_bytes()
+    assert b"\x28\xb5\x2f\xfd" in raw
+    files.bgen.write_bytes(raw.replace(b"\x28\xb5\x2f\xfd", b"XXXX", 1))
+    dataset = _open(files)
+
+    with pytest.raises(BgenFormatError, match=r"rs0"):
+        _first_block(dataset)
+
+
+def test_rejects_bgi_negative_or_past_eof_offsets(tmp_path: Path):
+    files = write_bgen(tmp_path / "badoff.bgen", _probs())
+    _sql(files.bgi, "UPDATE Variant SET file_start_position = 9999999 WHERE rsid='rs1'")
+
+    with pytest.raises(BgenFormatError):
+        _open(files)

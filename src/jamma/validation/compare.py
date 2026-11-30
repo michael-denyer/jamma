@@ -103,12 +103,18 @@ def compare_arrays(
 
     atol_eff: float | np.ndarray = atol
     if floor is not None:
-        atol_eff = atol + np.nan_to_num(floor, nan=0.0)
-    close = np.isclose(actual, expected, rtol=rtol, atol=atol_eff, equal_nan=True)
-    abs_diff = np.abs(actual - expected)
+        atol_eff = atol + np.nan_to_num(floor, nan=0.0, posinf=0.0, neginf=0.0)
+    paired_nan = np.isnan(actual) & np.isnan(expected)
+    has_inf = np.isinf(actual) | np.isinf(expected)
+    close = (
+        np.isclose(actual, expected, rtol=rtol, atol=atol_eff, equal_nan=True)
+        & ~has_inf
+    )
+    with np.errstate(invalid="ignore", over="ignore"):
+        abs_diff = np.where(paired_nan, 0.0, np.abs(actual - expected))
     if exempt is not None:
         close |= exempt
-        abs_diff[exempt] = 0.0
+        abs_diff = np.where(exempt, 0.0, abs_diff)
     if bool(np.all(close)):
         # Passed - compute stats anyway for reporting
         max_abs_diff = float(np.max(abs_diff))
@@ -132,21 +138,29 @@ def compare_arrays(
         )
 
     else:
-        max_abs_diff = float(np.max(abs_diff))
+        failing_flat = np.flatnonzero(~close)
+        failing_diffs = abs_diff.ravel()[failing_flat]
+        nonfinite_fail = ~np.isfinite(failing_diffs)
+        if np.any(nonfinite_fail):
+            local_worst = int(np.flatnonzero(nonfinite_fail)[0])
+            max_abs_diff = np.inf
+        else:
+            local_worst = int(np.argmax(failing_diffs))
+            max_abs_diff = float(np.max(abs_diff))
 
-        # Find location of worst absolute difference
-        # Convert numpy int64 to plain int for cleaner display/serialization
-        worst_idx_raw = np.unravel_index(np.argmax(abs_diff), abs_diff.shape)
-        worst_idx = tuple(int(i) for i in worst_idx_raw)
+        worst_flat = int(failing_flat[local_worst])
+        worst_idx = tuple(int(i) for i in np.unravel_index(worst_flat, abs_diff.shape))
 
-        # Relative difference at worst location
+        # Relative difference across non-exempt differences
         with np.errstate(divide="ignore", invalid="ignore"):
             rel_diff = abs_diff / np.abs(expected)
-        rel_diff = np.where(np.isfinite(rel_diff), rel_diff, np.inf)
+        rel_diff = np.where(
+            abs_diff == 0.0, 0.0, np.where(np.isfinite(rel_diff), rel_diff, np.inf)
+        )
         if exempt is not None:
-            rel_diff[exempt] = 0.0
-        max_rel_diff = float(np.max(rel_diff))
-        failed_indices = tuple(int(i) for i in np.flatnonzero(~close))
+            rel_diff = np.where(exempt, 0.0, rel_diff)
+        max_rel_diff = np.inf if np.any(nonfinite_fail) else float(np.max(rel_diff))
+        failed_indices = tuple(int(i) for i in failing_flat)
 
         return ComparisonResult(
             passed=False,
@@ -632,11 +646,16 @@ def compare_assoc_results(
         )
         return AssocComparisonResult(len(actual), {"n_snps": count_result}, ())
 
-    mismatched = tuple(
-        f"{i}:{a.rs}!={e.rs}"
-        for i, (a, e) in enumerate(zip(actual, expected, strict=True))
-        if a.rs != e.rs
-    )
+    mismatched_list: list[str] = []
+    for i, (a, e) in enumerate(zip(actual, expected, strict=True)):
+        if a.rs != e.rs:
+            mismatched_list.append(f"{i}:{a.rs}!={e.rs}")
+        else:
+            for meta_field in ("chr", "ps", "n_miss", "allele1", "allele0"):
+                av, ev = getattr(a, meta_field), getattr(e, meta_field)
+                if av != ev:
+                    mismatched_list.append(f"{i}:{a.rs}:{meta_field}={av}!={ev}")
+    mismatched = tuple(mismatched_list)
 
     def _plain(field: str, rtol: float, atol: float = config.atol) -> ComparisonResult:
         return compare_arrays(

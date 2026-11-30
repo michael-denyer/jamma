@@ -25,10 +25,11 @@
  */
 
 #define NPY_NO_DEPRECATED_API NPY_1_7_API_VERSION
+#include <numpy/arrayobject.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
-#include <numpy/arrayobject.h>
 #include "jlinalg.h"
 
 static int eigh_dsyevr(npy_intp N, double *K, double *eigenvalues, double *eigenvectors,
@@ -67,6 +68,7 @@ int jlinalg_eigh_c(npy_intp N, double *K, npy_intp ldk, double *eigenvalues, dou
     if (ldk != N || ldz != N) return JLINALG_EXT_BAD_STRIDE;
 
     if (N == 1) {
+        if (!isfinite(K[0])) return 1;
         eigenvalues[0] = K[0];
         eigenvectors[0] = 1.0;
         if (status) status->driver_used = JLINALG_DRIVER_NONE;

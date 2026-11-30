@@ -7,6 +7,7 @@ price against it, and the shape-only size (``array_gb``) the quote is
 built from.
 """
 
+import numpy as np
 import psutil
 
 
@@ -16,6 +17,22 @@ def array_gb(*shape: int) -> float:
     for dim in shape:
         total *= dim
     return total / 1e9
+
+
+def resident_array_gb(array: np.ndarray | None) -> float:
+    """Credit dense in-memory input storage already included in a float64 quote.
+
+    File-backed pages can be reclaimable and broadcasts can alias one element
+    many times. Only credit contiguous storage backed by a NumPy allocation.
+    """
+    if array is None or not array.flags.forc:
+        return 0.0
+    owner = array
+    while isinstance(owner.base, np.ndarray):
+        owner = owner.base
+    if not owner.flags.owndata:
+        return 0.0
+    return min(array.nbytes / 1e9, array_gb(*array.shape))
 
 
 def block_working_set_gb(n_rows: int, n_cols: int) -> float:
@@ -79,6 +96,7 @@ def require(
     operation: str = "operation",
     *,
     budget_gb: float | None = None,
+    resident_gb: float = 0.0,
 ) -> None:
     """Raise ``MemoryError`` when *required_gb* does not fit the run's ceiling.
 
@@ -98,12 +116,14 @@ def require(
         available_gb: What the system reports free.
         operation: Description of what needed the memory, for the message.
         budget_gb: User-set ceiling in GB, or None for no ceiling.
+        resident_gb: Storage already resident and included in required_gb.
 
     Raises:
         MemoryError: Naming which ceiling failed, and how to override.
     """
     over_budget = budget_gb is not None and required_gb > budget_gb
-    insufficient = not fits(required_gb, available_gb)
+    incremental_gb = max(0.0, required_gb - resident_gb)
+    insufficient = not fits(incremental_gb, available_gb)
     if not over_budget and not insufficient:
         return
 
@@ -113,11 +133,11 @@ def require(
             f"budget ({budget_gb}GB). Use --no-check-memory to override."
         )
     else:
-        margin = margin_gb(required_gb)
+        margin = margin_gb(incremental_gb)
         message = (
             f"Insufficient memory for {operation}. "
-            f"Need {required_gb:.1f}GB (+{margin:.1f}GB margin = "
-            f"{required_gb + margin:.1f}GB), but only {available_gb:.1f}GB "
+            f"Need {incremental_gb:.1f}GB (+{margin:.1f}GB margin = "
+            f"{incremental_gb + margin:.1f}GB), but only {available_gb:.1f}GB "
             f"available. Use --no-check-memory to override, or use a machine "
             f"with more RAM."
         )

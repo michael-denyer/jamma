@@ -101,10 +101,10 @@ def test_all_exports_present():
 
 @pytest.mark.skipif(not HAS_C_EXTENSION, reason="reports the compiled extension")
 def test_abi_version():
-    """ABI_VERSION is 19 after plumbing eigh's driver parameter through."""
+    """ABI 20 exposes keyword arguments for native SNP statistics."""
     from jamma.jlinalg import ABI_VERSION
 
-    assert ABI_VERSION == 19, f"Expected ABI_VERSION=19, got {ABI_VERSION}"
+    assert ABI_VERSION == 20, f"Expected ABI_VERSION=20, got {ABI_VERSION}"
 
 
 def test_dgemm_exported():

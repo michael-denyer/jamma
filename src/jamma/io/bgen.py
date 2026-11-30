@@ -119,7 +119,10 @@ def read_bgen_header(path: Path) -> BgenHeader:
                 f"{path}: header length {header_len} is outside 20..{offset}"
             )
         fh.seek(header_len)
-        (flags,) = struct.unpack("<I", fh.read(4))
+        flags_raw = fh.read(4)
+        if len(flags_raw) != 4:
+            raise BgenFormatError(f"{path}: truncated before header flags")
+        (flags,) = struct.unpack("<I", flags_raw)
         compression = flags & 0x3
         layout = (flags >> 2) & 0xF
         if layout != 2:
@@ -146,7 +149,14 @@ def _read_sample_block(
     fh, path: Path, header_len: int, offset: int, n_samples: int
 ) -> np.ndarray:
     fh.seek(4 + header_len)
-    block_len, n_block = struct.unpack("<2I", fh.read(8))
+    hdr = fh.read(8)
+    if len(hdr) != 8:
+        raise BgenFormatError(f"{path}: truncated sample identifier block header")
+    block_len, n_block = struct.unpack("<2I", hdr)
+    if block_len < 8:
+        raise BgenFormatError(
+            f"{path}: sample identifier block length {block_len} is smaller than 8"
+        )
     if block_len + header_len > offset:
         raise BgenFormatError(f"{path}: sample identifier block overruns the data")
     if n_block != n_samples:
@@ -155,11 +165,26 @@ def _read_sample_block(
             f"header says {n_samples}"
         )
     data = fh.read(block_len - 8)
+    if len(data) != block_len - 8:
+        raise BgenFormatError(f"{path}: truncated sample identifier block")
     ids, pos = [], 0
     for _ in range(n_samples):
+        if pos + 2 > len(data):
+            raise BgenFormatError(f"{path}: sample identifier block truncated")
         (length,) = struct.unpack_from("<H", data, pos)
-        ids.append(data[pos + 2 : pos + 2 + length].decode())
+        if pos + 2 + length > len(data):
+            raise BgenFormatError(f"{path}: sample identifier overruns sample block")
+        try:
+            ids.append(data[pos + 2 : pos + 2 + length].decode())
+        except UnicodeDecodeError:
+            raise BgenFormatError(
+                f"{path}: sample identifier is not valid UTF-8"
+            ) from None
         pos += 2 + length
+    if pos != len(data):
+        raise BgenFormatError(
+            f"{path}: sample identifier block has {len(data) - pos} trailing bytes"
+        )
     return np.array(ids, dtype=str)
 
 
@@ -216,11 +241,15 @@ def read_bgi(path: Path) -> BgenIndex:
     Raises:
         BgenFormatError: If any variant has other than two alleles.
     """
-    con = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
+    try:
+        con = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
+    except sqlite3.DatabaseError as exc:
+        raise BgenFormatError(f"{path}: invalid .bgi SQLite index: {exc}") from exc
     try:
         bad = con.execute(
             "SELECT rsid, chromosome, position, number_of_alleles FROM Variant "
-            "WHERE number_of_alleles != 2 ORDER BY file_start_position LIMIT 1"
+            "WHERE number_of_alleles != 2 OR number_of_alleles IS NULL "
+            "ORDER BY file_start_position LIMIT 1"
         ).fetchone()
         if bad is not None:
             rsid, chrom, pos, n_alleles = bad
@@ -233,14 +262,27 @@ def read_bgi(path: Path) -> BgenIndex:
             "file_start_position, size_in_bytes FROM Variant "
             "ORDER BY file_start_position"
         ).fetchall()
+    except sqlite3.DatabaseError as exc:
+        raise BgenFormatError(f"{path}: invalid .bgi SQLite index: {exc}") from exc
     finally:
         con.close()
     columns = list(zip(*rows, strict=True)) if rows else [()] * 7
     chrom, pos, rsid, allele1, allele2, offset, size = columns
+    for col_name, vals in (
+        ("chromosome", chrom),
+        ("position", pos),
+        ("allele1", allele1),
+        ("allele2", allele2),
+        ("file_start_position", offset),
+        ("size_in_bytes", size),
+    ):
+        if any(v is None for v in vals):
+            raise BgenFormatError(f"{path}: NULL value in Variant.{col_name}")
+    rsid_clean = ["" if r is None else str(r) for r in rsid]
     return BgenIndex(
         variants=SnpMeta(
             chr=np.array(chrom, dtype=str),
-            rs=np.array(rsid, dtype=str),
+            rs=np.array(rsid_clean, dtype=str),
             pos=np.array(pos, dtype=np.int64),
             a1=np.array(allele1, dtype=str),
             a0=np.array(allele2, dtype=str),
@@ -250,11 +292,24 @@ def read_bgi(path: Path) -> BgenIndex:
     )
 
 
-def _variant_id_at(fd: int, offset: int) -> str:
+def _variant_id_at(bgen: Path, fd: int, offset: int) -> str:
     # The variant id is the first field, so filling an rsid never reads the
     # rest of the variant block.
-    (length,) = struct.unpack("<H", os.pread(fd, 2, offset))
-    return os.pread(fd, length, offset + 2).decode()
+    len_bytes = os.pread(fd, 2, offset)
+    if len(len_bytes) != 2:
+        raise BgenFormatError(f"{bgen}: truncated variant header at offset {offset}")
+    (length,) = struct.unpack("<H", len_bytes)
+    raw = os.pread(fd, length, offset + 2)
+    if len(raw) != length:
+        raise BgenFormatError(
+            f"{bgen}: truncated variant identifier at offset {offset}"
+        )
+    try:
+        return raw.decode()
+    except UnicodeDecodeError:
+        raise BgenFormatError(
+            f"{bgen}: variant identifier at offset {offset} is not valid UTF-8"
+        ) from None
 
 
 class _VariantHeader(NamedTuple):
@@ -438,15 +493,24 @@ class BgenReader:
             payloads.append(payload)
             lengths.append(inflated)
         if self._inflate is not None:
-            payloads = [self._inflate(p) for p in payloads]
-            for i, (payload, inflated) in enumerate(
+            inflated_payloads: list[bytes] = []
+            for i, (raw_payload, inflated) in enumerate(
                 zip(payloads, lengths, strict=True)
             ):
-                if len(payload) != inflated:
+                try:
+                    decompressed = self._inflate(raw_payload)
+                except Exception as exc:
+                    raise BgenFormatError(
+                        f"{self._bgen}: variant {self._describe(int(columns[i]))}: "
+                        f"corrupt zstd data ({exc})"
+                    ) from exc
+                if len(decompressed) != inflated:
                     raise BgenFormatError(
                         f"{self._bgen}: variant {self._describe(int(columns[i]))}: "
                         "zstd data does not inflate to the declared length"
                     )
+                inflated_payloads.append(decompressed)
+            payloads = inflated_payloads
         failure = decode(
             payloads,
             np.array(lengths, dtype=np.int64)
@@ -529,6 +593,11 @@ class BgenReader:
             )
         if self._header.compression == 0:
             return blob[p:], c
+        if c < 4:
+            raise BgenFormatError(
+                f"{self._bgen}: variant {self._describe(column)} compressed "
+                f"payload length {c} is smaller than 4"
+            )
         (inflated,) = struct.unpack_from("<I", blob, p)
         # BGEN's largest bit depth, 32, bounds the data at 10 + N + 2*N*32/8
         # bytes; a larger declared length is corrupt and would size the C
@@ -617,6 +686,18 @@ def open_bgen_reader(
             f"{bgi} indexes {len(index.offset)} variants, {bgen} header has "
             f"{header.n_variants}"
         )
+    if header.n_variants > 0:
+        file_size = bgen.stat().st_size
+        if (
+            np.any(index.offset < header.variant_start)
+            or np.any(index.offset > file_size)
+            or np.any(index.size < 1)
+            or np.any(index.size > file_size - index.offset)
+            or np.any(index.size[:-1] > np.diff(index.offset))
+        ):
+            raise BgenFormatError(
+                f"{bgi}: variant block offsets or sizes are out of bounds for {bgen}"
+            )
     if header.sample_ids is not None and not np.array_equal(header.sample_ids, iid):
         first = int(np.flatnonzero(header.sample_ids != iid)[0])
         raise BgenFormatError(
@@ -642,7 +723,7 @@ def _fill_empty_rsids(bgen: Path, index: BgenIndex) -> BgenIndex:
     fd = os.open(bgen, os.O_RDONLY)
     try:
         for i in empty:
-            rs[i] = _variant_id_at(fd, int(index.offset[i]))
+            rs[i] = _variant_id_at(bgen, fd, int(index.offset[i]))
     finally:
         os.close(fd)
     v = index.variants

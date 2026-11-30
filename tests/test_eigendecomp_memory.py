@@ -571,3 +571,43 @@ class TestEigendecomposeKinshipMemoryLineNamesTheDriver:
         assert line.startswith("Eigendecomp memory (numpy): "), line
         assert "JLINALG_NO_VENDOR_LAPACK" not in line, line
         assert "no vendor DSYEVD or DSYEVR" in line, line
+
+
+@pytest.mark.tier0
+def test_eigendecompose_does_not_double_count_resident_kinship(monkeypatch):
+    """Resident K is credited, so live free RAM only needs required_gb - K.nbytes."""
+    from jamma.core import memory
+    from jamma.lmm.eigen import plan_eigen_driver_for_machine
+
+    n = 200
+    K = np.eye(n, dtype=np.float64)
+    k_gb = K.nbytes / 1e9
+    plan = plan_eigen_driver_for_machine(n, 64.0, budget_gb=None, inplace_blocker=None)
+    incremental_gb = plan.required_gb - k_gb
+    # Free RAM covers incremental_gb + margin, NOT plan.required_gb + margin
+    free_bytes = int((incremental_gb * 1.15) * 1e9)
+    assert not memory.fits(plan.required_gb, free_bytes / 1e9)
+    use_fake_psutil(
+        monkeypatch, available=free_bytes, total=free_bytes * 2, rss=100, vms=200
+    )
+
+    evals, evecs = eigendecompose_kinship(
+        K.copy(), check_memory=True, eigen_plan=plan, show_progress=False
+    )
+    assert evals.shape == (n,)
+    assert evecs.shape == (n, n)
+
+
+def test_readonly_kinship_budget_includes_lapack_input_copy(monkeypatch):
+    from jamma import jlinalg
+
+    # LAPACK needs writable scratch for K as well as its eigenvector output.
+    monkeypatch.setattr(jlinalg, "blas_has_dsyevd", False)
+    monkeypatch.setattr(jlinalg, "blas_has_dsyevr", True)
+    monkeypatch.delenv("JLINALG_NO_VENDOR_LAPACK", raising=False)
+    k = np.eye(100)
+    k.flags.writeable = False
+    with pytest.raises(MemoryError, match="budget"):
+        eigendecompose_kinship(
+            k, mem_budget=dsyevr_peak_gb(100) + k.nbytes / 2e9, show_progress=False
+        )

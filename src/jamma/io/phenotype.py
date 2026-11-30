@@ -18,12 +18,16 @@ def phenotype_values(tokens: np.ndarray) -> np.ndarray:
     """Parse phenotype strings to float64, NaN where a token marks missing.
 
     Raises:
-        ValueError: If a token is neither missing nor a number.
+        ValueError: If a token is neither missing nor a finite number.
     """
     values = tokens.copy()
     missing = np.isin(values, MISSING_PHENOTYPE_TOKENS)
     values[missing] = "0"
     phenotypes = values.astype(np.float64)
+    if np.any(np.isinf(phenotypes)):
+        raise ValueError(
+            "Phenotype values must be finite numbers or missing ('-9', 'NA', 'nan')"
+        )
     phenotypes[missing] = np.nan
     return phenotypes
 
@@ -36,7 +40,7 @@ def read_phenotype_table(path: Path) -> np.ndarray:
             different column counts.
     """
     try:
-        table = np.loadtxt(path, dtype=str, ndmin=2)
+        table = np.loadtxt(path, dtype=str, ndmin=2, comments=None)
     except (ValueError, OSError) as e:
         raise ValueError(f"Failed to read phenotype file {path}: {e}") from e
     if table.size == 0:
@@ -48,8 +52,10 @@ def phenotype_file_column(table: np.ndarray, column: int) -> np.ndarray:
     """Return phenotype ``column`` (1-based) of a table ``read_phenotype_table`` read.
 
     Raises:
-        ValueError: If the table has fewer columns than ``column``.
+        ValueError: If ``column < 1`` or the table has fewer columns than ``column``.
     """
+    if column < 1:
+        raise ValueError(f"phenotype column must be >= 1, got {column}")
     n_cols = table.shape[1]
     if column > n_cols:
         raise ValueError(

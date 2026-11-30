@@ -253,6 +253,8 @@ class TestFusedParity:
         bad_utg = utg_t.reshape(utg_t.shape[0], 1, utg_t.shape[1])
         with pytest.raises(ValueError, match="utg_t"):
             accel.require().compute_lmm_chunk_c(ws, bad_utg, 1)
+        result = accel.require().compute_lmm_chunk_c(ws, utg_t, 1)
+        assert len(result["betas"]) == len(utg_t)
 
     def test_fused_workspace_refcount(self, fused_data):
         """UtW and Uty arrays not garbage collected while workspace alive."""

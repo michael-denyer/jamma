@@ -107,3 +107,9 @@ class TestResolveSnpListToIndices:
 
         with pytest.raises(ValueError, match="No SNPs from the list matched"):
             resolve_snp_list_to_indices(snp_ids, bim_sids)
+
+    def test_resolve_snp_list_keeps_all_duplicate_occurrences(self):
+        """Duplicate requested RS IDs in BIM retain all matching column indices."""
+        bim_sids = np.array(["rs001", "rs_dup", "rs002", "rs_dup", "rs003"])
+        result = resolve_snp_list_to_indices({"rs_dup", "rs003"}, bim_sids)
+        np.testing.assert_array_equal(result, [1, 3, 4])

@@ -118,6 +118,11 @@ def write_matrix_parallel(
             otherwise (default: physical CPU count capped at 32).
         min_rows_for_parallel: Row threshold for parallel path (default 500).
     """
+    if n_workers is None:
+        n_workers = default_worker_count()
+    if n_workers < 1:
+        raise ValueError(f"n_workers must be >= 1, got {n_workers}")
+
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -132,11 +137,6 @@ def write_matrix_parallel(
             np.savetxt(publish_tmp, matrix, fmt=fmt, delimiter=delimiter)
         return
 
-    if n_workers is None:
-        n_workers = default_worker_count()
-    if n_workers < 1:
-        raise ValueError(f"n_workers must be >= 1, got {n_workers}")
-
     logger.info(
         f"Writing {n_rows}x{n_cols} matrix to {path.resolve()} ({n_workers} workers)"
     )
@@ -147,8 +147,10 @@ def write_matrix_parallel(
             write_native_matrix(matrix, path, n_workers, formatter)
             return
 
-    # Ensure contiguous float64 for memmap compatibility
-    matrix = np.ascontiguousarray(matrix, dtype=np.float64)
+    # Preserve numeric/boolean dtypes (e.g. int64 > 2^53 with fmt="%d") for memmap;
+    # coerce object/other dtypes to float64.
+    target_dtype = matrix.dtype if matrix.dtype.kind in "fiub" else np.float64
+    matrix = np.ascontiguousarray(matrix, dtype=target_dtype)
 
     rows_per_chunk = max(100, n_rows // n_workers)
 

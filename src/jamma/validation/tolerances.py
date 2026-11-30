@@ -161,9 +161,11 @@ class ToleranceConfig:
             beta_se_floor=1e-5,
             se_rtol=1e-6,
             pvalue_rtol=1e-5,
+            p_lrt_rtol=5e-4,
             kinship_rtol=1e-10,
             logl_rtol=1e-7,
             lambda_rtol=1e-5,
+            lambda_boundary=LambdaBoundaryPolicy(rtol=1e-5),
             atol=1e-14,
         )
 
@@ -183,8 +185,10 @@ class ToleranceConfig:
             beta_se_floor=1e-3,  # 10x looser than default (1e-4)
             se_rtol=1e-4,  # 10x looser than default (1e-5)
             pvalue_rtol=1e-3,  # 10x looser than default (1e-4)
+            p_lrt_rtol=5e-2,  # 10x looser than default (5e-3)
             kinship_rtol=1e-6,  # 100x looser than default (1e-8)
             logl_rtol=1e-5,  # 10x looser than default (1e-6)
             lambda_rtol=2e-4,  # 10x looser than default (2e-5)
+            lambda_boundary=LambdaBoundaryPolicy(rtol=2e-4),
             atol=1e-10,  # 100x looser than default (1e-12)
         )

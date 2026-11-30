@@ -230,11 +230,15 @@ def _batch_golden_section_bracket_numpy(
     coarse_a = a.copy()
     coarse_b = b.copy()
 
+    def _safe_eval(log_lams: np.ndarray) -> np.ndarray:
+        vals = compute_batch_fn(log_lams)
+        return np.where(np.isnan(vals), -np.inf, vals)
+
     # Initial probe points
     c = b - phi * (b - a)
     d = a + phi * (b - a)
-    fc = compute_batch_fn(c)
-    fd = compute_batch_fn(d)
+    fc = _safe_eval(c)
+    fd = _safe_eval(d)
 
     # Golden section iterations (Python for loop, vectorized over SNPs)
     for _ in range(n_iter):
@@ -245,7 +249,7 @@ def _batch_golden_section_bracket_numpy(
         new_c = new_b - phi * (new_b - new_a)
         new_d = new_a + phi * (new_b - new_a)
 
-        new_logl = compute_batch_fn(np.where(keep_left, new_c, new_d))
+        new_logl = _safe_eval(np.where(keep_left, new_c, new_d))
         new_fc = np.where(keep_left, new_logl, fd)
         new_fd = np.where(keep_left, fc, new_logl)
 
@@ -387,4 +391,5 @@ def golden_section_optimize_lambda_mle_numpy(
             n_cvt, values, eigenvalues, Uab_batch[indices]
         ),
     )
+    log_opt = np.where(np.all(np.isnan(grid_logls), axis=0), log_lambdas[0], log_opt)
     return np.exp(log_opt), mle_at(log_opt)

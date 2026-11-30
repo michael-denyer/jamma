@@ -72,10 +72,11 @@ def _f_to_pvalue(f_stat: np.ndarray, df: int, is_valid: np.ndarray) -> np.ndarra
     Returns:
         P-values (n_snps,), NaN for invalid SNPs.
     """
-    f_safe = np.maximum(f_stat, 1e-10)
-    denom = df + f_safe
-    z = np.clip(df / denom, 0.0, 1.0)
-    complement_z = f_safe / denom  # algebraically exact 1-z, avoids cancellation
+    with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+        f_safe = np.maximum(f_stat, 1e-10)
+        denom = df + f_safe
+        z = np.clip(df / denom, 0.0, 1.0)
+        complement_z = np.where(np.isposinf(f_safe), 1.0, f_safe / denom)
     a_arr = np.full_like(z, df / 2.0)
     b_arr = np.full_like(z, 0.5)
     p_val = betainc_batch(a_arr, b_arr, z, complement_z)
@@ -117,9 +118,19 @@ def batch_calc_wald_stats_from_pab_numpy(
 
     beta, se, is_valid = _beta_se_from_pab(P_XX, P_XY, Px_YY, df)
 
-    tau = df / Px_YY
-    f_stat = (P_YY - Px_YY) * tau
-    p_wald = _f_to_pvalue(f_stat, df, is_valid)
+    with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+        tau = df / Px_YY
+        f_stat = (P_YY - Px_YY) * tau
+    valid_all = (
+        is_valid
+        & ~np.isnan(f_stat)
+        & (f_stat != -np.inf)
+        & np.isfinite(beta)
+        & np.isfinite(se)
+    )
+    beta = np.where(valid_all, beta, np.nan)
+    se = np.where(valid_all, se, np.nan)
+    p_wald = _f_to_pvalue(f_stat, df, valid_all)
 
     return beta, se, p_wald
 
@@ -154,7 +165,8 @@ def batch_calc_score_stats_numpy(
     df = n_samples - n_cvt - 1
 
     # Batch Pab with shared null Hi_eval
-    Pab_batch = batch_compute_pab_numpy(n_cvt, Hi_eval_null, Uab_batch)
+    with np.errstate(over="ignore"):
+        Pab_batch = batch_compute_pab_numpy(n_cvt, Hi_eval_null, Uab_batch)
 
     # Score test: extract at level n_cvt (covariates only, NOT genotype)
     P_yy = Pab_batch[:, n_cvt, idx_yy]
@@ -164,18 +176,35 @@ def batch_calc_score_stats_numpy(
 
     # Px_yy for beta/se computation
     Px_yy = Pab_batch[:, n_cvt + 1, idx_yy]
+    overflow = np.isneginf(Px_yy) & (P_xx > 0) & np.isfinite(P_yy)
+    if np.any(overflow):
+        # The Schur update squared P_xy before dividing by P_xx.
+        with np.errstate(over="ignore"):
+            projection = P_xy[overflow] / np.sqrt(P_xx[overflow])
+            Px_yy[overflow] = P_yy[overflow] - projection * projection
     Px_yy = replace_zero_p_yy(Px_yy)
 
     beta, se, is_valid = _beta_se_from_pab(P_xx, P_xy, Px_yy, df)
 
     # Score F-statistic: F = n * P_xy^2 / (P_yy * P_xx)
-    safe_P_xx = np.where(is_valid, P_xx, 1.0)
-    f_stat = n_samples * (P_xy * P_xy) / (P_yy * safe_P_xx)
+    valid = is_valid & (P_yy > 0) & np.isfinite(P_yy) & np.isfinite(P_xx)
+    with np.errstate(over="ignore", under="ignore", invalid="ignore", divide="ignore"):
+        numerator = n_samples * (P_xy * P_xy)
+        denominator = P_yy * P_xx
+        f_stat = numerator / denominator
+        rescale = valid & (
+            ~np.isfinite(numerator)
+            | ~np.isfinite(denominator)
+            | (denominator == 0)
+            | ((numerator == 0) & (P_xy != 0))
+        )
+        if np.any(rescale):
+            corr = (P_xy[rescale] / np.sqrt(P_xx[rescale])) / np.sqrt(P_yy[rescale])
+            f_stat[rescale] = n_samples * corr * corr
 
-    # p_score via Cephes betainc
-    p_score = _f_to_pvalue(f_stat, df, is_valid)
-
-    return beta, se, p_score
+    valid &= np.isfinite(f_stat) & np.isfinite(beta) & np.isfinite(se)
+    p_score = _f_to_pvalue(f_stat, df, valid)
+    return np.where(valid, beta, np.nan), np.where(valid, se, np.nan), p_score
 
 
 def batch_lrt_pvalues_numpy(

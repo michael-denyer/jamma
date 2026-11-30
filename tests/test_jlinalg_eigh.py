@@ -667,3 +667,27 @@ class TestEighErrors:
         K = np.eye(4)
         with pytest.raises(ValueError, match="driver"):
             eigh(K, driver="bogus")  # type: ignore[bad-argument-type]
+
+    def test_readonly_input_allowed_when_not_inplace(self):
+        """Read-only K (e.g. mmap_mode='r') works with inplace=False on all backends."""
+        rng = np.random.default_rng(91)
+        K = _random_spd(8, rng)
+        K.setflags(write=False)
+        w, v, _ = eigh(K, inplace=False)
+        _assert_reconstruction(K, w, v, 1e-10, "readonly K")
+
+    @pytest.mark.parametrize("bad", [np.nan, np.inf, -np.inf])
+    @pytest.mark.parametrize("force_numpy", [False, True])
+    def test_n1_nonfinite_raises(self, bad, force_numpy, monkeypatch):
+        """Reject a nonfinite singleton through either public dispatch path."""
+        if force_numpy:
+            monkeypatch.setenv("JLINALG_NO_VENDOR_LAPACK", "1")
+        with pytest.raises(np.linalg.LinAlgError):
+            eigh(np.array([[bad]], dtype=np.float64))
+
+    @pytest.mark.filterwarnings("error")
+    def test_writable_fortran_input_cleans_up_writeback(self):
+        k = np.asfortranarray([[2.0, 1.0], [1.0, 2.0]])
+        values, _, _ = eigh(k)
+        np.testing.assert_allclose(values, [1.0, 3.0])
+        assert k.flags.writeable

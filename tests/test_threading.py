@@ -248,3 +248,21 @@ class TestThreadControl:
         """set_n_threads(-1) raises ValueError."""
         with pytest.raises(ValueError):
             set_n_threads(-1)
+
+
+@pytest.mark.tier0
+@pytest.mark.timeout(5)
+def test_joining_thread_pool_shutdown_does_not_hang_on_failed_initializer() -> None:
+    """BrokenThreadPool futures settle on shutdown instead of hanging forever."""
+    from concurrent.futures.thread import BrokenThreadPool
+
+    from jamma.core.thread_pool import JoiningThreadPoolExecutor
+
+    def bad_init() -> None:
+        raise RuntimeError("initializer boom")
+
+    pool = JoiningThreadPoolExecutor(max_workers=1, initializer=bad_init)
+    fut = pool.submit(lambda: 42)
+    pool.shutdown(wait=True)
+    with pytest.raises(BrokenThreadPool):
+        fut.result()

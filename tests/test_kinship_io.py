@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from click.testing import CliRunner
+from loguru import logger
 
 from jamma.cli import main
 from jamma.kinship import write_kinship_matrix
@@ -781,3 +782,117 @@ def test_kinship_read_checks_symmetry_with_bounded_scratch(tmp_path):
     np.save(path, matrix)
     with pytest.raises(ValueError, match="symmetric"):
         read_kinship_matrix(path)
+
+
+@pytest.mark.tier0
+def test_kinship_read_rejects_symmetric_inf(tmp_path):
+    from jamma.kinship.io import read_kinship_matrix
+
+    K = np.array([[np.inf, 0.0], [0.0, 1.0]])
+    path = tmp_path / "inf.npy"
+    np.save(path, K)
+    with pytest.raises(ValueError, match="non-finite"):
+        read_kinship_matrix(path)
+
+
+@pytest.mark.tier0
+def test_sidecar_paths_do_not_collide_for_custom_suffixes_or_repointed_symlinks(
+    tmp_path,
+):
+    import os
+
+    from jamma.kinship.io import read_kinship_matrix, write_kinship_matrix
+
+    K1 = np.array([[1.0, 0.2], [0.2, 1.0]])
+    K2 = np.array([[2.0, 0.4], [0.4, 2.0]])
+    p1 = tmp_path / "study.gk1"
+    p2 = tmp_path / "study.gk2"
+    write_kinship_matrix(K1, p1, legacy_text=True)
+    write_kinship_matrix(K2, p2, legacy_text=True)
+
+    np.testing.assert_allclose(read_kinship_matrix(p1), K1)
+    np.testing.assert_allclose(read_kinship_matrix(p2), K2)
+    np.testing.assert_allclose(read_kinship_matrix(p1), K1)
+
+    # Repointing a symlink to an older target file must invalidate its sidecar
+    old_target = tmp_path / "old_target.txt"
+    new_target = tmp_path / "new_target.txt"
+    write_kinship_matrix(K2, old_target, legacy_text=True)
+    old_mtime = old_target.stat().st_mtime_ns - 10**10
+    os.utime(old_target, ns=(old_mtime, old_mtime))
+    write_kinship_matrix(K1, new_target, legacy_text=True)
+
+    link = tmp_path / "active.cXX.txt"
+    link.symlink_to(new_target)
+    np.testing.assert_allclose(read_kinship_matrix(link), K1)
+
+    link.unlink()
+    link.symlink_to(old_target)
+    np.testing.assert_allclose(read_kinship_matrix(link), K2)
+
+
+@pytest.mark.tier0
+def test_constant_fractional_dosage_standardizes_to_zero():
+    from jamma.kinship.accumulation import validate_valid_indices
+    from jamma.kinship.missing import impute_center_and_standardize
+
+    X = np.full((20, 1), 11.0 / 255.0, dtype=np.float64)
+    Z = impute_center_and_standardize(X)
+    np.testing.assert_array_equal(Z, np.zeros_like(X))
+
+    with pytest.raises(ValueError, match="1-D integer"):
+        validate_valid_indices(np.array([0.0, 1.0]), 5)
+
+
+@pytest.mark.tier0
+def test_custom_binary_kinship_names_round_trip_independently(tmp_path):
+    from jamma.kinship.io import read_kinship_matrix, write_kinship_matrix
+
+    a, b = tmp_path / "study.gk1", tmp_path / "study.gk2"
+    assert write_kinship_matrix(np.eye(2), a) != write_kinship_matrix(2 * np.eye(2), b)
+    np.testing.assert_array_equal(read_kinship_matrix(a), np.eye(2))
+    np.testing.assert_array_equal(read_kinship_matrix(b), 2 * np.eye(2))
+
+
+@pytest.mark.tier0
+def test_custom_binary_kinship_reads_legacy_filename(tmp_path):
+    matrix = np.eye(2)
+    np.save(tmp_path / "study.npy", matrix)
+    records: list[str] = []
+    handler_id = logger.add(lambda m: records.append(str(m)), level="WARNING")
+    try:
+        result = read_kinship_matrix(tmp_path / "study.gk1")
+    finally:
+        logger.remove(handler_id)
+    np.testing.assert_array_equal(result, matrix)
+    # The legacy name is shared by every custom suffix, so the fallback must
+    # say which file it substituted.
+    assert any(str(tmp_path / "study.npy") in r for r in records), records
+
+
+@pytest.mark.tier0
+def test_empty_sidecar_load_recovers(tmp_path):
+    from jamma.utils.npy_cache import load_npy_cache
+
+    sidecar = tmp_path / "study.gk1.npy"
+    sidecar.touch()
+    assert load_npy_cache(sidecar) is None
+
+
+@pytest.mark.tier0
+def test_center_readonly_integer_genotypes():
+    from jamma.kinship.missing import impute_and_center
+
+    x = np.array([[0, 1], [2, 1]], dtype=np.int8)
+    x.flags.writeable = False
+    np.testing.assert_array_equal(impute_and_center(x), [[-1.0, 0.0], [1.0, 0.0]])
+
+
+@pytest.mark.tier0
+def test_center_array_like_leaves_writable_source_unchanged():
+    from jamma.kinship.missing import impute_and_center
+
+    x = np.array([[0.0, 1.0], [2.0, 1.0]])
+    result = impute_and_center(memoryview(x))
+    np.testing.assert_array_equal(result, [[-1.0, 0.0], [1.0, 0.0]])
+    np.testing.assert_array_equal(x, [[0.0, 1.0], [2.0, 1.0]])

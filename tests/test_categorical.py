@@ -272,3 +272,42 @@ def test_single_observed_category_after_masking(tmp_path, excluded_level):
     np.testing.assert_array_equal(samples.valid_mask, [True, True, False, False])
     assert samples.covariates is not None
     np.testing.assert_array_equal(samples.covariates[samples.valid_mask], [[1], [1]])
+
+
+@pytest.mark.tier0
+def test_single_level_categorical_with_nan_survives_runner_covariate_prep():
+    """NaN-marker column from encode_categorical_covariates survives prep."""
+    from jamma.lmm.prepare_common import AnalysedPhenotype, _build_covariate_matrix
+
+    cov = np.array([[0.5, 1.0], [1.2, np.nan], [0.8, 1.0], [2.1, 1.0], [-0.4, 1.0]])
+    encoded = encode_categorical_covariates(cov, cat_columns=[2])
+    pheno = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
+
+    analysed = AnalysedPhenotype.from_inputs(pheno, encoded)
+    assert analysed.n_samples == 4
+    W, n_cvt = _build_covariate_matrix(analysed.covariates, analysed.n_samples)
+    assert n_cvt == 2
+    assert W.shape == (4, 2)
+
+
+@pytest.mark.tier0
+def test_read_covariate_and_weight_reject_non_finite_values(tmp_path):
+    from jamma.io.covariate import read_covariate_file
+    from jamma.io.weight import read_weight_file
+
+    # 'nan' is an accepted missing marker: the row is invalidated, not rejected.
+    cov_path = tmp_path / "cov_nan.txt"
+    cov_path.write_text("1.0 nan\n1.0 2.0\n")
+    covariates, indicator = read_covariate_file(cov_path)
+    assert np.isnan(covariates[0, 1])
+    assert indicator.tolist() == [0, 1]
+
+    cov_inf = tmp_path / "cov_inf.txt"
+    cov_inf.write_text("1.0 inf\n1.0 2.0\n")
+    with pytest.raises(ValueError, match="cannot parse"):
+        read_covariate_file(cov_inf)
+
+    wt_inf = tmp_path / "wt_inf.txt"
+    wt_inf.write_text("1.0\ninf\n")
+    with pytest.raises(ValueError, match=r"infinite|non-finite"):
+        read_weight_file(wt_inf)

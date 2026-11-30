@@ -125,6 +125,8 @@ def numpy_impl(
     if out is None:
         result = np.dot(x64, x64.T)
     else:
+        if np.shares_memory(x64, out):
+            x64 = x64.copy()
         result = out
         if beta == 0.0:
             np.dot(x64, x64.T, out=result)

@@ -100,7 +100,7 @@ static void row0_general_cached(
     for (int i = 0; i < n_samples; i++) {
         double h = hi_eval[i];
         for (int c = 0; c < n_var; c++)
-            var_sums[c] += h * uab_var[c * n_samples + i];
+            var_sums[c] += h * uab_var[(size_t)c * n_samples + i];
     }
 
     for (int i = 0; i < t->n_index; i++) row0[i] = 0.0;
@@ -132,9 +132,9 @@ static void row0_general_fresh(const general_snp_t *snp, double lambda)
         double v = lambda * eigenvalues[i] + 1.0;
         double h = 1.0 / v;
         for (int c = 0; c < n_inv; c++)
-            inv_sums[c] += h * uab_inv[c * n_samples + i];
+            inv_sums[c] += h * uab_inv[(size_t)c * n_samples + i];
         for (int c = 0; c < n_var; c++)
-            var_sums[c] += h * uab_var[c * n_samples + i];
+            var_sums[c] += h * uab_var[(size_t)c * n_samples + i];
     }
 
     for (int i = 0; i < t->n_index; i++) row0[i] = 0.0;
@@ -204,7 +204,7 @@ static double score_terms_general(const general_snp_t *snp, double lambda)
         trace = trace_next;
         for (int c = 0; c < t->n_inv; c++) {
             int index = t->invariant_indices[c];
-            double value = uab_inv[c * n_samples + i];
+            double value = uab_inv[(size_t)c * n_samples + i];
             double term = h * value - crow0[index];
             double next = row0[index] + term;
             crow0[index] = (next - row0[index]) - term;
@@ -216,7 +216,7 @@ static double score_terms_general(const general_snp_t *snp, double lambda)
         }
         for (int c = 0; c < t->n_var; c++) {
             int index = t->varying_indices[c];
-            double value = uab_var[c * n_samples + i];
+            double value = uab_var[(size_t)c * n_samples + i];
             double term = h * value - crow0[index];
             double next = row0[index] + term;
             crow0[index] = (next - row0[index]) - term;
@@ -234,7 +234,10 @@ static double score_terms_general(const general_snp_t *snp, double lambda)
             const pab_entry_t *re = &t->entries[offset + e];
             int prev = (p - 1) * ni, out = p * ni;
             double q = pab[prev + re->index_ww];
-            if (q == 0.0) continue;
+            if (q == 0.0) {
+                dpab[out + re->index_ab] = dpab[prev + re->index_ab];
+                continue;
+            }
             double aw = pab[prev + re->index_aw];
             double bw = pab[prev + re->index_bw];
             dpab[out + re->index_ab] = dpab[prev + re->index_ab]

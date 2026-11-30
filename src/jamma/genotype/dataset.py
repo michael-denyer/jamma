@@ -29,7 +29,12 @@ from jamma.genotype.info import info_from_quantised, info_from_sums
 from jamma.genotype.snp_stats import SnpStats, collect_snp_stats_from_chunks
 from jamma.genotype.variants import SnpMeta
 from jamma.io.bgen import ProbabilityBlock, bgen_read_workspace_bytes, open_bgen_reader
-from jamma.io.plink import PlinkReader, validate_plink_dimensions
+from jamma.io.plink import (
+    PlinkReader,
+    read_bim_table,
+    read_fam_table,
+    validate_plink_dimensions,
+)
 
 DEFAULT_BLOCK = 10_000
 
@@ -369,17 +374,28 @@ class GenotypeDataset:
             ValueError: If the .bed size does not match the .fam and .bim counts.
         """
         validate_plink_dimensions(prefix)
-        with open_bed(Path(f"{prefix}.bed")) as bed:
-            samples = SampleTable(fid=bed.fid, iid=bed.iid)
-            variants = SnpMeta(
-                chr=np.asarray(bed.chromosome).astype(str),
-                rs=bed.sid,
-                pos=np.asarray(bed.bp_position, dtype=np.int64),
-                a1=bed.allele_1,
-                a0=bed.allele_2,
-            )
+        fam_data = read_fam_table(Path(f"{prefix}.fam"))
+        bim_data = read_bim_table(Path(f"{prefix}.bim"))
+        samples = SampleTable(fid=fam_data[:, 0], iid=fam_data[:, 1])
+        variants = SnpMeta(
+            chr=bim_data[:, 0],
+            rs=bim_data[:, 1],
+            pos=bim_data[:, 3].astype(np.int64),
+            a1=bim_data[:, 4],
+            a0=bim_data[:, 5],
+        )
+        bed_path = Path(f"{prefix}.bed")
+        try:
+            bed_cm = open_bed(bed_path, iid_count=len(samples), sid_count=len(variants))
+        except TypeError:
+            bed_cm = open_bed(bed_path)
+        with bed_cm:
+            pass
         return GenotypeDataset(
-            PlinkReader(prefix), GenotypeEncoding.HARD_CALLS, samples, variants
+            PlinkReader(prefix, n_samples=len(samples), n_variants=len(variants)),
+            GenotypeEncoding.HARD_CALLS,
+            samples,
+            variants,
         )
 
     @staticmethod
@@ -560,7 +576,13 @@ class GenotypeDataset:
             if start >= n_cols:
                 raise ValueError("reader yielded too many blocks")
             end = min(start + block_size, n_cols)
+            expected_shape = (self.n_samples, end - start)
             if isinstance(block, ProbabilityBlock):
+                if block.dosages.shape != expected_shape:
+                    raise ValueError(
+                        f"reader yielded block with shape {block.dosages.shape}, "
+                        f"expected {expected_shape}"
+                    )
                 result = GenotypeBlock(
                     cols[start:end],
                     start,
@@ -570,6 +592,11 @@ class GenotypeDataset:
                     probabilities=block,
                 )
             else:
+                if block.shape != expected_shape:
+                    raise ValueError(
+                        f"reader yielded block with shape {block.shape}, "
+                        f"expected {expected_shape}"
+                    )
                 result = GenotypeBlock(
                     cols[start:end], start, end, block, self.encoding
                 )

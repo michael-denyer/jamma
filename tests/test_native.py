@@ -741,3 +741,43 @@ def test_import_without_posix_locking():
         env={**os.environ, "JAMMA_FORCE_NUMPY_FALLBACK": "1"},
         check=True,
     )
+
+
+def test_load_c_module_does_not_recompile_repeatedly_after_stale_abi_load(monkeypatch):
+    """Repeated _load_c_module calls after a stale single-phase load rebuild once."""
+    import importlib.abc
+    import importlib.util
+
+    from jamma._native import _load_c_module
+
+    sys_key = "jamma._fake_ext_stale_repeat"
+    stale = type(sys)(sys_key)
+    stale.ABI_VERSION = 1  # type: ignore[attr-defined]
+
+    class _ExtensionCache(importlib.abc.MetaPathFinder, importlib.abc.Loader):
+        def find_spec(self, fullname, path=None, target=None):
+            if fullname != sys_key:
+                return None
+            return importlib.util.spec_from_loader(fullname, self)
+
+        def create_module(self, spec):
+            return stale
+
+        def exec_module(self, module):
+            pass
+
+    monkeypatch.delenv("JAMMA_FORCE_NUMPY_FALLBACK", raising=False)
+    monkeypatch.setattr(sys, "meta_path", [_ExtensionCache(), *sys.meta_path])
+    monkeypatch.delitem(sys.modules, sys_key, raising=False)
+    builds: list[str] = []
+    _patch_compile_extension(
+        monkeypatch,
+        lambda spec, package_dir, report, *, dev_mode: builds.append("x") or True,
+    )
+    spec = _fake_spec(
+        output_stem="_fake_ext_stale_repeat", sys_module_key=sys_key, label="fake"
+    )
+
+    assert _load_c_module(spec, expected_abi=2) is None
+    assert _load_c_module(spec, expected_abi=2) is None
+    assert len(builds) == 1

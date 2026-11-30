@@ -1,5 +1,6 @@
 """Type stubs for the _lmm_accel C extension."""
 
+from collections.abc import Sequence
 from typing import NewType
 
 import numpy as np
@@ -39,6 +40,19 @@ def compute_lmm_chunk_c(
     utg_t: npt.NDArray[np.float64],
     n_threads: int,
 ) -> dict[str, npt.NDArray[np.float64]]: ...
+def decode_bgen_probabilities_c(
+    buffers: Sequence[bytes | bytearray | memoryview],
+    uncompressed_lengths: npt.NDArray[np.int64] | None,
+    n_samples: int,
+    dosages: npt.NDArray[np.float64],
+    q11: npt.NDArray[np.uint16],
+    q12: npt.NDArray[np.uint16],
+    missing: npt.NDArray[np.bool_],
+    bit_depth: npt.NDArray[np.uint8],
+    n_threads: int,
+    info_rows: npt.NDArray[np.bool_] | None = None,
+    info_sums: npt.NDArray[np.int64] | None = None,
+) -> tuple[int, str] | None: ...
 
 # Test-only entry points. Not part of the computational API.
 def _workspace_bytes_c(workspace: object) -> tuple[int, int]: ...

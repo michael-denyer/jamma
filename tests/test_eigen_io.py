@@ -881,3 +881,46 @@ class TestBinaryEigenIO:
         txt_u = tmp_path / "nobintest.eigenU.txt"
         assert not txt_d.exists(), ".eigenD.txt should NOT be written in binary mode"
         assert not txt_u.exists(), ".eigenU.txt should NOT be written in binary mode"
+
+    def test_external_eigen_files_with_distinct_names_remain_readable(
+        self, tmp_path: Path
+    ) -> None:
+        """An external pair can share a directory with a JAMMA-managed pair."""
+        write_eigen_files(np.array([1.0, 2.0]), np.eye(2), tmp_path, prefix="result")
+        ext_d = tmp_path / "external.eigenD.txt"
+        ext_u = tmp_path / "external.eigenU.txt"
+        np.savetxt(ext_d, np.array([5.0, 6.0]), fmt="%.10g")
+        np.savetxt(ext_u, np.fliplr(np.eye(2)), fmt="%.10g", delimiter="\t")
+
+        d_loaded, u_loaded = read_eigen_files(ext_d, ext_u)
+        np.testing.assert_allclose(d_loaded, [5.0, 6.0])
+        np.testing.assert_allclose(u_loaded, np.fliplr(np.eye(2)))
+
+    def test_read_eigen_files_rejects_non_finite_values(self, tmp_path: Path) -> None:
+        """NaN or Inf in eigenvalues or eigenvectors raises ValueError."""
+        d_path = tmp_path / "nan.eigenD.npy"
+        u_path = tmp_path / "nan.eigenU.npy"
+        np.save(d_path, np.array([1.0, np.nan]))
+        np.save(u_path, np.eye(2))
+        with pytest.raises(ValueError, match="non-finite"):
+            read_eigen_files(d_path, u_path)
+
+        np.save(d_path, np.array([1.0, 2.0]))
+        np.save(u_path, np.array([[1.0, np.inf], [0.0, 1.0]]))
+        with pytest.raises(ValueError, match="non-finite"):
+            read_eigen_files(d_path, u_path)
+
+    def test_managed_pair_shadows_existing_untagged_files(self, tmp_path):
+        stable = tmp_path / "study.eigenD.npy", tmp_path / "study.eigenU.npy"
+        np.save(stable[0], [9.0, 9.0])
+        np.save(stable[1], np.eye(2))
+        write_eigen_files(
+            np.array([1.0, 2.0]),
+            np.eye(2),
+            tmp_path,
+            prefix="study",
+            sample_digest="a" * 64,
+        )
+        with pytest.raises(ValueError, match="sample basis"):
+            read_eigen_files(*stable, sample_digest="b" * 64)
+        np.testing.assert_array_equal(read_eigen_files(*stable)[0], [1.0, 2.0])

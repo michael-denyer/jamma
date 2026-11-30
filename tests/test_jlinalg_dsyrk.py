@@ -438,6 +438,32 @@ class TestDsyrkOutput:
         with pytest.raises(TypeError):
             dsyrk(np.ones((3, 2)), np.empty((3, 3)))  # type: ignore[call-arg]
 
+    @pytest.mark.parametrize("beta", [0.0, 1.0, 2.0])
+    def test_overlapping_output_matches_non_overlapping(self, beta: float) -> None:
+        """Aliased or partially overlapping X and out must not corrupt results."""
+        base = np.arange(16.0, dtype=np.float64).reshape(4, 4)
+        base = base + base.T
+        x_copy = base.ravel()[:8].reshape(4, 2).copy()
+        expected = base.copy()
+        dsyrk(x_copy, out=expected, beta=beta)
+
+        out_c = base.copy()
+        dsyrk(out_c.ravel()[:8].reshape(4, 2), out=out_c, beta=beta)
+        npt.assert_allclose(out_c, expected, rtol=1e-12, atol=1e-14)
+
+        out_np = base.copy()
+        _dsyrk_numpy(out_np.ravel()[:8].reshape(4, 2), out=out_np, beta=beta)
+        npt.assert_allclose(out_np, expected, rtol=1e-12, atol=1e-14)
+
+    @pytest.mark.skipif(not HAS_C_EXTENSION, reason="C extension required")
+    def test_native_beta_without_out_raises(self) -> None:
+        from jamma.jlinalg import _jlinalg
+
+        if not _jlinalg.blas_has_dsyrk:
+            pytest.skip("vendor DSYRK required")
+        with pytest.raises(ValueError, match="beta requires out"):
+            _jlinalg.dsyrk(np.ones((4, 2)), beta=2.0)
+
 
 # ---------------------------------------------------------------------------
 # TestDsyrkFallback — explicit fallback path tests

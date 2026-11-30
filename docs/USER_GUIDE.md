@@ -229,7 +229,7 @@ jamma -gk 1 -bfile data/my_study -o kinship -outdir output
 
 **Output:**
 
-- `output/kinship.cXX.npy` — Kinship matrix (binary NumPy format, default)
+- `output/kinship.cXX.npy` (`-gk 1`) or `output/kinship.sXX.npy` (`-gk 2`) — Kinship matrix (binary NumPy format, default)
 - `output/kinship.log.txt` — Run log
 
 Binary `.npy` is the default output format (10-100x faster I/O at scale). Use

@@ -12,6 +12,7 @@ rather than a courtesy.
 
 from __future__ import annotations
 
+import math
 import operator
 import os
 from collections.abc import Sequence
@@ -252,11 +253,31 @@ class PipelineConfig:
 
     def __post_init__(self) -> None:
         if self.cat_columns is not None:
-            object.__setattr__(self, "cat_columns", tuple(self.cat_columns))
+            if isinstance(self.cat_columns, (str, bytes)):
+                raise ValueError(
+                    f"-cat column indices must be integers, got {self.cat_columns!r}"
+                )
+            try:
+                cat_cols: list[int] = []
+                for col in self.cat_columns:
+                    if isinstance(col, bool):
+                        raise TypeError("boolean is not a valid column index")
+                    cat_cols.append(operator.index(col))
+            except TypeError as exc:
+                raise ValueError(
+                    f"-cat column indices must be integers, "
+                    f"got {tuple(self.cat_columns)!r}"
+                ) from exc
+            if not cat_cols:
+                raise ValueError("-cat requires at least one column index")
+            object.__setattr__(self, "cat_columns", tuple(cat_cols))
         try:
-            phenotype_columns = tuple(
-                operator.index(col) for col in self.phenotype_columns
-            )
+            pheno_cols: list[int] = []
+            for col in self.phenotype_columns:
+                if isinstance(col, bool):
+                    raise TypeError("boolean is not a valid column index")
+                pheno_cols.append(operator.index(col))
+            phenotype_columns = tuple(pheno_cols)
         except TypeError as exc:
             raise ValueError(
                 f"phenotype_columns indices must be integers, "
@@ -295,7 +316,9 @@ class PipelineConfig:
                 f"phenotype_columns contains duplicate indices: "
                 f"{self.phenotype_columns}"
             )
-        if self.mem_budget is not None and self.mem_budget <= 0:
+        if self.mem_budget is not None and (
+            not math.isfinite(self.mem_budget) or self.mem_budget <= 0
+        ):
             raise ValueError(f"mem_budget must be positive (GB), got {self.mem_budget}")
         if not 0 <= self.hwe_threshold <= 1:
             raise ValueError(
@@ -307,7 +330,7 @@ class PipelineConfig:
                 "-hwe is not yet supported with -loco mode. "
                 "Apply HWE filtering as a pre-processing step."
             )
-        if not self.info_threshold >= 0:
+        if not math.isfinite(self.info_threshold) or not self.info_threshold >= 0:
             raise ValueError(f"info_threshold must be >= 0, got {self.info_threshold}")
         self._check_genotype_input()
         if self.cat_columns is not None:

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `-gk 2` writes its standardized kinship as `<prefix>.sXX.npy` (or
+  `<prefix>.sXX.txt` with `--legacy-text`), matching GEMMA. It used to write
+  `<prefix>.cXX.*`, the name `-gk 1` uses for the centered kinship. Scripts
+  that pass the `-gk 2` output to `-k` must use the new name; a `.cXX` file
+  left in the same directory by an earlier run is a `-gk 1` or pre-change
+  matrix.
+
 ### Security
 
 - The Docker image installs every downloaded Python package in pip's

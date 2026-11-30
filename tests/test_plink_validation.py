@@ -156,3 +156,112 @@ class TestCountLinesFast:
         path = tmp_path / "mixed.txt"
         path.write_bytes(content.encode("ascii"))
         assert _count_lines_fast(path) == 3
+
+
+class TestPlinkEdgeCaseRegressions:
+    """Regressions for PLINK parsing, column bounds, and metadata invariants."""
+
+    def test_open_plink_handles_hash_and_missing_trailing_newline(
+        self, tmp_path: Path
+    ) -> None:
+        """IDs containing '#' and files without trailing newlines parse cleanly."""
+        from jamma.genotype.dataset import GenotypeDataset
+        from jamma.io.plink import read_fam_phenotypes
+
+        prefix = tmp_path / "hash_nonl"
+        prefix.with_suffix(".bed").write_bytes(b"\x6c\x1b\x01\x00\xff")
+        prefix.with_suffix(".fam").write_text("F#1 I#1 0 0 1 1.5\nF2 I2 0 0 2 2.5")
+        prefix.with_suffix(".bim").write_text("1 rs#1 0 100 A G\n1 rs2 0 200 C T")
+
+        ds = GenotypeDataset.open_plink(prefix)
+        assert list(ds.samples.fid) == ["F#1", "F2"]
+        assert list(ds.samples.iid) == ["I#1", "I2"]
+        assert list(ds.variants.rs) == ["rs#1", "rs2"]
+
+        pheno = read_fam_phenotypes(prefix.with_suffix(".fam"))
+        np.testing.assert_allclose(pheno, [1.5, 2.5])
+
+        blocks = list(ds.blocks(2))
+        assert len(blocks) == 1
+        assert blocks[0].dosages().shape == (2, 2)
+
+    def test_open_plink_rejects_blank_lines_in_fam_and_bim(
+        self, tmp_path: Path
+    ) -> None:
+        """Blank lines in .fam or .bim raise ValueError instead of shifting rows."""
+        from jamma.genotype.dataset import GenotypeDataset
+
+        prefix = tmp_path / "blank_fam"
+        prefix.with_suffix(".bed").write_bytes(b"\x6c\x1b\x01\x00")
+        prefix.with_suffix(".fam").write_text("F1 I1 0 0 1 1.0\n\n")
+        prefix.with_suffix(".bim").write_text("1 rs1 0 100 A G\n")
+
+        with pytest.raises(ValueError, match="blank line"):
+            GenotypeDataset.open_plink(prefix)
+
+    def test_open_plink_rejects_zero_samples(self, tmp_path: Path) -> None:
+        """Empty .fam (0 samples) raises ValueError."""
+        from jamma.genotype.dataset import GenotypeDataset
+
+        prefix = tmp_path / "empty_fam"
+        prefix.with_suffix(".bed").write_bytes(b"\x6c\x1b\x01")
+        prefix.with_suffix(".fam").write_text("")
+        prefix.with_suffix(".bim").write_text("")
+
+        with pytest.raises(ValueError, match=r"no samples|empty"):
+            GenotypeDataset.open_plink(prefix)
+
+    def test_phenotype_column_below_one_rejected(self) -> None:
+        """Column <= 0 raises ValueError in both .fam and -p column selectors."""
+        from jamma.io.phenotype import phenotype_file_column
+        from jamma.io.plink import parse_fam_phenotype_column
+
+        fam_data = np.array([["F1", "I1", "0", "0", "1", "2.5"]])
+        with pytest.raises(ValueError, match=">= 1"):
+            parse_fam_phenotype_column(fam_data, 0)
+
+        table = np.array([["1.0", "2.0"]])
+        with pytest.raises(ValueError, match=">= 1"):
+            phenotype_file_column(table, 0)
+
+    def test_snp_meta_normalizes_dtypes_including_empty(self) -> None:
+        """SnpMeta normalizes string/int64 arrays and empty from_dicts()."""
+        from jamma.genotype.variants import SnpMeta
+
+        empty = SnpMeta.from_dicts([])
+        assert empty.chr.dtype.kind == "U"
+        assert empty.rs.dtype.kind == "U"
+        assert empty.pos.dtype == np.int64
+        assert empty.a1.dtype.kind == "U"
+        assert empty.a0.dtype.kind == "U"
+
+        from_lists = SnpMeta(["1"], ["rs1"], [100], ["A"], ["G"])  # type: ignore[arg-type]
+        assert isinstance(from_lists.rs, np.ndarray)
+        assert from_lists.pos.dtype == np.int64
+
+    def test_dataset_blocks_rejects_wrong_reader_shape(self) -> None:
+        """GenotypeDataset.blocks rejects a reader block with mismatched shape."""
+        from jamma.genotype.dataset import (
+            GenotypeDataset,
+            GenotypeEncoding,
+            SampleTable,
+        )
+        from jamma.genotype.variants import SnpMeta
+
+        class _BadShapeReader:
+            def read(self, columns, block_size, *, stats_only, info_rows=None):
+                yield np.zeros((3, len(columns)), dtype=np.float64)
+
+            def fingerprint(self):
+                return {}
+
+        ds = GenotypeDataset(
+            _BadShapeReader(),  # type: ignore[arg-type]
+            GenotypeEncoding.HARD_CALLS,
+            SampleTable(fid=np.array(["1", "2"]), iid=np.array(["1", "2"])),
+            SnpMeta.from_dicts(
+                [{"chr": "1", "rs": "rs1", "pos": 100, "a1": "A", "a0": "G"}]
+            ),
+        )
+        with pytest.raises(ValueError, match="shape"):
+            list(ds.blocks(1))

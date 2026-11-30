@@ -70,6 +70,8 @@ def numpy(
         if not k.flags["WRITEABLE"]:
             raise ValueError("eigh: inplace=True requires a writeable array")
     k64 = np.asarray(k, dtype=np.float64)
+    if k64.shape == (1, 1) and not np.isfinite(k64[0, 0]):
+        raise np.linalg.LinAlgError("eigh: non-finite singleton matrix")
     eigenvalues, eigenvectors = np.linalg.eigh(k64)
     status = EighStatus(driver_used="none")
     if inplace:

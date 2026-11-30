@@ -134,11 +134,10 @@ With `--legacy-text`, those reported `.txt` generation files are ordinary
 GEMMA-compatible text files and can be passed directly to GEMMA.
 
 For JAMMA input, the stable logical names `result.eigenD.npy` and
-`result.eigenU.npy` (or their `.txt` forms) resolve through the sibling manifest;
-the logical files themselves do not exist and are not portable to software that
-does not understand the manifest. External GEMMA pairs remain unmanaged inputs
-and can be supplied directly with `-d` and `-u`. To copy a managed pair, copy the
-two actual generation files returned by JAMMA, or copy the manifest together
+`result.eigenU.npy` (or their `.txt` forms) resolve through the sibling manifest,
+even if older files with those names still exist. To supply an external GEMMA
+pair with `-d` and `-u`, give it its own prefix or directory. To copy a managed
+pair, copy the two generation files returned by JAMMA, or copy the manifest together
 with every member it names. JAMMA retains older generation files so readers that
 started before a replacement can finish. It does not currently remove those old
 generations automatically.

@@ -63,26 +63,24 @@ def resolve_snp_list_to_indices(snp_ids: set[str], bim_sids: np.ndarray) -> np.n
     Raises:
         ValueError: If zero SNPs match.
     """
-    sid_to_index: dict[str, int] = {}
+    indices: list[int] = []
+    matched_ids: set[str] = set()
     n_duplicates = 0
     for i, sid in enumerate(bim_sids):
-        if sid in sid_to_index:
-            n_duplicates += 1
-        else:
-            sid_to_index[sid] = i
+        key = str(sid)
+        if key in snp_ids:
+            if key in matched_ids:
+                n_duplicates += 1
+            else:
+                matched_ids.add(key)
+            indices.append(i)
     if n_duplicates > 0:
         logger.warning(
-            f"BIM file contains {n_duplicates} duplicate SNP ID(s); "
-            f"keeping first occurrence of each"
+            f"BIM file contains {n_duplicates} duplicate matched SNP ID(s); "
+            f"keeping all matching occurrences"
         )
 
-    indices = []
-    for snp_id in snp_ids:
-        idx = sid_to_index.get(snp_id)
-        if idx is not None:
-            indices.append(idx)
-
-    n_found = len(indices)
+    n_found = len(matched_ids)
     n_requested = len(snp_ids)
 
     if n_found == 0:
@@ -96,7 +94,7 @@ def resolve_snp_list_to_indices(snp_ids: set[str], bim_sids: np.ndarray) -> np.n
             f"SNP list: {n_found}/{n_requested} SNPs found in BIM ({n_missing} missing)"
         )
 
-    return np.array(sorted(indices), dtype=np.intp)
+    return np.array(indices, dtype=np.intp)
 
 
 def resolve_snp_list_file(

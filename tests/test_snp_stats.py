@@ -358,3 +358,27 @@ def test_constant_fractional_dosage_variance():
         np.testing.assert_array_equal(misses, [0, 7, 0])
         np.testing.assert_array_equal(variances[:2], [0.0, 0.0])
         np.testing.assert_allclose(variances[2], np.nanvar(values[:, 2]), rtol=1e-7)
+
+
+def test_oversized_output_buffers_and_keyword_args_and_inf_parity():
+    from jamma.jlinalg import _snp_stats
+
+    data = np.array([[0.0, np.inf], [2.0, 1.0]], dtype=np.float64)
+    for kernel in (compute_snp_stats_chunk, _snp_stats.compute_snp_stats_chunk):
+        means = np.full(5, -7.0)
+        misses = np.full(5, -7, dtype=np.intp)
+        variances = np.full(5, -7.0)
+        kernel(
+            data=data,
+            means=means,
+            miss_counts=misses,
+            variances=variances,
+            n_aa=None,
+            n_ab=None,
+            n_bb=None,
+        )
+        assert means[0] == 1.0
+        assert np.isposinf(means[1])
+        assert variances[0] == 1.0
+        assert np.isnan(variances[1])
+        np.testing.assert_array_equal(means[2:], [-7.0, -7.0, -7.0])

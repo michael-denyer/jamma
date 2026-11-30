@@ -45,6 +45,7 @@ from jamma.lmm.runner_numpy import (
 from jamma.lmm.schema import (
     DEFAULT_LMM_CONFIG,
     MODE_SPECS,
+    ChunkRunStats,
     LmmConfig,
     LmmRunResult,
 )
@@ -216,6 +217,10 @@ def run_loco(run: LocoRun, output_path: Path | None) -> LmmRunResult:
 
         first_chr_pve: float | None = None
         first_chr_pve_se: float | None = None
+        total_processed = 0
+        total_rotation_s = 0.0
+        total_compute_s = 0.0
+        total_write_s = 0.0
 
         stack.callback(source.pairs.close)
         # No enumerate() here. CPython's enumerate holds its previous result
@@ -243,6 +248,10 @@ def run_loco(run: LocoRun, output_path: Path | None) -> LmmRunResult:
                 destination,
                 stats=source.snp_stats.take(chr_snp_indices),
             )
+            total_processed += chr_result.timing.processed
+            total_rotation_s += chr_result.timing.rotation_s
+            total_compute_s += chr_result.timing.compute_s
+            total_write_s += chr_result.timing.result_write_s
             chr_pve, chr_pve_se = chr_result.pve, chr_result.pve_se
 
             if first_chr_pve is None and chr_pve is not None:
@@ -283,4 +292,10 @@ def run_loco(run: LocoRun, output_path: Path | None) -> LmmRunResult:
             n_tested=len(all_results) if writer is None else writer.count,
             pve=first_chr_pve,
             pve_se=first_chr_pve_se,
+            timing=ChunkRunStats(
+                processed=total_processed,
+                rotation_s=total_rotation_s,
+                compute_s=total_compute_s,
+                result_write_s=total_write_s,
+            ),
         )

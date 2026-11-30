@@ -57,15 +57,24 @@ def _count_lambda_boundary_hits(
     """Count SNPs whose optimised lambdas sit at the lower and upper bound.
 
     Returns:
-        Tuple of (n_at_lmin, n_at_lmax), summed over the mode's lambda keys.
+        Tuple of (n_at_lmin, n_at_lmax), counting distinct non-degenerate SNPs.
     """
-    n_at_lmin = 0
-    n_at_lmax = 0
+    if not mode.lambda_keys:
+        return 0, 0
+    first = np.asarray(arrays[mode.lambda_keys[0]])
+    at_lmin = np.zeros(first.shape, dtype=bool)
+    at_lmax = np.zeros(first.shape, dtype=bool)
+    valid = (
+        ~np.isnan(np.asarray(arrays["logls"]))
+        if "logls" in arrays
+        else np.ones(first.shape, dtype=bool)
+    )
     for key in mode.lambda_keys:
         lambdas = np.asarray(arrays[key])
-        n_at_lmin += int(np.sum(lambdas / l_min < 1 + LAMBDA_BOUND_TOL))
-        n_at_lmax += int(np.sum(lambdas / l_max > 1 - LAMBDA_BOUND_TOL))
-    return n_at_lmin, n_at_lmax
+        finite_valid = valid & np.isfinite(lambdas)
+        at_lmin |= finite_valid & (lambdas / l_min < 1 + LAMBDA_BOUND_TOL)
+        at_lmax |= finite_valid & (lambdas / l_max > 1 - LAMBDA_BOUND_TOL)
+    return int(np.sum(at_lmin)), int(np.sum(at_lmax))
 
 
 def _log_lambda_boundary_warning(

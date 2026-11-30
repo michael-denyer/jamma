@@ -211,3 +211,27 @@ def test_container_runtime_pins_match_the_lockfile():
         f"{mismatched}. Regenerate with: "
         "uv run python docker/generate-requirements.py"
     )
+
+
+def test_runtime_stage_sets_writable_workdir_and_hatch_uses_project_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    import importlib.util
+
+    runtime_stage = DOCKERFILE.read_text().rsplit("\nFROM ", 1)[1]
+    assert "\nWORKDIR /data\n" in runtime_stage
+
+    spec = importlib.util.spec_from_file_location(
+        "hatch_build_test", ROOT / "hatch_build.py"
+    )
+    assert spec is not None
+    assert spec.loader is not None
+    hb = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(hb)
+
+    monkeypatch.chdir(tmp_path)  # outside any git repo
+    monkeypatch.setenv("SOURCE_DATE_EPOCH", "1700000000")
+    assert hb._resolve_build_date(str(ROOT)) == "2023-11-14"
+    monkeypatch.delenv("SOURCE_DATE_EPOCH", raising=False)
+    date_from_outside_cwd = hb._resolve_build_date(str(ROOT))
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", date_from_outside_cwd)

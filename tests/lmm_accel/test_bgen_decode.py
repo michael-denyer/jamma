@@ -8,6 +8,7 @@ outputs start zeroed and the recorder digests them after the call.
 from __future__ import annotations
 
 import struct
+import sys
 import zlib
 
 import numpy as np
@@ -204,3 +205,57 @@ def test_decode_rejects_bad_info_arguments(info_rows, info_sums, match: str):
         accel.require().decode_bgen_probabilities_c(
             raw, None, N, *_outputs(2), 1, info_rows=info_rows, info_sums=info_sums
         )
+
+
+def test_decode_normalizes_non_unit_bool_bytes_in_info_rows():
+    from jamma.lmm import accel
+
+    rng = np.random.default_rng(23)
+    raw = [_variant(rng, 8)]
+    keep_ff = np.frombuffer(bytes([0xFF] * N), dtype=np.bool_)
+    keep_01 = np.ones(N, dtype=np.bool_)
+    sums_ff = np.zeros((1, 4), dtype=np.int64)
+    sums_01 = np.zeros((1, 4), dtype=np.int64)
+    accel.require().decode_bgen_probabilities_c(
+        raw, None, N, *_outputs(1), 1, info_rows=keep_ff, info_sums=sums_ff
+    )
+    accel.require().decode_bgen_probabilities_c(
+        raw, None, N, *_outputs(1), 1, info_rows=keep_01, info_sums=sums_01
+    )
+    np.testing.assert_array_equal(sums_ff, sums_01)
+
+
+def test_decode_rejects_unaligned_output_array():
+    from jamma.lmm import accel
+
+    rng = np.random.default_rng(29)
+    raw = [_variant(rng, 8)]
+    buf = bytearray(N * 8 + 1)
+    unaligned_dosages = np.ndarray(
+        (N, 1), dtype=np.float64, buffer=memoryview(buf)[1:], order="F"
+    )
+    _, q11, q12, missing, bit_depth = _outputs(1)
+    with pytest.raises(ValueError, match="dosages"):
+        accel.require().decode_bgen_probabilities_c(
+            raw, None, N, unaligned_dosages, q11, q12, missing, bit_depth, 1
+        )
+
+
+@pytest.mark.skipif(
+    sys.version_info < (3, 12), reason="Python buffer hooks require Python 3.12"
+)
+def test_decode_handles_list_mutating_buffer_provider_safely():
+    from jamma.lmm import accel
+
+    rng = np.random.default_rng(31)
+    v = _variant(rng, 8)
+    bufs: list[object] = []
+
+    class MutatingBuffer:
+        def __buffer__(self, flags: int) -> memoryview:
+            bufs.clear()
+            return memoryview(v)
+
+    bufs[:] = [MutatingBuffer(), v]
+    res = accel.require().decode_bgen_probabilities_c(bufs, None, N, *_outputs(2), 1)
+    assert res is None

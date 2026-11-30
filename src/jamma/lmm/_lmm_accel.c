@@ -141,6 +141,12 @@ static PyObject *create_workspace_c(PyObject *self, PyObject *args,
                      MAX_N_CVT, in.n_cvt);
         return NULL;
     }
+    if (in.n_samples <= in.n_cvt + 1) {
+        PyErr_Format(PyExc_ValueError,
+                     "n_samples (%d) must exceed n_cvt + 1 (%d) for positive df",
+                     in.n_samples, in.n_cvt + 1);
+        return NULL;
+    }
 #ifdef _OPENMP
     if (in.n_threads < 1) in.n_threads = 1;
 #else

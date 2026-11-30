@@ -376,6 +376,12 @@ class TestFitsAndRequire:
         assert admits(50.0, available_gb=1e9, budget_gb=50.0) is True
         assert admits(50.0, available_gb=1e9, budget_gb=49.9, resident_gb=50.0) is False
 
+    def test_admits_ignores_a_nan_budget_like_require_always_has(self):
+        """compute_kinship_streaming and eigendecompose_kinship take a raw budget."""
+        nan = float("nan")
+        assert admits(1.0, available_gb=100.0, budget_gb=nan) is True
+        require(1.0, 100.0, budget_gb=nan)
+
     def test_admits_credits_resident_storage_against_free_ram(self):
         """Only the unresident part, plus its margin, must be free."""
         assert admits(100.0, available_gb=50.0) is False

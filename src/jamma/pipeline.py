@@ -507,10 +507,14 @@ class PipelineRunner:
             associations=loco.associations,
             n_snps_tested=loco.n_tested,
             assoc_path=assoc_path,
+            timing=loco.timing,
             pve_estimate=loco.pve,
             pve_se=loco.pve_se,
         )
-        return [phenotype], PipelineTiming(lmm_s=time.perf_counter() - t_loco)
+        return [phenotype], PipelineTiming(
+            lmm_s=time.perf_counter() - t_loco,
+            rotation_s=loco.timing.rotation_s,
+        )
 
     def _acquire_eigendecomposition(
         self,

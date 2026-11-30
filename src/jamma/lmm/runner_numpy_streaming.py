@@ -11,6 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
+from jamma.core import memory
 from jamma.genotype.dataset import GenotypeDataset
 from jamma.genotype.snp_filter import validate_snp_indices
 from jamma.lmm.association_plan import DEFAULT_STATS_CHUNK, plan_association
@@ -98,6 +99,19 @@ def run_lmm_association_numpy_streaming(
         genotype_encoding=dataset.encoding,
         stats_block_size=DEFAULT_STATS_CHUNK if chunk_size is None else chunk_size,
     )
+    eigen_input = restrict_eigen_input(
+        parse_eigen_input(kinship, eigenvalues, eigenvectors), samples.valid_mask
+    )
+    if config.check_memory:
+        quote = execution.price(eigen=None)
+        available_gb = memory.available_ram_gb()
+        memory.require(
+            max(quote.statistics_gb, quote.association_gb),
+            available_gb,
+            f"LMM streaming workflow with {samples.n_samples:,} samples x "
+            f"{dataset.n_variants:,} SNPs",
+            budget_gb=execution.mem_budget_gb,
+        )
     return run_single(
         dataset,
         LmmRunSpec(
@@ -108,8 +122,6 @@ def run_lmm_association_numpy_streaming(
             labels=STREAMING_LABELS,
         ),
         samples,
-        restrict_eigen_input(
-            parse_eigen_input(kinship, eigenvalues, eigenvectors), samples.valid_mask
-        ),
+        eigen_input,
         output_path if output_path is not None else [],
     )

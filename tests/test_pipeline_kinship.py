@@ -544,3 +544,20 @@ def test_gk_eigen_uses_centered_analysed_submatrix(tmp_path):
     expected = kinship[1:, 1:].copy()
     center_kinship(expected)
     np.testing.assert_allclose((u * d) @ u.T, expected, atol=1e-10)
+
+
+@pytest.mark.tier1
+@pytest.mark.parametrize(("legacy_text", "ext"), [(False, ".npy"), (True, ".txt")])
+def test_gk_mode_2_writes_sxx_filename(tmp_path, legacy_text, ext):
+    require_fixture(SYNTHETIC.bed, SYNTHETIC.bim, SYNTHETIC.fam)
+    config = PipelineConfig(
+        bfile=BFILE,
+        output_dir=tmp_path,
+        output_prefix="std_study",
+        legacy_text=legacy_text,
+        show_progress=False,
+    )
+    result = compute_kinship(config, 2)
+    expected_path = tmp_path / f"std_study.sXX{ext}"
+    assert result.kinship_paths == [expected_path]
+    assert expected_path.is_file()

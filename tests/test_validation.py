@@ -291,3 +291,47 @@ class TestAssocAfGate:
         comparison = compare_assoc_results(actual, expected)
 
         assert comparison["af"].passed is passed
+
+    def test_compare_arrays_paired_nan_zero_and_inf_diagnostics(self):
+        actual = np.array([np.nan, 0.0, 1.0])
+        expected = np.array([np.nan, 0.0, 2.0])
+        res = compare_arrays(actual, expected, rtol=1e-6, atol=1e-12, name="diag")
+        assert not res.passed
+        assert res.worst_location == (2,)
+        assert res.max_abs_diff == pytest.approx(1.0)
+        assert res.max_rel_diff == pytest.approx(0.5)
+
+        inf_res = compare_arrays(
+            np.array([np.inf]), np.array([np.inf]), rtol=1e-6, atol=1e-12
+        )
+        assert not inf_res.passed
+
+        inf_floor = compare_arrays(
+            np.array([10.0]),
+            np.array([0.0]),
+            rtol=1e-6,
+            atol=1e-12,
+            floor=np.array([np.inf]),
+        )
+        assert not inf_floor.passed
+
+    def test_compare_assoc_results_catches_allele_swap_at_af_half(self):
+        from dataclasses import replace
+
+        base = make_assoc(rs="rs1", af=0.5)
+        actual = [replace(base, allele1="G", allele0="A")]
+        expected = [replace(base, allele1="A", allele0="G")]
+        comp = compare_assoc_results(actual, expected)
+        assert not comp.passed
+        assert any("allele1" in m for m in comp.mismatched_snps)
+
+    def test_strict_and_relaxed_tolerance_scale_p_lrt_and_lambda_boundary(self):
+        default = ToleranceConfig()
+        strict = ToleranceConfig.strict()
+        relaxed = ToleranceConfig.relaxed()
+        assert strict.p_lrt_rtol < default.p_lrt_rtol < relaxed.p_lrt_rtol
+        assert (
+            strict.lambda_boundary.rtol
+            < default.lambda_boundary.rtol
+            < relaxed.lambda_boundary.rtol
+        )

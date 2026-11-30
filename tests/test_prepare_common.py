@@ -377,3 +377,77 @@ def test_read_only_kinship_rejected_by_the_public_runner():
             ],
             config=LmmConfig(check_memory=False, show_progress=False),
         )
+
+
+def test_constant_phenotype_rejected_uniformly_in_fit_null():
+    """Constant non-zero phenotype raises a clear ValueError in fit_null."""
+    from jamma.lmm.prepare_common import rotate_basis
+
+    basis = rotate_basis(np.array([0.5, 1.0, 1.5, 2.0]), np.eye(4), np.ones((4, 1)))
+    with pytest.raises(ValueError, match=r"variance|constant"):
+        fit_null(
+            basis,
+            np.full(4, 0.3),
+            LmmConfig(check_memory=False, show_progress=False),
+            compute_pve=True,
+        )
+
+
+def test_math_edge_cases_dev2_reml_score_golden_and_betainc(monkeypatch):
+    """Finite-difference stencil, REML non-PD diag, golden NaN probes, and betainc."""
+    from jamma.lmm import likelihood, likelihood_numpy, reml_score, special
+    from jamma.lmm.pab import compute_Uab
+
+    # 1. finite_difference_dev2 stays inside [l_min, l_max] on tight bounds:
+    # eigenvalues[0] has a pole at lam=3.1e-8 (outside l_max=3e-8), so stepping
+    # past l_max produces negative Hi_eval[0] and NaN log-likelihood.
+    evals_tight = np.array([-1.0 / 3.1e-8, 0.1, 0.1, 0.1])
+    UtW_tight = np.array([[10.0], [1.0], [1.0], [1.0]])
+    Uty = np.array([1.0, -0.5, 0.8, -1.3])
+    Uab_tight = compute_Uab(UtW_tight, Uty, Utx=None)
+    dev2 = likelihood.finite_difference_dev2(
+        1.5e-8, evals_tight, Uab_tight, 1, l_min=1e-8, l_max=3e-8
+    )
+    assert np.isfinite(dev2)
+
+    # 2. reml_log_likelihood returns NaN when d_pab <= 0
+    evals = np.array([0.2, 0.5, 1.0, 2.0])
+    zero_w_uab = compute_Uab(np.zeros((4, 1)), Uty, Utx=None)
+    assert np.isnan(likelihood.reml_log_likelihood(1.0, evals, zero_w_uab, 1))
+
+    # 3. _batch_golden_section_bracket_numpy ignores NaN probes instead of losing peak
+    log_grid = np.linspace(np.log(1e-5), np.log(1e5), 10)
+    grid_logls = -((log_grid[:, None] - 0.0) ** 2)
+
+    def nan_right_probe(log_lams):
+        vals = -((log_lams - 0.0) ** 2)
+        return np.where(log_lams > 0.2, np.nan, vals)
+
+    log_opt, *_ = likelihood_numpy._batch_golden_section_bracket_numpy(
+        nan_right_probe, grid_logls, log_grid, 20
+    )
+    assert abs(float(log_opt[0]) - 0.0) < 0.25
+
+    # 4. _batch_reml_score_log_lambda_numpy returns NaN on zero/negative Schur pivot
+    deg_uab = np.zeros((1, 4, 6), dtype=np.float64)
+    deg_uab[0, :, 0] = -1.0  # negative ww
+    deg_uab[0, :, 5] = 1.0
+    score = reml_score._batch_reml_score_log_lambda_numpy(
+        1, np.array([0.0]), evals, deg_uab
+    )
+    assert np.isnan(score[0])
+
+    # 5. betainc_batch returns NaN on non-convergence and uses complement_z near z=1
+    f_small = 1e-20
+    df = 100.0
+    z_round_one = np.array([df / (df + f_small)])
+    cz_exact = np.array([f_small / (df + f_small)])
+    assert z_round_one[0] == 1.0
+    val_cz = special.betainc_batch(
+        np.array([df / 2.0]), np.array([0.5]), z_round_one, complement_z=cz_exact
+    )
+    assert val_cz[0] < 1.0  # 1 - O(sqrt(cz)) ~ 1 - 1.1e-10 < 1.0 in float64
+
+    monkeypatch.setattr(special, "_CF_MAX_ITER", 0)
+    non_conv = special.betainc_batch(np.array([5.0]), np.array([0.5]), np.array([0.3]))
+    assert np.isnan(non_conv[0])

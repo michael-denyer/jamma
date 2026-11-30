@@ -339,3 +339,50 @@ def test_existing_ncvt1_regression():
     assert np.sum(np.isfinite(result["betas"])) > 0, (
         "No finite betas from the n_cvt=1 fused workspace"
     )
+
+
+@pytest.mark.tier0
+@requires_c
+def test_general_mle_zero_snp_carries_dpab_forward():
+    """Zero SNP (q == 0 at p = n_cvt + 1) carries dpab forward in MLE Newton polish."""
+    from jamma.lmm.compute_numpy import compute_lrt_numpy
+    from jamma.lmm.uab import batch_compute_uab_numpy, compute_uab_invariant_soa
+
+    rng = np.random.default_rng(0)
+    n_samples, n_cvt = 100, 2
+    evals = np.linspace(0.2, 3.0, n_samples)
+    UtW = np.column_stack([np.ones(n_samples), rng.standard_normal(n_samples)])
+    Uty = np.sqrt(1.0 + 0.1 * evals) * rng.standard_normal(n_samples)
+    utg_t = np.zeros((1, n_samples), dtype=np.float64)
+
+    c = accel.require()
+    ws = c.create_workspace_c(
+        evals,
+        compute_uab_invariant_soa(UtW, Uty, n_cvt),
+        UtW,
+        Uty,
+        n_samples,
+        1e-5,
+        1e5,
+        15,
+        20,
+        1,
+        n_cvt,
+        lmm_mode=2,
+        logl_H0=0.0,
+    )
+    res_c = c.compute_lmm_chunk_c(ws, utg_t, 1)
+    res_py = compute_lrt_numpy(
+        n_cvt,
+        evals,
+        batch_compute_uab_numpy(n_cvt, UtW, Uty, utg_t),
+        1e-5,
+        1e5,
+        15,
+        20,
+        logl_H0=0.0,
+    )
+    np.testing.assert_allclose(
+        res_c["lambdas_mle"], res_py["lambdas_mle"], rtol=2e-5, atol=1e-12
+    )
+    np.testing.assert_allclose(res_c["logls"], res_py["logls"], rtol=1e-6, atol=1e-12)

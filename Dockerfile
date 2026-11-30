@@ -67,6 +67,7 @@ FROM python:3.12.13-slim-bookworm@sha256:4766d8b510c428e595d74b9cc5bbb2fae8e2631
 COPY --from=build /usr/local /usr/local
 
 RUN useradd -m -u 1000 jamma && mkdir -p /data && chown jamma:jamma /data
+WORKDIR /data
 USER jamma
 
 ENTRYPOINT ["jamma"]

@@ -52,6 +52,9 @@ def impute_and_center(X: np.ndarray) -> np.ndarray:
     nan_mask = np.isnan(X)
     observed = ~nan_mask
     counts = observed.sum(axis=0)
+    col_min = np.min(X, axis=0, initial=np.inf, where=observed)
+    col_max = np.max(X, axis=0, initial=-np.inf, where=observed)
+    constant = (counts == 0) | ((col_min == col_max) & np.isfinite(col_min))
     sums = np.sum(X, axis=0, where=observed)
     mean_dtype = sums.dtype if np.issubdtype(sums.dtype, np.inexact) else np.float64
     snp_means = np.divide(
@@ -66,11 +69,16 @@ def impute_and_center(X: np.ndarray) -> np.ndarray:
     if isinstance(X, np.ndarray) and X.flags.writeable:
         np.copyto(X, snp_means, where=nan_mask)
         X -= snp_means
+        if np.any(constant):
+            X[..., constant] = 0.0
         return X
 
     # Copy-based path for immutable or non-writable arrays
     X_imputed = np.where(nan_mask, snp_means, X)
-    return X_imputed - snp_means
+    centered = X_imputed - snp_means
+    if np.any(constant):
+        centered[..., constant] = 0.0
+    return centered
 
 
 def impute_center_and_standardize(X: np.ndarray) -> np.ndarray:

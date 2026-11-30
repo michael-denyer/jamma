@@ -110,7 +110,9 @@ def _file_lock(lock_path: Path) -> Iterator[None]:
             os.close(fd)
 
 
-def auto_recompile_c_extension(spec: BuildSpec) -> bool:
+def auto_recompile_c_extension(
+    spec: BuildSpec, *, expected_abi: int | None = None
+) -> bool:
     """Auto-recompile a C extension when its import or ABI check failed.
 
     Calls ``compile_extension`` with a ``BuildReport`` that logs, evicts the
@@ -157,21 +159,31 @@ def auto_recompile_c_extension(spec: BuildSpec) -> bool:
         #     make a naked import return the stale object and skip the rebuild
         #     the caller explicitly asked for.
         if sys_module_key not in sys.modules:
-            try:
-                importlib.import_module(sys_module_key)
-                logger.info(
-                    f"C extension {log_name} was recompiled by another "
-                    f"process; using existing build."
-                )
-                return True
-            except ImportError as e:
-                # Still broken — fall through to recompile. Log at debug so a
-                # post-mortem can tell "no sibling rebuild happened" from
-                # "sibling rebuilt but the new .so also fails to import".
-                logger.debug(
-                    f"post-lock re-import of {sys_module_key} failed ({e}); "
-                    f"proceeding with recompile"
-                )
+            importlib.invalidate_caches()
+            if expected_abi is not None:
+                if _import_and_validate(spec, expected_abi) is not None:
+                    logger.info(
+                        f"C extension {log_name} was recompiled by another "
+                        f"process; using existing build."
+                    )
+                    return True
+                sys.modules.pop(sys_module_key, None)
+            else:
+                try:
+                    importlib.import_module(sys_module_key)
+                    logger.info(
+                        f"C extension {log_name} was recompiled by another "
+                        f"process; using existing build."
+                    )
+                    return True
+                except ImportError as e:
+                    # Still broken — fall through to recompile. Log at debug so a
+                    # post-mortem can tell "no sibling rebuild happened" from
+                    # "sibling rebuilt but the new .so also fails to import".
+                    logger.debug(
+                        f"post-lock re-import of {sys_module_key} failed ({e}); "
+                        f"proceeding with recompile"
+                    )
 
         try:
             success = compile_and_link.compile_extension(
@@ -205,6 +217,7 @@ def auto_recompile_c_extension(spec: BuildSpec) -> bool:
 
         # Evict stale module from sys.modules so re-import picks up the new .so
         sys.modules.pop(sys_module_key, None)
+        importlib.invalidate_caches()
 
     logger.info(f"C extension {log_name} recompiled successfully.")
     return True
@@ -255,6 +268,9 @@ def _import_and_validate(spec: BuildSpec, expected_abi: int) -> ModuleType | Non
     return mod
 
 
+_REBUILT_STALE_MODULES: set[str] = set()
+
+
 def _load_c_module(spec: BuildSpec, expected_abi: int) -> ModuleType | None:
     """Load and validate a C extension, rebuilding once on a stale/missing .so.
 
@@ -278,6 +294,9 @@ def _load_c_module(spec: BuildSpec, expected_abi: int) -> ModuleType | None:
     if Env.current().force_numpy_fallback:
         return None
 
+    if spec.sys_module_key in _REBUILT_STALE_MODULES:
+        return None
+
     mod = _import_and_validate(spec, expected_abi)
     if mod is not None:
         return mod
@@ -286,9 +305,10 @@ def _load_c_module(spec: BuildSpec, expected_abi: int) -> ModuleType | None:
     # single-phase C extension for the life of the process, so a rebuilt .so
     # can only be picked up by a new process.
     loaded_stale = spec.sys_module_key in sys.modules
-    if not auto_recompile_c_extension(spec):
+    if not auto_recompile_c_extension(spec, expected_abi=expected_abi):
         return None
     if loaded_stale:
+        _REBUILT_STALE_MODULES.add(spec.sys_module_key)
         logger.warning(
             f"{spec.output_stem} was rebuilt, but this process already loaded "
             f"the stale build; restart Python to use it. Falling back to "

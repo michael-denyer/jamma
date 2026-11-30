@@ -438,3 +438,20 @@ class TestWorkerCap:
         savetxt_path = tmp_path / "savetxt.txt"
         np.savetxt(savetxt_path, matrix, fmt="%.10g", delimiter="\t")
         assert out_path.read_bytes() == savetxt_path.read_bytes()
+
+    def test_parallel_int64_above_2pow53_preserves_exact_values(
+        self, tmp_path: Path
+    ) -> None:
+        """Large int64 values with fmt='%d' are not rounded through float64."""
+        matrix = np.full((500, 2), (1 << 53) + 1, dtype=np.int64)
+        out_path = tmp_path / "int64_par.txt"
+        ref_path = tmp_path / "int64_ref.txt"
+        write_matrix_parallel(matrix, out_path, fmt="%d", n_workers=2)
+        np.savetxt(ref_path, matrix, fmt="%d", delimiter="\t")
+        assert out_path.read_bytes() == ref_path.read_bytes()
+
+    def test_invalid_n_workers_rejected_even_below_parallel_threshold(
+        self, tmp_path: Path
+    ) -> None:
+        with pytest.raises(ValueError, match="n_workers"):
+            write_matrix_parallel(np.ones((3, 3)), tmp_path / "small.txt", n_workers=0)

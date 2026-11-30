@@ -209,24 +209,28 @@ def eigendecompose_kinship_in_scope(
         f"memory: ~{memory.array_gb(n_samples, n_samples):.1f} GB"
     )
 
-    # Memory pre-flight
+    # Memory pre-flight: K is already resident in RAM, so driver planning and
+    # live free-RAM checks credit K's footprint while mem_budget still bounds
+    # the full phase peak (plan.required_gb).
     log_memory_snapshot(f"before_eigendecomp_{n_samples}samples")
     available_gb = memory.available_ram_gb()
+    k_resident_gb = K.nbytes / 1e9
 
     plan = eigen_plan or plan_eigen_driver_for_machine(
         n_samples,
-        available_gb,
+        available_gb + k_resident_gb,
         budget_gb=mem_budget,
         inplace_blocker=_inplace_blocker(K),
     )
     required_gb = plan.required_gb
+    incremental_gb = max(0.0, required_gb - k_resident_gb)
 
     # Warn when the chosen DSYEVD peak may exceed available memory and no DSYEVR
     # fallback exists (potential OOM at the real allocation).
     if (
         not plan.no_vendor
         and not plan.use_dsyevr
-        and not memory.fits(required_gb, available_gb)
+        and not memory.fits(incremental_gb, available_gb)
     ):
         logger.warning(
             f"DSYEVD peak ({required_gb:.1f}GB) may exceed available memory "
@@ -237,11 +241,19 @@ def eigendecompose_kinship_in_scope(
     logger.info(plan.describe(available_gb))
 
     if check_memory:
+        op_label = f"eigendecomposition of {n_samples:,}x{n_samples:,} kinship matrix"
+        if mem_budget is not None:
+            memory.require(
+                required_gb,
+                float("inf"),
+                op_label,
+                budget_gb=mem_budget,
+            )
         memory.require(
-            required_gb,
+            incremental_gb,
             available_gb,
-            f"eigendecomposition of {n_samples:,}x{n_samples:,} kinship matrix",
-            budget_gb=mem_budget,
+            op_label,
+            budget_gb=None,
         )
 
     blas_libs = [lib for lib in threadpool_info() if lib.get("user_api") == "blas"]

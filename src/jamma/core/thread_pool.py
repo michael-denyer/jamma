@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
 from threading import Condition
-from typing import ParamSpec, TypeVar
+from typing import Any, ParamSpec, TypeVar
 
 _P = ParamSpec("_P")
 _T = TypeVar("_T")
@@ -21,7 +21,7 @@ class JoiningThreadPoolExecutor(ThreadPoolExecutor):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._completion = Condition()
-        self._outstanding: dict[object, str] = {}
+        self._outstanding: dict[object, tuple[str, Future[Any] | None]] = {}
 
     def submit(
         self, fn: Callable[_P, _T], /, *args: _P.args, **kwargs: _P.kwargs
@@ -30,16 +30,18 @@ class JoiningThreadPoolExecutor(ThreadPoolExecutor):
 
         def settle(*, cancel=False):
             with self._completion:
-                if cancel and self._outstanding.get(token) == "running":
+                entry = self._outstanding.get(token)
+                if cancel and entry is not None and entry[0] == "running":
                     return
                 self._outstanding.pop(token, None)
                 self._completion.notify_all()
 
         def run() -> _T:
             with self._completion:
-                if token not in self._outstanding:
+                entry = self._outstanding.get(token)
+                if entry is None:
                     raise CancelledError
-                self._outstanding[token] = "running"
+                self._outstanding[token] = ("running", entry[1])
             try:
                 return fn(*args, **kwargs)
             finally:
@@ -47,11 +49,13 @@ class JoiningThreadPoolExecutor(ThreadPoolExecutor):
 
         try:
             with self._completion:
-                self._outstanding[token] = "pending"
+                self._outstanding[token] = ("pending", None)
             future = super().submit(run)
-            future.add_done_callback(
-                lambda completed: settle(cancel=True) if completed.cancelled() else None
-            )
+            with self._completion:
+                entry = self._outstanding.get(token)
+                if entry is not None:
+                    self._outstanding[token] = (entry[0], future)
+            future.add_done_callback(lambda _completed: settle(cancel=True))
             return future
         except BaseException:
             # submit can enqueue work before starting a thread raises. Mark an
@@ -74,15 +78,26 @@ class JoiningThreadPoolExecutor(ThreadPoolExecutor):
                         # Future.cancel after its state changes but before
                         # its completion callbacks run.
                         self._outstanding = {
-                            token: state
-                            for token, state in self._outstanding.items()
-                            if state == "running"
+                            token: entry
+                            for token, entry in self._outstanding.items()
+                            if entry[0] == "running"
                         }
                         self._completion.notify_all()
                 # Cancelled queued Futures also run their completion callbacks.
                 super().shutdown(wait=False, cancel_futures=cancel_futures)
                 with self._completion:
-                    while self._outstanding:
+                    while True:
+                        self._outstanding = {
+                            token: entry
+                            for token, entry in self._outstanding.items()
+                            if not (
+                                entry[0] == "pending"
+                                and entry[1] is not None
+                                and entry[1].done()
+                            )
+                        }
+                        if not self._outstanding:
+                            break
                         self._completion.wait()
                 super().shutdown(wait=True, cancel_futures=cancel_futures)
                 break

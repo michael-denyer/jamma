@@ -781,3 +781,63 @@ def test_kinship_read_checks_symmetry_with_bounded_scratch(tmp_path):
     np.save(path, matrix)
     with pytest.raises(ValueError, match="symmetric"):
         read_kinship_matrix(path)
+
+
+@pytest.mark.tier0
+def test_kinship_read_rejects_symmetric_inf(tmp_path):
+    from jamma.kinship.io import read_kinship_matrix
+
+    K = np.array([[np.inf, 0.0], [0.0, 1.0]])
+    path = tmp_path / "inf.npy"
+    np.save(path, K)
+    with pytest.raises(ValueError, match="non-finite"):
+        read_kinship_matrix(path)
+
+
+@pytest.mark.tier0
+def test_sidecar_paths_do_not_collide_for_custom_suffixes_or_repointed_symlinks(
+    tmp_path,
+):
+    import os
+
+    from jamma.kinship.io import read_kinship_matrix, write_kinship_matrix
+
+    K1 = np.array([[1.0, 0.2], [0.2, 1.0]])
+    K2 = np.array([[2.0, 0.4], [0.4, 2.0]])
+    p1 = tmp_path / "study.gk1"
+    p2 = tmp_path / "study.gk2"
+    write_kinship_matrix(K1, p1, legacy_text=True)
+    write_kinship_matrix(K2, p2, legacy_text=True)
+
+    np.testing.assert_allclose(read_kinship_matrix(p1), K1)
+    np.testing.assert_allclose(read_kinship_matrix(p2), K2)
+    np.testing.assert_allclose(read_kinship_matrix(p1), K1)
+
+    # Repointing a symlink to an older target file must invalidate its sidecar
+    old_target = tmp_path / "old_target.txt"
+    new_target = tmp_path / "new_target.txt"
+    write_kinship_matrix(K2, old_target, legacy_text=True)
+    old_mtime = old_target.stat().st_mtime_ns - 10**10
+    os.utime(old_target, ns=(old_mtime, old_mtime))
+    write_kinship_matrix(K1, new_target, legacy_text=True)
+
+    link = tmp_path / "active.cXX.txt"
+    link.symlink_to(new_target)
+    np.testing.assert_allclose(read_kinship_matrix(link), K1)
+
+    link.unlink()
+    link.symlink_to(old_target)
+    np.testing.assert_allclose(read_kinship_matrix(link), K2)
+
+
+@pytest.mark.tier0
+def test_constant_fractional_dosage_standardizes_to_zero():
+    from jamma.kinship.accumulation import validate_valid_indices
+    from jamma.kinship.missing import impute_center_and_standardize
+
+    X = np.full((20, 1), 11.0 / 255.0, dtype=np.float64)
+    Z = impute_center_and_standardize(X)
+    np.testing.assert_array_equal(Z, np.zeros_like(X))
+
+    with pytest.raises(ValueError, match="1-D integer"):
+        validate_valid_indices(np.array([0.0, 1.0]), 5)

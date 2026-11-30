@@ -163,7 +163,7 @@ static bgen_status_t decode_variant(const uint8_t *raw, size_t len, uint32_t n,
         q12[i] = (uint16_t)b;
         missing[i] = 0;
         dosage[i] = (double)(2 * a + b) / scale;
-        const int64_t w = keep == NULL ? 1 : (int64_t)keep[i];
+        const int64_t w = keep == NULL ? 1 : (keep[i] != 0);
         const int64_t e = 2 * (int64_t)a + (int64_t)b;
         e_sum += w * e;
         e2_sum += w * e * e;
@@ -184,6 +184,7 @@ static int check_out_array(PyArrayObject *a, const char *name, int type,
 {
     if (PyArray_TYPE(a) != type || PyArray_NDIM(a) != ndim ||
         !PyArray_IS_F_CONTIGUOUS(a) || !PyArray_ISWRITEABLE(a) ||
+        !PyArray_ISALIGNED(a) ||
         PyArray_DIM(a, 0) != rows || (ndim == 2 && PyArray_DIM(a, 1) != cols)) {
         PyErr_Format(PyExc_ValueError,
                      "%s must be a writeable Fortran-ordered array of the "
@@ -220,9 +221,13 @@ PyObject *decode_bgen_probabilities_c(PyObject *self, PyObject *args,
     }
     const uint32_t n = (uint32_t)n_samples_arg;
 
-    PyObject *buffers = PySequence_Fast(buffers_obj, "buffers must be a sequence");
-    if (buffers == NULL) return NULL;
-    const Py_ssize_t k = PySequence_Fast_GET_SIZE(buffers);
+    PyObject *buffers = PySequence_Tuple(buffers_obj);
+    if (buffers == NULL) {
+        if (PyErr_ExceptionMatches(PyExc_TypeError))
+            PyErr_SetString(PyExc_TypeError, "buffers must be a sequence");
+        return NULL;
+    }
+    const Py_ssize_t k = PyTuple_GET_SIZE(buffers);
 
     PyObject *result = NULL;
     Py_buffer *views = NULL;
@@ -263,7 +268,7 @@ PyObject *decode_bgen_probabilities_c(PyObject *self, PyObject *args,
         if (!PyArray_Check(info_sums_obj) || PyArray_TYPE(sums) != NPY_INT64 ||
             PyArray_NDIM(sums) != 2 || PyArray_DIM(sums, 0) != k ||
             PyArray_DIM(sums, 1) != 4 || !PyArray_IS_C_CONTIGUOUS(sums) ||
-            !PyArray_ISWRITEABLE(sums)) {
+            !PyArray_ISWRITEABLE(sums) || !PyArray_ISALIGNED(sums)) {
             PyErr_SetString(PyExc_ValueError,
                             "info_sums must be None or a writeable C-ordered "
                             "int64 (k, 4) array");
@@ -303,7 +308,7 @@ PyObject *decode_bgen_probabilities_c(PyObject *self, PyObject *args,
     }
     int64_t max_inflated = 0;
     for (Py_ssize_t j = 0; j < k; j++) {
-        if (PyObject_GetBuffer(PySequence_Fast_GET_ITEM(buffers, j), &views[j],
+        if (PyObject_GetBuffer(PyTuple_GET_ITEM(buffers, j), &views[j],
                                PyBUF_SIMPLE) < 0) {
             goto done;
         }

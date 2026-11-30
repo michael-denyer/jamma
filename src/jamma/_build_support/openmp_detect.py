@@ -49,12 +49,19 @@ def _libiomp5_candidate(directory: Path) -> Path | None:
     return _preferred_libiomp5(directory.iterdir())
 
 
+def _is_regular_file(path: Path) -> bool:
+    try:
+        return path.is_file()
+    except OSError:
+        return False
+
+
 def _preferred_libiomp5(paths: Iterable[Path]) -> Path | None:
     """Return the preferred loadable Intel OpenMP runtime among paths."""
     candidates = [
         path
         for path in paths
-        if path.is_file() and _LIBIOMP5_SHARED_NAME.fullmatch(path.name)
+        if _LIBIOMP5_SHARED_NAME.fullmatch(path.name) and _is_regular_file(path)
     ]
     if not candidates:
         return None

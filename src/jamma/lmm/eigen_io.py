@@ -38,6 +38,7 @@ from jamma.utils.atomic_publish import AtomicOutput
 from jamma.utils.npy_cache import (
     read_array_artifact,
     save_npy_atomic,
+    sidecar_npy_path,
     write_npy_cache,
 )
 
@@ -55,7 +56,7 @@ def _npy_cache_path(txt_path: Path) -> Path:
 
     .eigenU.txt → .eigenU.npy, .eigenD.txt → .eigenD.npy
     """
-    return txt_path.with_suffix(".npy")
+    return sidecar_npy_path(txt_path)
 
 
 def _checked_shape(data: np.ndarray, *, what: str, ndim: int, path: Path) -> np.ndarray:
@@ -171,7 +172,7 @@ def read_eigen_files(
             "returned by one write_eigen_files call"
         )
     stable = _stable_pair_identity(eigenD_path, eigenU_path)
-    if stable is not None:
+    if stable is not None and not (eigenD_path.is_file() and eigenU_path.is_file()):
         directory, prefix = stable
         manifest = eigen_manifest_path(directory, prefix)
         if manifest.is_file():
@@ -212,6 +213,14 @@ def read_eigen_files(
             f"Re-run with -eigen to regenerate eigen files matching "
             f"the current filtering."
         )
+
+    if not np.all(np.isfinite(eigenvalues)):
+        raise ValueError(f"Eigenvalue file contains non-finite value(s): {eigenD_path}")
+    for start in range(0, n_rows, 256):
+        if not np.all(np.isfinite(eigenvectors[start : start + 256])):
+            raise ValueError(
+                f"Eigenvector file contains non-finite value(s): {eigenU_path}"
+            )
 
     n_negative = int(np.sum(eigenvalues < 0))
     if n_negative > 0:

@@ -72,10 +72,11 @@ def _f_to_pvalue(f_stat: np.ndarray, df: int, is_valid: np.ndarray) -> np.ndarra
     Returns:
         P-values (n_snps,), NaN for invalid SNPs.
     """
-    f_safe = np.maximum(f_stat, 1e-10)
-    denom = df + f_safe
-    z = np.clip(df / denom, 0.0, 1.0)
-    complement_z = f_safe / denom  # algebraically exact 1-z, avoids cancellation
+    with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+        f_safe = np.maximum(f_stat, 1e-10)
+        denom = df + f_safe
+        z = np.clip(df / denom, 0.0, 1.0)
+        complement_z = np.where(np.isposinf(f_safe), 1.0, f_safe / denom)
     a_arr = np.full_like(z, df / 2.0)
     b_arr = np.full_like(z, 0.5)
     p_val = betainc_batch(a_arr, b_arr, z, complement_z)
@@ -117,9 +118,19 @@ def batch_calc_wald_stats_from_pab_numpy(
 
     beta, se, is_valid = _beta_se_from_pab(P_XX, P_XY, Px_YY, df)
 
-    tau = df / Px_YY
-    f_stat = (P_YY - Px_YY) * tau
-    p_wald = _f_to_pvalue(f_stat, df, is_valid)
+    with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+        tau = df / Px_YY
+        f_stat = (P_YY - Px_YY) * tau
+    valid_all = (
+        is_valid
+        & ~np.isnan(f_stat)
+        & (f_stat != -np.inf)
+        & np.isfinite(beta)
+        & np.isfinite(se)
+    )
+    beta = np.where(valid_all, beta, np.nan)
+    se = np.where(valid_all, se, np.nan)
+    p_wald = _f_to_pvalue(f_stat, df, valid_all)
 
     return beta, se, p_wald
 

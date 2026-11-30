@@ -74,7 +74,17 @@ def validate_plink_dimensions(bfile: Path) -> None:
     # Count lines in .fam (= n_samples) and .bim (= n_snps)
     logger.info(f"Validating PLINK dimensions: {fam_path}")
     n_fam = _count_lines_fast(fam_path)
+    if n_fam < 1:
+        raise ValueError(f"PLINK .fam file has no samples: {fam_path}")
     n_bim = _count_lines_fast(bim_path)
+
+    with open(bed_path, "rb") as fh:
+        magic = fh.read(3)
+    if magic != b"\x6c\x1b\x01":
+        raise ValueError(
+            f"PLINK .bed file {bed_path} has invalid magic bytes {magic!r}; "
+            "expected SNP-major PLINK v1.00 header b'\\x6c\\x1b\\x01'"
+        )
 
     # Expected .bed size: 3 magic bytes + ceil(n_fam/4) bytes per SNP
     bytes_per_snp = (n_fam + 3) // 4
@@ -87,6 +97,39 @@ def validate_plink_dimensions(bfile: Path) -> None:
             f".bim has {n_bim} SNPs, but .bed file size ({actual_size} bytes) "
             f"doesn't match expected ({expected_size} bytes)"
         )
+
+
+def read_fam_table(fam_path: Path) -> np.ndarray:
+    """Read a PLINK ``.fam`` file without stripping ``#`` or blank lines."""
+    fam_path = Path(fam_path)
+    n_lines = _count_lines_fast(fam_path)
+    if n_lines < 1:
+        raise ValueError(f"PLINK .fam file is empty: {fam_path}")
+    fam_data = np.loadtxt(fam_path, dtype=str, ndmin=2, comments=None)
+    if fam_data.shape[0] != n_lines:
+        raise ValueError(f"PLINK .fam file contains blank line(s): {fam_path}")
+    if fam_data.shape[1] < 6:
+        raise ValueError(
+            f"PLINK .fam file must have at least 6 columns, "
+            f"got {fam_data.shape[1]}: {fam_path}"
+        )
+    return fam_data
+
+
+def read_bim_table(bim_path: Path) -> np.ndarray:
+    """Read a PLINK ``.bim`` file without stripping ``#`` or blank lines."""
+    bim_path = Path(bim_path)
+    n_lines = _count_lines_fast(bim_path)
+    if n_lines == 0:
+        return np.empty((0, 6), dtype=str)
+    bim_data = np.loadtxt(bim_path, dtype=str, ndmin=2, comments=None)
+    if bim_data.shape[0] != n_lines:
+        raise ValueError(f"PLINK .bim file contains blank line(s): {bim_path}")
+    if bim_data.shape[1] != 6:
+        raise ValueError(
+            f"PLINK .bim file must have 6 columns, got {bim_data.shape[1]}: {bim_path}"
+        )
+    return bim_data
 
 
 def validate_genotype_values(chunk: np.ndarray) -> int:
@@ -113,9 +156,29 @@ def validate_genotype_values(chunk: np.ndarray) -> int:
 class PlinkReader:
     """bed-reader behind ``GenotypeDataset``'s reader strategy."""
 
-    def __init__(self, bfile: Path) -> None:
+    def __init__(
+        self,
+        bfile: Path,
+        *,
+        n_samples: int | None = None,
+        n_variants: int | None = None,
+    ) -> None:
         self._bed = Path(f"{bfile}.bed")
         self._bim = Path(f"{bfile}.bim")
+        self._n_samples = n_samples
+        self._n_variants = n_variants
+
+    def _open_bed(self):
+        if self._n_samples is not None and self._n_variants is not None:
+            try:
+                return open_bed(
+                    self._bed,
+                    iid_count=self._n_samples,
+                    sid_count=self._n_variants,
+                )
+            except TypeError:
+                return open_bed(self._bed)
+        return open_bed(self._bed)
 
     def read(
         self,
@@ -134,7 +197,7 @@ class PlinkReader:
         per pass, the user's record of how often the file was read.
         """
         dtype = np.float32 if stats_only else np.float64
-        with open_bed(self._bed) as bed:
+        with self._open_bed() as bed:
             label = "SNPs" if len(columns) == bed.sid_count else "filtered SNPs"
             n_blocks = (len(columns) + block_size - 1) // block_size
             logger.info(
@@ -167,8 +230,11 @@ def parse_fam_phenotype_column(fam_data: np.ndarray, column: int) -> np.ndarray:
     father, mother and sex, so phenotype column 1 is file column 6.
 
     Raises:
-        ValueError: If the file has fewer phenotype columns than ``column``.
+        ValueError: If ``column < 1`` or the file has fewer phenotype columns
+            than ``column``.
     """
+    if column < 1:
+        raise ValueError(f"phenotype column must be >= 1, got {column}")
     col_index = 4 + column
     n_cols = fam_data.shape[1]
     if col_index >= n_cols:
@@ -183,5 +249,5 @@ def parse_fam_phenotype_column(fam_data: np.ndarray, column: int) -> np.ndarray:
 
 def read_fam_phenotypes(fam_path: Path, column: int = 1) -> np.ndarray:
     """Read one phenotype column of a PLINK ``.fam`` file, NaN for missing."""
-    fam_data = np.loadtxt(fam_path, dtype=str, ndmin=2)
+    fam_data = read_fam_table(fam_path)
     return parse_fam_phenotype_column(fam_data, column)

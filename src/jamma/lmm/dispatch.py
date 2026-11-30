@@ -61,16 +61,28 @@ class DispatchPath(Enum):
                 assert_never(self)
 
 
-def select_dispatch_path(*, accel: bool) -> DispatchPath:
+MAX_C_N_CVT = 100
+"""Maximum covariate count supported by the C general workspace (_MAX_GENERAL_N_CVT)."""
+
+
+def select_dispatch_path(*, accel: bool, n_cvt: int = 1) -> DispatchPath:
     """Derive the single active kernel path for this run.
 
     Args:
         accel: Whether the C extension is loaded. One bit, because the
             ABI-equality gate admits all of ``methods[]`` or none of it.
+        n_cvt: Covariate count including intercept. Above ``MAX_C_N_CVT``,
+            falls back cleanly to NumPy rather than failing workspace creation.
 
     Returns:
         The single active ``DispatchPath`` for this run.
     """
+    if accel and n_cvt > MAX_C_N_CVT:
+        logger.info(
+            f"n_cvt={n_cvt} exceeds C accelerator limit ({MAX_C_N_CVT}); "
+            "using NumPy fallback"
+        )
+        return DispatchPath.NUMPY_FALLBACK
     path = DispatchPath.FUSED if accel else DispatchPath.NUMPY_FALLBACK
     message = _PATH_LOG_MESSAGES.get(path)
     if message is not None:

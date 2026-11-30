@@ -144,7 +144,8 @@ def _betainc_cf_batch(a: np.ndarray, b: np.ndarray, x: np.ndarray) -> np.ndarray
         if np.all(converged):
             break
 
-    return front * (f - 1.0)
+    values = front * (f - 1.0)
+    return np.where(converged, values, np.nan)
 
 
 def betainc_batch(
@@ -171,21 +172,28 @@ def betainc_batch(
     a = np.asarray(a, dtype=np.float64)
     b = np.asarray(b, dtype=np.float64)
     z = np.asarray(z, dtype=np.float64)
+    a_full = a if a.shape == z.shape else np.broadcast_to(a, z.shape)
+    b_full = b if b.shape == z.shape else np.broadcast_to(b, z.shape)
+    cz_full = None
+    if complement_z is not None:
+        cz = np.asarray(complement_z, dtype=np.float64)
+        cz_full = cz if cz.shape == z.shape else np.broadcast_to(cz, z.shape)
 
     result = np.empty_like(z)
 
-    # Edge cases
-    is_zero = z == 0.0
-    is_one = z == 1.0
+    invalid = np.isnan(z) | (z < 0.0) | (z > 1.0) | ~(a_full > 0.0) | ~(b_full > 0.0)
+    is_zero = ~invalid & (z == 0.0)
+    is_one = ~invalid & (z == 1.0) & (cz_full <= 0.0 if cz_full is not None else True)
+    result[invalid] = np.nan
     result[is_zero] = 0.0
     result[is_one] = 1.0
 
-    interior = ~is_zero & ~is_one
+    interior = ~invalid & ~is_zero & ~is_one
     if not np.any(interior):
         return result
 
-    a_int = a[interior] if a.shape == z.shape else np.broadcast_to(a, z.shape)[interior]
-    b_int = b[interior] if b.shape == z.shape else np.broadcast_to(b, z.shape)[interior]
+    a_int = a_full[interior]
+    b_int = b_full[interior]
     z_int = z[interior]
 
     threshold = (a_int + 1.0) / (a_int + b_int + 2.0)
@@ -201,16 +209,17 @@ def betainc_batch(
         values[direct] = _betainc_cf_batch(a_int[direct], b_int[direct], z_int[direct])
 
     if np.any(sym):
-        if complement_z is not None:
-            cz = np.asarray(complement_z, dtype=np.float64)
-            cz_broad = cz if cz.shape == z.shape else np.broadcast_to(cz, z.shape)
-            cz_int = cz_broad[interior]
-            cz_sym = cz_int[sym]
-        else:
-            cz_sym = 1.0 - z_int[sym]
-        values[sym] = 1.0 - _betainc_cf_batch(b_int[sym], a_int[sym], cz_sym)
+        cz_sym = cz_full[interior][sym] if cz_full is not None else 1.0 - z_int[sym]
+        sym_vals = np.full_like(cz_sym, np.nan)
+        valid_cz = np.isfinite(cz_sym) & (cz_sym > 0.0) & (cz_sym < 1.0)
+        sym_vals[cz_sym == 0.0] = 1.0
+        sym_vals[cz_sym == 1.0] = 0.0
+        if np.any(valid_cz):
+            sym_vals[valid_cz] = 1.0 - _betainc_cf_batch(
+                b_int[sym][valid_cz], a_int[sym][valid_cz], cz_sym[valid_cz]
+            )
+        values[sym] = sym_vals
 
-    # Non-convergence produces NaN via inf * 0 or similar — propagate naturally
     result[interior] = values
 
     return result

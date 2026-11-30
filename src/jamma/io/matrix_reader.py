@@ -72,6 +72,11 @@ def _parse_chunk_to_memmap(task: MatrixReadTask) -> None:
                 f"expected {task.row_count} data rows, parsed {chunk.shape[0]}. "
                 f"File may have been modified during read."
             )
+        if chunk.shape[1] != task.matrix.shape[1]:
+            raise RuntimeError(
+                f"Column count mismatch in chunk at byte offset {task.start_byte}: "
+                f"expected {task.matrix.shape[1]} columns, parsed {chunk.shape[1]}."
+            )
 
         mm = task.matrix.open("r+")
         mm[task.start_row : task.start_row + chunk.shape[0], :] = chunk
@@ -166,8 +171,9 @@ def _scan_chunk_boundaries(
 
         if chunk_start < file_size:
             rows_in_last = _count_data_lines_between(f, chunk_start, file_size)
-            chunks.append((chunk_start, file_size, current_row, rows_in_last))
-            current_row += rows_in_last
+            if rows_in_last > 0:
+                chunks.append((chunk_start, file_size, current_row, rows_in_last))
+                current_row += rows_in_last
 
     return current_row, chunks
 
@@ -219,7 +225,10 @@ def read_matrix_parallel(
     logger.info(f"Reading {path.name} via parallel parse ({n_workers} workers)")
 
     n_rows, chunks = _scan_chunk_boundaries(path, n_workers)
-    n_cols = len(first_line.split(None if delimiter is None else delimiter.encode()))
+    if n_rows == 0:
+        raise ValueError(f"Matrix file has no data rows: {path}")
+    first_data = first_line.split(b"#", 1)[0].rstrip(b"\r\n")
+    n_cols = len(first_data.split(None if delimiter is None else delimiter.encode()))
 
     logger.debug(f"Matrix dimensions: {n_rows}x{n_cols}, {len(chunks)} chunks")
 

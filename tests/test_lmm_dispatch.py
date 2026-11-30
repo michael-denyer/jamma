@@ -34,3 +34,9 @@ def test_path_properties_agree_with_membership():
     for accel in (True, False):
         path = select_dispatch_path(accel=accel)
         assert path.is_native == (path in _PIPELINED_PATHS)
+
+
+def test_select_dispatch_path_falls_back_above_c_covariate_limit():
+    """n_cvt > 100 falls back cleanly to NUMPY_FALLBACK."""
+    assert select_dispatch_path(accel=True, n_cvt=100) is DispatchPath.FUSED
+    assert select_dispatch_path(accel=True, n_cvt=101) is DispatchPath.NUMPY_FALLBACK

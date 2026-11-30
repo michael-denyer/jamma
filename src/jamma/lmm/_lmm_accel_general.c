@@ -154,6 +154,7 @@ typedef struct {
     const double *Uty;          /* (n_samples,) borrowed */
     double *scratch_flat;       /* (actual_threads * n_var * n_samples) owned */
     int actual_threads;         /* for scratch deallocation sizing */
+    int in_use;
     /* Per-thread heap buffers for Pab recursion (replaces stack arrays) */
     double *pab_per_thread;     /* (actual_threads * pab_size) owned */
     double *dpab_per_thread;    /* same shape, REML and MLE score derivative */
@@ -540,6 +541,12 @@ int general_compute_chunk(PyObject *capsule, PyObject *utg_t_obj,
         PyCapsule_GetPointer(capsule, GENERAL_CAPSULE);
     *result = NULL;
 
+    if (ws->in_use) {
+        PyErr_SetString(PyExc_RuntimeError,
+                        "workspace is already in use by another thread");
+        return 1;
+    }
+
     const lmm_tests_t tests = ws->tests;
     int n_samples = ws->n_samples;
     int n_var = ws->table.n_var;
@@ -571,6 +578,7 @@ int general_compute_chunk(PyObject *capsule, PyObject *utg_t_obj,
 
     int actual_threads = clamp_threads(n_threads, n_snps, ws->actual_threads);
 
+    ws->in_use = 1;
     Py_BEGIN_ALLOW_THREADS
 
 #ifdef _OPENMP
@@ -625,6 +633,7 @@ int general_compute_chunk(PyObject *capsule, PyObject *utg_t_obj,
     }
 
     Py_END_ALLOW_THREADS
+    ws->in_use = 0;
 
     Py_DECREF(utg_t_arr);
     *result = finish_lmm_output(&out, tests, n_snps);

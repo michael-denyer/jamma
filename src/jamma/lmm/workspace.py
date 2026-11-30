@@ -70,13 +70,12 @@ class WorkspaceSpec:
                 # Pab and the tensordot result for the whole SNP chunk.
                 fixed_bytes = 2 * n_grid * n_samples * _DOUBLE
                 bytes_per_snp += n_grid * (rows * idx + idx) * _DOUBLE
-                if LmmTest.WALD in mode.tests:
-                    # Interior REML refinement: the masked Uab input,
-                    # h/dh, trace temporaries, compensated reductions, and
-                    # Pab/derivative recursion arrays coexist.
-                    bytes_per_snp += (
-                        n_samples * idx + 6 * n_samples + 2 * rows * idx + 6 * idx
-                    ) * _DOUBLE
+                # Interior REML/MLE score refinement: the masked Uab input,
+                # h/dh, trace temporaries, compensated reductions, and
+                # Pab/derivative recursion arrays coexist in both WALD and LRT.
+                bytes_per_snp += (
+                    n_samples * idx + 6 * n_samples + 2 * rows * idx + 6 * idx
+                ) * _DOUBLE
             fixed_bytes += dispatch.invariant_rows(n_cvt) * n_samples * _DOUBLE
             return cls(
                 dispatch,

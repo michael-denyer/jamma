@@ -667,3 +667,16 @@ class TestEighErrors:
         K = np.eye(4)
         with pytest.raises(ValueError, match="driver"):
             eigh(K, driver="bogus")  # type: ignore[bad-argument-type]
+
+    def test_readonly_input_allowed_when_not_inplace(self):
+        """Read-only K (e.g. mmap_mode='r') works with inplace=False on all backends."""
+        rng = np.random.default_rng(91)
+        K = _random_spd(8, rng)
+        K.setflags(write=False)
+        w, v, _ = eigh(K, inplace=False)
+        _assert_reconstruction(K, w, v, 1e-10, "readonly K")
+
+    def test_n1_nonfinite_raises_or_propagates_nan(self):
+        """1x1 NaN/Inf matrix does not silently succeed without error on C vs NumPy."""
+        with pytest.raises(np.linalg.LinAlgError):
+            eigh(np.array([[np.nan]], dtype=np.float64))

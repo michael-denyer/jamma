@@ -83,17 +83,19 @@ int validate_eigenvalues(const double *data, int n_samples, double l_max)
                 "Check kinship matrix and eigendecomposition quality.", i, buf);
             return -1;
         }
-        if (l_max * data[i] + 1.0 <= 0.0) {
+        double v_max = l_max * data[i] + 1.0;
+        if (!isfinite(v_max) || v_max <= 0.0) {
             /* logdet_h_lambda (_lmm_logdet.h) splits lambda * ev + 1 by its
-             * bit pattern and needs it positive at every lambda up to l_max.
-             * Round-off negatives of order -1e-16 pass; below -1/l_max the
-             * old log(v) gave NaN and the split would give a wrong number. */
+             * bit pattern and needs it finite and positive at every lambda up
+             * to l_max. Round-off negatives of order -1e-16 pass; below
+             * -1/l_max or on overflow to +inf the split would fabricate a
+             * wrong number. */
             char buf[64];
             snprintf(buf, sizeof(buf), "%g", data[i]);
             PyErr_Format(PyExc_ValueError,
-                "eigenvalues[%d] = %s makes lambda * ev + 1 non-positive at "
-                "l_max. Threshold the eigendecomposition before building a "
-                "workspace.", i, buf);
+                "eigenvalues[%d] = %s makes lambda * ev + 1 non-positive or "
+                "non-finite at l_max. Threshold the eigendecomposition before "
+                "building a workspace.", i, buf);
             return -1;
         }
     }
@@ -107,8 +109,9 @@ int validate_batch_params(int n_samples, double l_min, double l_max,
         PyErr_SetString(PyExc_ValueError, "n_samples must be >= 3");
         return -1;
     }
-    if (!(l_min > 0.0 && l_max > l_min)) {
-        PyErr_SetString(PyExc_ValueError, "Require 0 < l_min < l_max");
+    if (!isfinite(l_min) || !isfinite(l_max) ||
+        !(l_min > 0.0 && l_max > l_min)) {
+        PyErr_SetString(PyExc_ValueError, "Require finite 0 < l_min < l_max");
         return -1;
     }
     if (n_grid < 2) {
@@ -132,7 +135,7 @@ int warn_betainc_convergence(
     }
     if (n_betainc_nan > 0) {
         if (PyErr_WarnFormat(PyExc_RuntimeWarning, 1,
-                "%d SNPs have NaN p-values despite finite beta/SE — "
+                "%d SNPs have NaN p-values despite finite beta/SE -- "
                 "betainc continued fraction did not converge "
                 "(extreme F-statistics). Consider checking these SNPs manually.",
                 n_betainc_nan) < 0) {
@@ -146,36 +149,37 @@ int alloc_lmm_output(lmm_output_t *out, npy_intp n_snps, lmm_tests_t tests)
 {
     npy_intp dims[1] = { n_snps };
 
-    int ok = 1;
     if (tests.reml) {
         out->lambdas = (PyArrayObject *)PyArray_SimpleNew(1, dims, NPY_DOUBLE);
+        if (!out->lambdas) goto fail;
         out->pwalds  = (PyArrayObject *)PyArray_SimpleNew(1, dims, NPY_DOUBLE);
-        ok = ok && out->lambdas && out->pwalds;
+        if (!out->pwalds) goto fail;
     }
     if (tests.reml || tests.lrt) {
         out->logls = (PyArrayObject *)PyArray_SimpleNew(1, dims, NPY_DOUBLE);
-        ok = ok && out->logls;
+        if (!out->logls) goto fail;
     }
     if (tests.reml || tests.score) {
         out->betas = (PyArrayObject *)PyArray_SimpleNew(1, dims, NPY_DOUBLE);
+        if (!out->betas) goto fail;
         out->ses   = (PyArrayObject *)PyArray_SimpleNew(1, dims, NPY_DOUBLE);
-        ok = ok && out->betas && out->ses;
+        if (!out->ses) goto fail;
     }
     if (tests.score) {
         out->p_scores = (PyArrayObject *)PyArray_SimpleNew(1, dims, NPY_DOUBLE);
-        ok = ok && out->p_scores;
+        if (!out->p_scores) goto fail;
     }
     if (tests.lrt) {
         out->lambdas_mle = (PyArrayObject *)PyArray_SimpleNew(1, dims, NPY_DOUBLE);
+        if (!out->lambdas_mle) goto fail;
         out->p_lrts      = (PyArrayObject *)PyArray_SimpleNew(1, dims, NPY_DOUBLE);
-        ok = ok && out->lambdas_mle && out->p_lrts;
-    }
-
-    if (!ok) {
-        decref_lmm_output(out);
-        return -1;
+        if (!out->p_lrts) goto fail;
     }
     return 0;
+
+fail:
+    decref_lmm_output(out);
+    return -1;
 }
 
 void decref_lmm_output(lmm_output_t *out)
@@ -198,26 +202,23 @@ PyObject *build_lmm_result_dict(lmm_output_t *out)
         return NULL;
     }
 
-    int failed = 0;
-    if (out->lambdas)
-        failed |= PyDict_SetItemString(result, "lambdas", (PyObject *)out->lambdas) < 0;
-    if (out->logls)
-        failed |= PyDict_SetItemString(result, "logls", (PyObject *)out->logls) < 0;
-    if (out->betas)
-        failed |= PyDict_SetItemString(result, "betas", (PyObject *)out->betas) < 0;
-    if (out->ses)
-        failed |= PyDict_SetItemString(result, "ses", (PyObject *)out->ses) < 0;
-    if (out->pwalds)
-        failed |= PyDict_SetItemString(result, "pwalds", (PyObject *)out->pwalds) < 0;
-    if (out->p_scores)
-        failed |= PyDict_SetItemString(result, "p_scores", (PyObject *)out->p_scores) < 0;
-    if (out->lambdas_mle)
-        failed |= PyDict_SetItemString(
-            result, "lambdas_mle", (PyObject *)out->lambdas_mle) < 0;
-    if (out->p_lrts)
-        failed |= PyDict_SetItemString(result, "p_lrts", (PyObject *)out->p_lrts) < 0;
-
-    if (failed) {
+    if ((out->lambdas &&
+         PyDict_SetItemString(result, "lambdas", (PyObject *)out->lambdas) < 0) ||
+        (out->logls &&
+         PyDict_SetItemString(result, "logls", (PyObject *)out->logls) < 0) ||
+        (out->betas &&
+         PyDict_SetItemString(result, "betas", (PyObject *)out->betas) < 0) ||
+        (out->ses &&
+         PyDict_SetItemString(result, "ses", (PyObject *)out->ses) < 0) ||
+        (out->pwalds &&
+         PyDict_SetItemString(result, "pwalds", (PyObject *)out->pwalds) < 0) ||
+        (out->p_scores &&
+         PyDict_SetItemString(result, "p_scores", (PyObject *)out->p_scores) < 0) ||
+        (out->lambdas_mle &&
+         PyDict_SetItemString(
+             result, "lambdas_mle", (PyObject *)out->lambdas_mle) < 0) ||
+        (out->p_lrts &&
+         PyDict_SetItemString(result, "p_lrts", (PyObject *)out->p_lrts) < 0)) {
         Py_DECREF(result);
         decref_lmm_output(out);
         return NULL;
@@ -229,14 +230,15 @@ PyObject *build_lmm_result_dict(lmm_output_t *out)
 
 PyObject *finish_lmm_output(lmm_output_t *out, lmm_tests_t tests, int n_snps)
 {
-    PyArrayObject *paired_p = NULL;
-    if (tests.reml)
-        paired_p = out->pwalds;
-    else if (tests.score)
-        paired_p = out->p_scores;
-    if (paired_p && warn_betainc_convergence(
+    if (tests.reml && warn_betainc_convergence(
             (const double *)PyArray_DATA(out->betas),
-            (const double *)PyArray_DATA(paired_p), n_snps) < 0) {
+            (const double *)PyArray_DATA(out->pwalds), n_snps) < 0) {
+        decref_lmm_output(out);
+        return NULL;
+    }
+    if (tests.score && warn_betainc_convergence(
+            (const double *)PyArray_DATA(out->betas),
+            (const double *)PyArray_DATA(out->p_scores), n_snps) < 0) {
         decref_lmm_output(out);
         return NULL;
     }

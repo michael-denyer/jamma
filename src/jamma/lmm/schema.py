@@ -8,6 +8,7 @@ mode's columns into output rows.
 from __future__ import annotations
 
 import enum
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
@@ -221,11 +222,19 @@ class LmmConfig:
             raise ValueError(
                 f"miss_threshold must be in [0, 1], got {self.miss_threshold}"
             )
-        if self.l_min <= 0:
-            raise ValueError(f"l_min must be positive, got {self.l_min}")
+        if not math.isfinite(self.l_min) or self.l_min <= 0:
+            raise ValueError(f"l_min must be positive (and finite), got {self.l_min}")
+        if not math.isfinite(self.l_max):
+            raise ValueError(f"l_max must be finite, got {self.l_max}")
         if self.l_max <= self.l_min:
             raise ValueError(
                 f"l_max ({self.l_max}) must be greater than l_min ({self.l_min})"
+            )
+        if self.mem_budget is not None and (
+            not math.isfinite(self.mem_budget) or self.mem_budget <= 0
+        ):
+            raise ValueError(
+                f"mem_budget must be positive and finite (GB), got {self.mem_budget}"
             )
         if self.n_grid < MIN_N_GRID:
             raise ValueError(f"n_grid must be >= {MIN_N_GRID}, got {self.n_grid}")

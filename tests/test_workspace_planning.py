@@ -538,3 +538,48 @@ print(json.dumps({"quote": spec.fixed_bytes, "retained": retained}))
     )
     measured = json.loads(result.stdout)
     assert measured["quote"] >= measured["retained"]
+
+
+def test_mode2_numpy_fallback_prices_interior_score_refinement():
+    """Mode 2 (LRT) runs _refine_reml_optima on NUMPY_FALLBACK just like Mode 1."""
+    w1 = WorkspaceSpec.build(DispatchPath.NUMPY_FALLBACK, 1, 500, 500, 4, 50, 20, 1)
+    w2 = WorkspaceSpec.build(DispatchPath.NUMPY_FALLBACK, 2, 500, 500, 4, 50, 20, 1)
+    # Only 2 extra output columns (beta, se = 16 bytes/SNP) separate Mode 1 and 2
+    assert w1.bytes_per_snp - w2.bytes_per_snp == 16
+
+
+def test_streaming_runner_enforces_mem_budget_with_precomputed_eigen():
+    """run_lmm_association_numpy_streaming enforces check_memory / mem_budget."""
+    from jamma.genotype.dataset import GenotypeDataset
+    from jamma.lmm.runner_numpy_streaming import run_lmm_association_numpy_streaming
+    from tests.fixture_paths import SYNTHETIC
+    from tests.support import require_fixture
+
+    require_fixture(SYNTHETIC.bed, SYNTHETIC.bim, SYNTHETIC.fam)
+    ds = GenotypeDataset.open_plink(SYNTHETIC.bfile)
+    with pytest.raises(MemoryError, match="exceeds"):
+        run_lmm_association_numpy_streaming(
+            dataset=ds,
+            phenotypes=np.linspace(-1.0, 1.0, ds.n_samples),
+            eigenvalues=np.ones(ds.n_samples),
+            eigenvectors=np.eye(ds.n_samples),
+            config=LmmConfig(check_memory=True, mem_budget=1e-6, show_progress=False),
+        )
+
+
+def test_plan_loco_passes_respects_budget_on_float_rounding_tie():
+    """plan_loco_passes backs off by 1 when float division overshoots budget_gb."""
+    from jamma.kinship.loco import LocoRetainedSet, plan_loco_passes
+
+    retained = LocoRetainedSet(matrix_gb=0.07, chunk_buffer_gb=0.0)
+    # fixed = 0.14; (0.35 - 0.14) / 0.07 == 3.0000000000000004, while
+    # 0.14 + 3 * 0.07 == 0.35000000000000003 > 0.35
+    plan = plan_loco_passes(
+        retained,
+        consumer_gb=0.0,
+        n_chr_with_snps=5,
+        available_gb=100.0,
+        budget_gb=0.35,
+        max_batch_chrs=None,
+    )
+    assert plan.required_gb <= 0.35

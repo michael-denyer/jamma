@@ -43,7 +43,10 @@ def _validate_kinship(K: np.ndarray, n_samples: int | None, source: str) -> None
     # the full-array check. Limit temporary arrays to a few rows at a time.
     for start in range(0, K.shape[0], 16):
         rows = slice(start, start + 16)
-        if not np.allclose(K[rows], K.T[rows], rtol=_SYMMETRY_RTOL):
+        row_block = K[rows]
+        if not np.all(np.isfinite(row_block)):
+            raise ValueError(f"Kinship matrix contains non-finite values: {source}")
+        if not np.allclose(row_block, K.T[rows], rtol=_SYMMETRY_RTOL):
             raise ValueError("Kinship matrix is not symmetric")
 
 

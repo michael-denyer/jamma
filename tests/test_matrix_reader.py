@@ -484,3 +484,43 @@ def test_single_column_preserves_rows(tmp_path, rows):
     path = tmp_path / "column.txt"
     np.savetxt(path, values)
     np.testing.assert_array_equal(read_matrix_parallel(path, n_workers=2), values)
+
+
+def test_parallel_reader_inline_comment_and_trailing_blank_lines(
+    tmp_path: Path,
+) -> None:
+    """Inline '#' comments on the first line and trailing blank/comment chunks parse."""
+    lines = ["1.0 2.0 3.0 # inline header note\n"]
+    lines.extend("4.0 5.0 6.0\n" for _ in range(599))
+    lines.extend("# trailing comment\n" for _ in range(400))
+    path = tmp_path / "comments_tail.txt"
+    path.write_text("".join(lines))
+
+    result = read_matrix_parallel(path, n_workers=4, min_rows_for_parallel=10)
+    expected = np.loadtxt(path, dtype=np.float64, ndmin=2)
+    np.testing.assert_array_equal(result, expected)
+
+
+def test_parse_chunk_rejects_single_column_broadcast_into_wide_memmap(
+    tmp_path: Path,
+) -> None:
+    """1-column chunk must raise RuntimeError rather than broadcast into (N, 3)."""
+    from jamma.io.matrix_reader import _parse_chunk_to_memmap
+
+    txt_path = tmp_path / "one_col.txt"
+    np.savetxt(txt_path, np.ones((5, 1)), fmt="%.6f")
+    mm_path = str(tmp_path / "wide.dat")
+    mm = np.memmap(mm_path, dtype=np.float64, mode="w+", shape=(5, 3))
+    del mm
+
+    task = MatrixReadTask(
+        txt_path=str(txt_path),
+        matrix=MemmapRef(mm_path, (5, 3), "float64"),
+        start_byte=0,
+        end_byte=txt_path.stat().st_size,
+        start_row=0,
+        row_count=5,
+        delimiter=None,
+    )
+    with pytest.raises(RuntimeError, match="Column count mismatch"):
+        _parse_chunk_to_memmap(task)

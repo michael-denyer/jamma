@@ -90,16 +90,21 @@ def _batch_reml_score_log_lambda_numpy(
     """Evaluate the analytic REML score with respect to log(lambda)."""
     score, pab, dpab = _score_terms(n_cvt, log_lambdas, eigenvalues, Uab_batch)
     table = build_index_table(n_cvt)
+    invalid = np.zeros(len(log_lambdas), dtype=bool)
     with np.errstate(divide="ignore", invalid="ignore"):
         for row, col in table.logdet_diag_indices:
-            score -= 0.5 * dpab[:, row, col] / pab[:, row, col]
+            d = pab[:, row, col]
+            invalid |= ~(d > 0.0)
+            score -= 0.5 * dpab[:, row, col] / d
         nc_total = n_cvt + 1
         pyy = pab[:, nc_total, table.idx_yy]
+        invalid |= ~(pyy > 0.0)
         score -= (
             0.5
             * (len(eigenvalues) - n_cvt - 1)
             * (dpab[:, nc_total, table.idx_yy] / pyy)
         )
+    score[invalid] = np.nan
     return score
 
 
@@ -112,10 +117,10 @@ def _batch_mle_score_log_lambda_numpy(
     """Evaluate the analytic MLE score with respect to log(lambda)."""
     score, pab, dpab = _score_terms(n_cvt, log_lambdas, eigenvalues, Uab_batch)
     yy = build_index_table(n_cvt).idx_yy
+    pyy = pab[:, n_cvt + 1, yy]
     with np.errstate(divide="ignore", invalid="ignore"):
-        score -= (
-            0.5 * len(eigenvalues) * (dpab[:, n_cvt + 1, yy] / pab[:, n_cvt + 1, yy])
-        )
+        score -= 0.5 * len(eigenvalues) * (dpab[:, n_cvt + 1, yy] / pyy)
+    score[~(pyy > 0.0)] = np.nan
     return score
 
 
@@ -146,8 +151,8 @@ def _refine_reml_optima(
         score = score_at(x, indices)
         score_minus = score_at(x - delta, indices)
         score_plus = score_at(x + delta, indices)
-        curvature = (score_plus - score_minus) / (2.0 * delta)
         with np.errstate(divide="ignore", invalid="ignore"):
+            curvature = (score_plus - score_minus) / (2.0 * delta)
             candidate = x - score / curvature
         eligible = (
             np.isfinite(candidate)

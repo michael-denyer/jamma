@@ -5,6 +5,7 @@ text legacy, .npy sidecar cache" contract that kinship and eigen files share.
 """
 
 import os
+import zipfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
@@ -13,6 +14,19 @@ import numpy as np
 from loguru import logger
 
 from jamma.utils.atomic_publish import AtomicOutput
+
+
+def sidecar_npy_path(txt_path: Path) -> Path:
+    """Derive the .npy sidecar path for ``txt_path`` without colliding suffixes."""
+    txt_path = Path(txt_path)
+    if txt_path.suffix in (".txt", ".npy"):
+        return txt_path.with_suffix(".npy")
+    return Path(f"{txt_path}.npy")
+
+
+def _effective_mtime_ns(path: Path) -> int:
+    """Return max(stat, lstat) mtime_ns so repointed symlinks invalidate caches."""
+    return max(path.stat().st_mtime_ns, path.lstat().st_mtime_ns)
 
 
 def save_npy_atomic(array: np.ndarray, npy_path: Path) -> None:
@@ -59,7 +73,7 @@ def npy_cache_valid(txt_path: Path, npy_path: Path) -> bool:
             return False
         if not txt_path.exists():
             return True
-        return npy_stat.st_mtime_ns >= txt_path.stat().st_mtime_ns
+        return npy_stat.st_mtime_ns >= _effective_mtime_ns(txt_path)
     except OSError as e:
         logger.warning(
             f"Could not stat .npy cache {npy_path}, falling back to text: {e}"
@@ -99,17 +113,34 @@ def load_npy_cache(
     ``.npy`` as the sole copy, and a permission or I/O error is not corruption.
     """
     try:
-        return np.load(npy_path, mmap_mode=mmap_mode)
+        loaded = np.load(npy_path, mmap_mode=mmap_mode)
+        if not isinstance(loaded, np.ndarray):
+            close = getattr(loaded, "close", None)
+            if callable(close):
+                close()
+            raise ValueError("Expected a .npy ndarray, got a non-array archive")
+        return loaded
     except OSError as e:
-        logger.warning(f"Could not read .npy cache {npy_path}, will re-parse text: {e}")
-        return None
-    except ValueError as e:
+        if isinstance(e, EOFError):
+            pass
+        else:
+            logger.warning(
+                f"Could not read .npy cache {npy_path}, will re-parse text: {e}"
+            )
+            return None
+    except (ValueError, zipfile.BadZipFile) as e:
         logger.warning(f"Corrupt .npy cache {npy_path}, will re-parse text: {e}")
         try:
             npy_path.unlink()
         except OSError as unlink_err:
             logger.warning(f"Could not remove corrupt cache {npy_path}: {unlink_err}")
         return None
+    logger.warning(f"Truncated .npy cache {npy_path}, will re-parse text")
+    try:
+        npy_path.unlink()
+    except OSError as unlink_err:
+        logger.warning(f"Could not remove corrupt cache {npy_path}: {unlink_err}")
+    return None
 
 
 def read_array_artifact(
@@ -139,7 +170,7 @@ def read_array_artifact(
         logger.info(f"Reading {what} from {path}")
         return check(np.load(path, mmap_mode=mmap_mode), path)
 
-    npy_path = path.with_suffix(".npy")
+    npy_path = sidecar_npy_path(path)
     if npy_cache_valid(path, npy_path):
         data = load_npy_cache(npy_path, mmap_mode=mmap_mode)
         if data is not None:
@@ -147,7 +178,7 @@ def read_array_artifact(
             return check(data, npy_path)
 
     logger.info(f"Reading {what} from {path}")
-    source_mtime_ns = path.stat().st_mtime_ns
+    source_mtime_ns = _effective_mtime_ns(path)
     try:
         data = parse_text(path)
     except ValueError as e:
@@ -155,7 +186,7 @@ def read_array_artifact(
     if data.size == 0:
         raise ValueError(f"{what.capitalize()} file is empty: {path}")
     data = check(data, path)
-    if path.stat().st_mtime_ns == source_mtime_ns:
+    if _effective_mtime_ns(path) == source_mtime_ns:
         write_npy_cache(data, npy_path, source_mtime_ns=source_mtime_ns)
     else:
         logger.warning(f"{path} changed while it was read; not caching it")

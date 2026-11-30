@@ -60,10 +60,19 @@ def compute_valid_mask(
         ValueError: If any phenotype is infinite. Unlike NaN and -9, inf is
             not a missing-value code, so it is rejected rather than masked.
     """
+    if phenotypes.ndim != 1:
+        raise ValueError(f"phenotypes must be 1-D, got shape {phenotypes.shape}")
     if np.isinf(phenotypes).any():
         raise ValueError("prepared phenotypes must contain only finite values")
     valid_mask = ~np.isnan(phenotypes) & (phenotypes != PHENOTYPE_MISSING)
     if covariates is not None:
+        if covariates.ndim != 2 or covariates.shape[0] != phenotypes.shape[0]:
+            raise ValueError(
+                f"covariates shape {covariates.shape} does not match "
+                f"({phenotypes.shape[0]}, n_cvt)"
+            )
+        if np.isinf(covariates).any():
+            raise ValueError("covariates must contain only finite values")
         valid_covariate = np.all(~np.isnan(covariates), axis=1)
         valid_mask = valid_mask & valid_covariate
     return valid_mask
@@ -146,6 +155,11 @@ class AnalysedPhenotype:
             ValueError: If a phenotype is infinite or no valid sample remains.
         """
         valid_mask = compute_valid_mask(phenotypes, covariates)
+        if not valid_mask.any():
+            raise ValueError(
+                "No valid samples: all phenotypes are missing or -9"
+                + (", or all have missing covariates" if covariates is not None else "")
+            )
         return cls.from_mask(
             phenotypes, with_intercept(covariates, valid_mask), valid_mask
         )
@@ -199,6 +213,12 @@ def restrict_eigen_input(eigen_input: EigenInput, valid_mask: np.ndarray) -> Eig
             count.
     """
     if isinstance(eigen_input, KinshipMatrix):
+        n_in = len(valid_mask)
+        if eigen_input.value.shape != (n_in, n_in):
+            raise ValueError(
+                f"kinship shape {eigen_input.value.shape} does not match "
+                f"({n_in}, {n_in})"
+            )
         if valid_mask.all():
             return eigen_input
         return KinshipMatrix(eigen_input.value[np.ix_(valid_mask, valid_mask)])
@@ -208,9 +228,9 @@ def restrict_eigen_input(eigen_input: EigenInput, valid_mask: np.ndarray) -> Eig
         "Recompute eigenpairs on the filtered kinship, or pass kinship= "
         "and let JAMMA compute the eigendecomposition."
     )
-    if eigen_input.values.shape[0] != n_samples:
+    if eigen_input.values.ndim != 1 or eigen_input.values.shape[0] != n_samples:
         raise ValueError(
-            f"eigenvalues length ({eigen_input.values.shape[0]}) does not match "
+            f"eigenvalues length ({eigen_input.values.shape}) does not match "
             f"n_samples ({n_samples}) after removing missing "
             f"phenotypes/covariates. {hint}"
         )
@@ -224,8 +244,10 @@ def restrict_eigen_input(eigen_input: EigenInput, valid_mask: np.ndarray) -> Eig
 
 
 def _covariates_include_intercept(covariates: np.ndarray) -> bool:
-    """True if any covariate column is constant (GEMMA's intercept test)."""
-    return bool(np.any(np.ptp(covariates, axis=0) == 0.0))
+    """True if any covariate column is a non-zero constant (GEMMA's intercept test)."""
+    if 0 in covariates.shape:
+        return False
+    return bool(np.any((np.ptp(covariates, axis=0) == 0.0) & (covariates[0] != 0.0)))
 
 
 def with_intercept(
@@ -246,7 +268,15 @@ def with_intercept(
         The input when it is None or already carries a constant column,
         otherwise the input with a ones column appended.
     """
-    if covariates is None or _covariates_include_intercept(covariates[valid_mask]):
+    if covariates is None:
+        return None
+    if covariates.shape[1] > 0:
+        nan_marker_cols = np.any(np.isnan(covariates), axis=0) & np.all(
+            covariates[valid_mask] == 0.0, axis=0
+        )
+        if np.any(nan_marker_cols):
+            covariates = covariates[:, ~nan_marker_cols]
+    if _covariates_include_intercept(covariates[valid_mask]):
         return covariates
     logger.info("No intercept term found in the covariate file; adding a column of 1s.")
     return np.hstack([covariates, np.ones((covariates.shape[0], 1))])
@@ -342,6 +372,7 @@ def _eigendecompose_or_reuse(
     label: str,
     *,
     check_memory: bool = True,
+    mem_budget: float | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Return eigendecomposition, computing it if not provided.
 
@@ -351,6 +382,7 @@ def _eigendecompose_or_reuse(
         label: Label for memory logging (e.g. "lmm", "lmm_streaming").
         check_memory: If True (default), check available memory before
             eigendecomposition.
+        mem_budget: Optional user-set memory ceiling in GB.
 
     Returns:
         Tuple of (eigenvalues, eigenvectors).
@@ -368,7 +400,10 @@ def _eigendecompose_or_reuse(
     # raw supplied kinship would otherwise give the wrong non-REML results.
     center_kinship(eigen_input.value)
     eigenvalues_np, U = eigendecompose_kinship(
-        eigen_input.value, check_memory=check_memory, show_progress=show_progress
+        eigen_input.value,
+        check_memory=check_memory,
+        mem_budget=mem_budget,
+        show_progress=show_progress,
     )
     # Release LAPACK DSYEVD workspace before LMM phase
     gc.collect()
@@ -480,6 +515,10 @@ def fit_null(
             "prepared phenotype length does not match genotype sample basis: "
             f"got {phenotypes.shape}, expected ({basis.n_samples},)"
         )
+    if np.ptp(phenotypes) == 0.0:
+        raise ValueError(
+            "Phenotype has zero variance across analysed samples (constant phenotype)"
+        )
     l_min, l_max = config.l_min, config.l_max
     with blas_threads(get_blas_thread_count()):
         Uty = basis.U.T @ phenotypes
@@ -493,6 +532,11 @@ def fit_null(
         l_min=l_min,
         l_max=l_max,
     )
+    if not np.isfinite(null_model.logl_H0):
+        raise ValueError(
+            f"Null model log-likelihood logl_H0 is non-finite ({null_model.logl_H0}); "
+            "phenotype or kinship matrix is degenerate"
+        )
     pve: float | None = None
     pve_se: float | None = None
     if compute_pve:

@@ -246,3 +246,56 @@ class TestLmmConfigValidation:
         config = LmmConfig(l_min=1e-5, l_max=1e5)
         assert config.l_min == 1e-5
         assert config.l_max == 1e5
+
+    @pytest.mark.parametrize(
+        "kwargs",
+        [
+            {"l_min": float("nan")},
+            {"l_max": float("nan")},
+            {"l_max": float("inf")},
+            {"mem_budget": float("nan")},
+            {"mem_budget": float("inf")},
+            {"mem_budget": 0.0},
+        ],
+    )
+    def test_non_finite_or_non_positive_knobs_raise(self, kwargs):
+        with pytest.raises(ValueError):
+            LmmConfig(**kwargs)
+
+    def test_pipeline_config_rejects_bad_cat_columns(self, tmp_path):
+        from jamma.pipeline_config import PipelineConfig
+        from tests.fixture_paths import SYNTHETIC
+
+        cov = tmp_path / "c.txt"
+        cov.write_text("1\n")
+        with pytest.raises(ValueError, match="-cat"):
+            PipelineConfig(bfile=SYNTHETIC.bfile, covariate_file=cov, cat_columns=[])
+        with pytest.raises(ValueError, match="-cat"):
+            PipelineConfig(
+                bfile=SYNTHETIC.bfile,
+                covariate_file=cov,
+                cat_columns=[1.5],  # type: ignore[list-item]
+            )
+        with pytest.raises(ValueError, match="-cat"):
+            PipelineConfig(
+                bfile=SYNTHETIC.bfile,
+                covariate_file=cov,
+                cat_columns=[True],
+            )
+
+    def test_all_missing_phenotypes_with_covariates_raises_clean_error(self):
+        y = np.array([np.nan, np.nan, np.nan])
+        cov = np.ones((3, 1))
+        with pytest.raises(ValueError, match="No valid samples"):
+            AnalysedPhenotype.from_inputs(y, cov)
+
+    def test_restrict_eigen_input_rejects_2d_eigenvalues_and_mismatched_kinship(self):
+        y = np.array([1.0, 2.0, 3.0])
+        with pytest.raises(ValueError, match="eigenvalues"):
+            _analyse(y, EigenPairs(np.ones((3, 1)), np.eye(3)), None)
+
+        bad_k = np.eye(5)
+        bad_k_copy = bad_k.copy()
+        with pytest.raises(ValueError, match="kinship shape"):
+            _analyse(y, KinshipMatrix(bad_k), None)
+        np.testing.assert_array_equal(bad_k, bad_k_copy)

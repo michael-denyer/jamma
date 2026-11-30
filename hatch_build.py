@@ -14,6 +14,7 @@ ship in the wheel. JAMMA remains functional without any native extensions.
 
 import datetime
 import importlib.util
+import os
 import subprocess
 import sys
 import types
@@ -73,30 +74,43 @@ detect_toolchain = _cal.detect_toolchain
 _REPORT = _cal.BuildReport.to_stream(sys.stderr, verbose=True)
 
 
+def _resolve_build_date(root: str | Path) -> str:
+    """Resolve reproducible build date from SOURCE_DATE_EPOCH or git commit."""
+    epoch = os.environ.get("SOURCE_DATE_EPOCH")
+    if epoch is not None:
+        try:
+            return (
+                datetime.datetime.fromtimestamp(int(epoch), tz=datetime.UTC)
+                .date()
+                .isoformat()
+            )
+        except (ValueError, OverflowError, OSError):
+            pass
+    try:
+        result = subprocess.run(
+            ["git", "log", "-1", "--format=%ci"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return result.stdout.strip()[:10]
+    except (FileNotFoundError, OSError, subprocess.CalledProcessError) as e:
+        stderr = getattr(e, "stderr", "") or ""
+        print(
+            f"WARNING: git log failed ({type(e).__name__}: {e}); "
+            f"falling back to today's date for __release_date__. "
+            f"git stderr: {stderr.strip() or '<empty>'}",
+            file=sys.stderr,
+            flush=True,
+        )
+        return datetime.date.today().isoformat()
+
+
 class CustomBuildHook(BuildHookInterface):
     def initialize(self, version, build_data):
         # Write _build_meta.py with the git commit date.
-        # Capture stderr rather than discarding it — silent fallback to
-        # today's date would bake wrong, non-reproducible release metadata
-        # into the wheel with no trace.
-        try:
-            result = subprocess.run(
-                ["git", "log", "-1", "--format=%ci"],
-                capture_output=True,
-                text=True,
-                check=True,
-            )
-            date_str = result.stdout.strip()[:10]
-        except (FileNotFoundError, OSError, subprocess.CalledProcessError) as e:
-            stderr = getattr(e, "stderr", "") or ""
-            print(
-                f"WARNING: git log failed ({type(e).__name__}: {e}); "
-                f"falling back to today's date for __release_date__. "
-                f"git stderr: {stderr.strip() or '<empty>'}",
-                file=sys.stderr,
-                flush=True,
-            )
-            date_str = datetime.date.today().isoformat()
+        date_str = _resolve_build_date(self.root)
 
         meta_path = Path(self.root) / "src" / "jamma" / "_build_meta.py"
         meta_path.write_text(

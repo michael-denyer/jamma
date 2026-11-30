@@ -11,6 +11,8 @@ GEMMA covariate file format:
   a column of 1s is appended, matching GEMMA's CheckCvt
 """
 
+import math
+import operator
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -87,7 +89,12 @@ def read_covariate_file(path: Path) -> tuple[np.ndarray, np.ndarray]:
                 indicator_cvt[i] = 0  # Any NA invalidates the entire row
             else:
                 try:
-                    covariates[i, j] = float(val)
+                    parsed = float(val)
+                    if math.isinf(parsed):
+                        raise ValueError("infinite")
+                    covariates[i, j] = parsed
+                    if math.isnan(parsed):
+                        indicator_cvt[i] = 0  # 'nan' marks missing, like NA
                 except ValueError as e:
                     raise ValueError(
                         f"Covariate file row {i + 1}, column {j + 1}: "
@@ -129,8 +136,16 @@ def encode_categorical_covariates(
     """
     n_samples, n_cvt = covariates.shape
 
-    # Deduplicate column indices (user may pass -cat 2 -cat 2)
-    cat_columns = sorted(set(cat_columns))
+    # Validate and deduplicate column indices (user may pass -cat 2 -cat 2)
+    try:
+        parsed_cols: list[int] = []
+        for col in cat_columns:
+            if isinstance(col, bool):
+                raise TypeError("boolean is not a valid column index")
+            parsed_cols.append(operator.index(col))
+    except TypeError as exc:
+        raise ValueError(f"-cat column indices must be integers: {exc}") from exc
+    cat_columns = sorted(set(parsed_cols))
 
     # Validate column indices
     for col in cat_columns:

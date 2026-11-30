@@ -139,6 +139,7 @@ typedef struct {
     PyObject *Uty_ref;        /* keeps Uty array alive */
     /* Per-thread wx/xx/xy rows, n_threads of each; NULL for Score alone. */
     int n_threads;
+    int in_use;
     double **scratch_wx, **scratch_xx, **scratch_xy;
 } lmm_workspace_t;
 
@@ -619,6 +620,12 @@ int ncvt1_compute_chunk(PyObject *capsule, PyObject *utg_t_obj, int n_threads,
         (lmm_workspace_t *)PyCapsule_GetPointer(capsule, NCVT1_CAPSULE);
     *result = NULL;
 
+    if (ws->in_use) {
+        PyErr_SetString(PyExc_RuntimeError,
+                        "workspace is already in use by another thread");
+        return 1;
+    }
+
     int n_snps;
     PyArrayObject *utg_t_arr = take_chunk(utg_t_obj, ws->n_samples, &n_snps);
     if (!utg_t_arr) return 1;
@@ -626,9 +633,11 @@ int ncvt1_compute_chunk(PyObject *capsule, PyObject *utg_t_obj, int n_threads,
     int actual_threads = clamp_threads(n_threads, n_snps, ws->n_threads);
     const double *utg_t_data = (const double *)PyArray_DATA(utg_t_arr);
 
+    ws->in_use = 1;
     *result = ws->score
         ? ncvt1_score_loop(ws, utg_t_data, n_snps, actual_threads)
         : ncvt1_test_loop(ws, utg_t_data, n_snps, actual_threads);
+    ws->in_use = 0;
 
     Py_DECREF(utg_t_arr);
     return 1;

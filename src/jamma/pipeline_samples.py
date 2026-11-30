@@ -16,7 +16,7 @@ from loguru import logger
 
 from jamma.io.covariate import encode_categorical_covariates, read_covariate_file
 from jamma.io.phenotype import phenotype_file_column, read_phenotype_table
-from jamma.io.plink import parse_fam_phenotype_column
+from jamma.io.plink import parse_fam_phenotype_column, read_fam_table
 from jamma.lmm.genotype_source import SampleBasis
 from jamma.lmm.prepare_common import compute_valid_mask, with_intercept
 from jamma.pipeline_config import PipelineConfig, PlinkInput
@@ -112,11 +112,16 @@ def _phenotype_columns(config: PipelineConfig, n_samples: int) -> dict[int, np.n
     genotypes = config.genotypes()
     if not isinstance(genotypes, PlinkInput):
         raise ValueError(f"{genotypes.flag} requires -p (phenotype file)")
-    fam_path = f"{genotypes.prefix}.fam"
+    fam_path = genotypes.prefix.parent / f"{genotypes.prefix.name}.fam"
     try:
-        fam_data = np.loadtxt(fam_path, dtype=str, ndmin=2)
+        fam_data = read_fam_table(fam_path)
     except (ValueError, OSError) as e:
         raise ValueError(f"Failed to read .fam file {fam_path}: {e}") from e
+    if fam_data.shape[0] != n_samples:
+        raise ValueError(
+            f".fam file {fam_path} has {fam_data.shape[0]} rows "
+            f"but the genotype data has {n_samples} samples."
+        )
     for col in columns:
         logger.info(f"Using phenotype column {col} (file column {col + 5})")
     return {col: parse_fam_phenotype_column(fam_data, col) for col in columns}

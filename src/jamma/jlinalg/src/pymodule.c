@@ -236,12 +236,22 @@ static PyObject *py_dsyrk(PyObject *self, PyObject *args, PyObject *kwargs) {
                          (Py_ssize_t)N, (Py_ssize_t)N);
             goto cleanup;
         }
-        Py_INCREF(oOut);
-        aC = out;
-    } else {
+        if (!buffers_overlap(out, aX)) {
+            Py_INCREF(oOut);
+            aC = out;
+        }
+    } else if (beta != 0.0) {
+        PyErr_SetString(PyExc_ValueError, "dsyrk: beta requires out");
+        goto cleanup;
+    }
+    if (!aC) {
         npy_intp dims[2] = {N, N};
         aC = (PyArrayObject *)PyArray_SimpleNew(2, dims, NPY_DOUBLE);
         if (!aC) goto cleanup;
+        if (oOut != Py_None && beta != 0.0) {
+            memcpy(PyArray_DATA(aC), PyArray_DATA((PyArrayObject *)oOut),
+                   (size_t)PyArray_NBYTES(aC));
+        }
     }
 
     const double *pX = (const double *)PyArray_DATA(aX);
@@ -250,7 +260,14 @@ static PyObject *py_dsyrk(PyObject *self, PyObject *args, PyObject *kwargs) {
     Py_BEGIN_ALLOW_THREADS jlinalg_dsyrk_ext(N, K, pX, K, pC, N, beta);
     Py_END_ALLOW_THREADS
 
+        if (oOut != Py_None && (PyObject *)aC != oOut) {
+        memcpy(PyArray_DATA((PyArrayObject *)oOut), pC, (size_t)PyArray_NBYTES(aC));
+        Py_DECREF(aC);
+        result = Py_NewRef(oOut);
+    }
+    else {
         result = (PyObject *)aC;
+    }
 
 cleanup:
     Py_XDECREF(aX);
@@ -301,8 +318,25 @@ static PyObject *py_eigh(PyObject *self, PyObject *args, PyObject *kwds) {
     PyArrayObject *aK = NULL, *aW = NULL, *aU = NULL;
     PyObject *result = NULL;
 
-    aK = (PyArrayObject *)PyArray_FROM_OTF(oK, NPY_DOUBLE, NPY_ARRAY_INOUT_ARRAY2);
-    if (!aK) goto cleanup;
+    if (inplace) {
+        aK = (PyArrayObject *)PyArray_FROM_OTF(oK, NPY_DOUBLE, NPY_ARRAY_INOUT_ARRAY2);
+        if (!aK) goto cleanup;
+    } else if (!PyArray_Check(oK) || PyArray_ISWRITEABLE((PyArrayObject *)oK)) {
+        /* Non-arrays keep the historical INOUT contract (TypeError). */
+        aK = (PyArrayObject *)PyArray_FROM_OTF(oK, NPY_DOUBLE, NPY_ARRAY_INOUT_ARRAY2);
+        if (!aK) goto cleanup;
+    } else {
+        aK = (PyArrayObject *)PyArray_FROM_OTF(oK, NPY_DOUBLE, NPY_ARRAY_IN_ARRAY);
+        if (!aK) goto cleanup;
+        if (!PyArray_ISWRITEABLE(aK)) {
+            /* DSYEVR uses K's lower triangle as scratch, so a read-only input
+             * (e.g. mmap_mode="r") needs a writeable copy while writeable inputs
+             * avoid allocating an extra N*N buffer. */
+            PyArrayObject *copy = (PyArrayObject *)PyArray_NewCopy(aK, NPY_CORDER);
+            if (!copy) goto cleanup;
+            Py_SETREF(aK, copy);
+        }
+    }
 
     if (PyArray_NDIM(aK) != 2 || PyArray_DIM(aK, 0) != PyArray_DIM(aK, 1)) {
         PyErr_SetString(PyExc_ValueError, "eigh: K must be 2-D square float64");
@@ -390,12 +424,12 @@ static PyObject *py_eigh(PyObject *self, PyObject *args, PyObject *kwds) {
         PyErr_Clear();
     }
 
-    PyArray_ResolveWritebackIfCopy(aK);
+    if (inplace) PyArray_ResolveWritebackIfCopy(aK);
     result = Py_BuildValue("(OOi)", aW, inplace ? (PyObject *)aK : (PyObject *)aU,
                            eigh_status.driver_used);
 
 cleanup:
-    if (!result && aK) PyArray_DiscardWritebackIfCopy(aK);
+    if (inplace && !result && aK) PyArray_DiscardWritebackIfCopy(aK);
     Py_XDECREF(aK);
     Py_XDECREF(aW);
     Py_XDECREF(aU);
@@ -439,13 +473,15 @@ static PyObject *py_get_n_threads(PyObject *self, PyObject *args) {
  *                                    [, n_aa, n_ab, n_bb])
  * ---------------------------------------------------------------------------
  */
-static PyObject *py_compute_snp_stats_chunk(PyObject *self, PyObject *args) {
+static PyObject *py_compute_snp_stats_chunk(PyObject *self, PyObject *args, PyObject *kwargs) {
     (void)self;
+    static char *kwlist[] = {"data", "means", "miss_counts", "variances",
+                             "n_aa", "n_ab",  "n_bb",        NULL};
     PyObject *o_data, *o_means, *o_miss, *o_vars;
     PyObject *o_naa = Py_None, *o_nab = Py_None, *o_nbb = Py_None;
 
-    if (!PyArg_ParseTuple(args, "OOOO|OOO", &o_data, &o_means, &o_miss, &o_vars, &o_naa, &o_nab,
-                          &o_nbb))
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "OOOO|OOO", kwlist, &o_data, &o_means, &o_miss,
+                                     &o_vars, &o_naa, &o_nab, &o_nbb))
         return NULL;
 
     /* Every owned reference is declared and NULL-initialised before the first
@@ -613,8 +649,9 @@ static PyMethodDef JlinalgMethods[] = {
     {"get_n_threads", py_get_n_threads, METH_NOARGS,
      "get_n_threads() -> int\n"
      "Get current jlinalg thread count."},
-    {"compute_snp_stats_chunk", py_compute_snp_stats_chunk, METH_VARARGS,
-     "compute_snp_stats_chunk(data, means, miss_counts, vars[, n_aa, n_ab, n_bb])\n"
+    {"compute_snp_stats_chunk", (PyCFunction)py_compute_snp_stats_chunk,
+     METH_VARARGS | METH_KEYWORDS,
+     "compute_snp_stats_chunk(data, means, miss_counts, variances[, n_aa, n_ab, n_bb])\n"
      "Single-pass per-SNP statistics into pre-allocated output arrays."},
     {NULL, NULL, 0, NULL}};
 

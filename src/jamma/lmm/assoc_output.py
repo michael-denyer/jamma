@@ -260,32 +260,32 @@ class IncrementalAssocWriter:
                     f"{len(arr)}, expected {n} (matching snp_indices)"
                 )
 
-        col_arrays = [arrays[c.array_key] for c in spec.stat_columns]
-
-        chrs = snp_info.chr[snp_indices]
-        rss = snp_info.rs[snp_indices]
-        poss = snp_info.pos[snp_indices]
-        a1s = snp_info.a1[snp_indices]
-        a0s = snp_info.a0[snp_indices]
-
-        lines: list[str] = []
-        for j in range(n):
-            prefix = (
-                f"{chrs[j]}\t"
-                f"{rss[j]}\t"
-                f"{poss[j]}\t"
-                f"{int(miss_counts[j])}\t"
-                f"{a1s[j]}\t"
-                f"{a0s[j]}\t"
-                f"{float(afs[j]):.3f}"
-            )
-
-            stats = "\t".join(f"{float(arr[j]):.6e}" for arr in col_arrays)
-            lines.append(f"{prefix}\t{stats}")
-
         self._batch_start = None
         count_before = self._count
         try:
+            col_arrays = [arrays[c.array_key] for c in spec.stat_columns]
+
+            chrs = snp_info.chr[snp_indices]
+            rss = snp_info.rs[snp_indices]
+            poss = snp_info.pos[snp_indices]
+            a1s = snp_info.a1[snp_indices]
+            a0s = snp_info.a0[snp_indices]
+
+            lines: list[str] = []
+            for j in range(n):
+                prefix = (
+                    f"{chrs[j]}\t"
+                    f"{rss[j]}\t"
+                    f"{poss[j]}\t"
+                    f"{int(miss_counts[j])}\t"
+                    f"{a1s[j]}\t"
+                    f"{a0s[j]}\t"
+                    f"{float(afs[j]):.3f}"
+                )
+
+                stats = "\t".join(f"{float(arr[j]):.6e}" for arr in col_arrays)
+                lines.append(f"{prefix}\t{stats}")
+
             self._write_buf("\n".join(lines) + "\n", n)
         except BaseException as error:
             self._failure = error

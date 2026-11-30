@@ -46,13 +46,47 @@ class SnpMeta:
     a0: np.ndarray
 
     def __post_init__(self) -> None:
-        n = len(self.rs)
-        for name in ("chr", "pos", "a1", "a0"):
-            if len(getattr(self, name)) != n:
+        raw_pos = np.asarray(self.pos)
+        if raw_pos.ndim != 1:
+            raise ValueError(f"SnpMeta.pos must be 1-D, got ndim={raw_pos.ndim}")
+        if raw_pos.size > 0 and raw_pos.dtype.kind == "b":
+            raise ValueError("SnpMeta.pos must contain integer positions, got bool")
+        pos_arr = raw_pos.astype(np.int64, copy=False)
+        if raw_pos.dtype.kind == "f" and (
+            not np.all(np.isfinite(raw_pos)) or not np.array_equal(raw_pos, pos_arr)
+        ):
+            raise ValueError("SnpMeta.pos must contain exact integer positions")
+
+        str_cols: dict[str, np.ndarray] = {}
+        for name in ("chr", "rs", "a1", "a0"):
+            col = getattr(self, name)
+            arr = (
+                col
+                if isinstance(col, np.ndarray) and col.dtype.kind == "U"
+                else np.asarray(col, dtype=str)
+            )
+            if arr.ndim != 1:
+                raise ValueError(f"SnpMeta.{name} must be 1-D, got ndim={arr.ndim}")
+            str_cols[name] = arr
+
+        n = len(str_cols["rs"])
+        for name, arr in (
+            ("chr", str_cols["chr"]),
+            ("pos", pos_arr),
+            ("a1", str_cols["a1"]),
+            ("a0", str_cols["a0"]),
+        ):
+            if len(arr) != n:
                 raise ValueError(
                     f"SnpMeta columns must share one length; "
-                    f"{name} has {len(getattr(self, name))}, rs has {n}"
+                    f"{name} has {len(arr)}, rs has {n}"
                 )
+
+        object.__setattr__(self, "chr", str_cols["chr"])
+        object.__setattr__(self, "rs", str_cols["rs"])
+        object.__setattr__(self, "pos", pos_arr)
+        object.__setattr__(self, "a1", str_cols["a1"])
+        object.__setattr__(self, "a0", str_cols["a0"])
 
     def __len__(self) -> int:
         return len(self.rs)
@@ -65,9 +99,9 @@ class SnpMeta:
         chr/rs/pos/a1/a0 on every dict; raises KeyError on the first miss.
         """
         return cls(
-            chr=np.array([str(s["chr"]) for s in snp_info]),
-            rs=np.array([s["rs"] for s in snp_info]),
+            chr=np.array([str(s["chr"]) for s in snp_info], dtype=str),
+            rs=np.array([str(s["rs"]) for s in snp_info], dtype=str),
             pos=np.array([int(s["pos"]) for s in snp_info], dtype=np.int64),
-            a1=np.array([s["a1"] for s in snp_info]),
-            a0=np.array([s["a0"] for s in snp_info]),
+            a1=np.array([str(s["a1"]) for s in snp_info], dtype=str),
+            a0=np.array([str(s["a0"]) for s in snp_info], dtype=str),
         )

@@ -46,11 +46,13 @@ def read_weight_file(path: Path) -> np.ndarray:
     # Ensure 1-D even for single-value files
     weights = weights.ravel()
 
-    # Reject NaN weights — they would silently bypass scaling in
-    # apply_individual_weights (NaN comparisons are always False)
+    # Reject NaN and infinite weights
     n_nan = int(np.sum(np.isnan(weights)))
     if n_nan > 0:
         raise ValueError(f"Weight file contains {n_nan} NaN value(s): {path}")
+    n_inf = int(np.sum(np.isinf(weights)))
+    if n_inf > 0:
+        raise ValueError(f"Weight file contains {n_inf} infinite value(s): {path}")
 
     return weights
 
@@ -98,6 +100,8 @@ def apply_individual_weights(K: np.ndarray, weights: np.ndarray) -> np.ndarray:
             f"Weight array has {weights.shape[0]} entries but kinship matrix "
             f"has {K.shape[0]} samples"
         )
+    if not np.all(np.isfinite(weights)):
+        raise ValueError("Weight array must contain only finite values")
 
     # Identify non-positive weights once (used for zeroing and warning)
     invalid = weights <= 0
@@ -138,5 +142,7 @@ def apply_weights_to_eigenvectors(
             f"Weight array has {weights.shape[0]} entries but eigenvectors have "
             f"{eigenvectors.shape[0]} sample rows"
         )
+    if not np.all(np.isfinite(weights)):
+        raise ValueError("Weight array must contain only finite values")
     eigenvectors *= _row_scale(weights)[:, None]
     return eigenvectors

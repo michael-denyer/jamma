@@ -104,6 +104,7 @@ int jlinalg_dsyevd_ext(npy_intp N, double *K, npy_intp ldk, double *eigenvalues)
     if (active_backend()->lapacke_dsyevd_ilp64 && !active_backend()->dsyevd_ilp64) {
         long long info = active_backend()->lapacke_dsyevd_ilp64(
             JLINALG_LAPACK_ROW_MAJOR, 'V', 'L', (long long)N, K, (long long)ldk, eigenvalues);
+        if (info == -1010 || info == -1011) return JLINALG_EXT_ALLOC_FAIL;
         if (info != 0) return _info_to_int(info, N);
         return JLINALG_EXT_SUCCESS;
     }
@@ -280,6 +281,20 @@ int jlinalg_dsyevr_ext(npy_intp N, double *K, npy_intp ldk, double *eigenvalues,
 static int _dgemm_external_full(npy_intp M, npy_intp N, npy_intp K, const double *A, npy_intp lda,
                                 const double *B, npy_intp ldb, double *C, npy_intp ldc, int transa,
                                 int transb, double alpha, double beta) {
+    if (M == 0 || N == 0) return 1;
+    if (K == 0) {
+        for (npy_intp i = 0; i < M; i++) {
+            double *row = C + i * ldc;
+            if (beta == 0.0) {
+                memset(row, 0, (size_t)N * sizeof(double));
+            } else if (beta != 1.0) {
+                for (npy_intp j = 0; j < N; j++)
+                    row[j] *= beta;
+            }
+        }
+        return 1;
+    }
+
     if (active_backend()->cblas_dgemm_ilp64) {
         int ta = transa ? JLINALG_CblasTrans : JLINALG_CblasNoTrans;
         int tb = transb ? JLINALG_CblasTrans : JLINALG_CblasNoTrans;
@@ -297,8 +312,9 @@ static int _dgemm_external_full(npy_intp M, npy_intp N, npy_intp K, const double
     const char *transb_f = transa ? "T" : "N";
 
     const long long lM = (long long)M, lN = (long long)N, lK = (long long)K;
-    const long long llda = (long long)lda, lldb = (long long)ldb;
-    const long long lldc = (long long)ldc;
+    const long long llda = (long long)(lda > 0 ? lda : 1);
+    const long long lldb = (long long)(ldb > 0 ? ldb : 1);
+    const long long lldc = (long long)(ldc > 0 ? ldc : 1);
     active_backend()->dgemm_ilp64(transa_f, transb_f, &lN, &lM, &lK, &alpha, B, &lldb, A, &llda,
                                   &beta, C, &lldc);
     return 1;

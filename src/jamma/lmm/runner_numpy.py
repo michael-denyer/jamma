@@ -368,7 +368,11 @@ def run_single(
     t_eigen_start = time.perf_counter()
     W, _n_cvt = _build_covariate_matrix(samples.covariates, samples.n_samples)
     eigenvalues, U = _eigendecompose_or_reuse(
-        eigen_input, show_progress, labels.label, check_memory=config.check_memory
+        eigen_input,
+        show_progress,
+        labels.label,
+        check_memory=config.check_memory,
+        mem_budget=config.mem_budget,
     )
     del eigen_input
     basis = rotate_basis(eigenvalues, U, W)
@@ -474,7 +478,7 @@ def run_lmm_association_numpy(
         max_chunk_size=max_chunk_size,
         genotype_encoding=GenotypeEncoding.HARD_CALLS,
     )
-    if config.check_memory and max_chunk_size is None:
+    if config.check_memory:
         quote = execution.price(eigen=None)
         available_gb = memory.available_ram_gb()
         logger.info(

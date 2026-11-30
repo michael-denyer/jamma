@@ -74,10 +74,16 @@ def finite_difference_dev2(
     Returns:
         Second derivative d² ℓ / d λ² (negative at maximum).
     """
-    h = max(lambda_val * 1e-4, 1e-8)
+    span = l_max - l_min
+    if span <= 0.0:
+        logger.warning("lambda range too narrow for finite-difference stencil")
+        return np.nan
+    h = min(max(lambda_val * 1e-4, 1e-8), 0.25 * span)
 
     can_go_left = (lambda_val - h) > l_min
     can_go_right = (lambda_val + h) < l_max
+    can_go_left2 = (lambda_val - 2.0 * h) >= l_min
+    can_go_right2 = (lambda_val + 2.0 * h) <= l_max
 
     def f(lam: float) -> float:
         return reml_log_likelihood(lam, eigenvalues, Uab, n_cvt)
@@ -85,12 +91,12 @@ def finite_difference_dev2(
     if can_go_left and can_go_right:
         # Central stencil
         return (f(lambda_val + h) - 2.0 * f(lambda_val) + f(lambda_val - h)) / (h * h)
-    elif can_go_right:
+    elif can_go_right2:
         # Forward stencil (near l_min)
         return (f(lambda_val + 2 * h) - 2.0 * f(lambda_val + h) + f(lambda_val)) / (
             h * h
         )
-    elif can_go_left:
+    elif can_go_left2:
         # Backward stencil (near l_max)
         return (f(lambda_val) - 2.0 * f(lambda_val - h) + f(lambda_val - 2 * h)) / (
             h * h
@@ -142,10 +148,9 @@ def reml_log_likelihood(
     for i, index_ww in table.logdet_diag_indices[:n_cvt]:
         d_pab = Pab[i, index_ww]
         d_iab = Iab[i, index_ww]
-        if d_pab > 0:
-            logdet_hiw += np.log(d_pab)
-        if d_iab > 0:
-            logdet_hiw -= np.log(d_iab)
+        if not (d_pab > 0.0 and d_iab > 0.0):
+            return float("nan")
+        logdet_hiw += np.log(d_pab) - np.log(d_iab)
 
     P_yy = float(guard_p_yy(Pab[n_cvt, table.idx_yy]))
 
@@ -243,11 +248,15 @@ def _golden_section_minimize(
     a = log_lambdas[idx_low]
     b = log_lambdas[idx_high]
 
+    def _eval(lam: float) -> float:
+        val = func(lam)
+        return float("inf") if math.isnan(val) else val
+
     # Stage 2: Golden section refinement in log space
     c = b - phi * (b - a)
     d = a + phi * (b - a)
-    fc = func(math.exp(c))
-    fd = func(math.exp(d))
+    fc = _eval(math.exp(c))
+    fd = _eval(math.exp(d))
 
     for _ in range(n_iter):
         if fc < fd:
@@ -256,18 +265,20 @@ def _golden_section_minimize(
             d = c
             fd = fc
             c = b - phi * (b - a)
-            fc = func(math.exp(c))
+            fc = _eval(math.exp(c))
         else:
             # Minimum is in [c, b]
             a = c
             c = d
             fc = fd
             d = a + phi * (b - a)
-            fd = func(math.exp(d))
+            fd = _eval(math.exp(d))
 
     log_opt = (a + b) / 2.0
     opt_lambda = math.exp(log_opt)
     opt_val = func(opt_lambda)
+    if math.isnan(opt_val):
+        return math.exp(log_lambdas[best_idx]), -best_val
 
     return opt_lambda, -opt_val
 

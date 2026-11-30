@@ -768,3 +768,26 @@ class TestAssocPublication:
         assert "rs12345" in recovered[0].read_text()
         assert any(str(recovered[0]) in message for message in messages)
         assert destination.read_text() == "previous completed run\n"
+
+    def test_caught_batch_formatting_error_poisons_writer(self, tmp_path: Path):
+        """A caught IndexError during write_arrays_batch poisons publication."""
+        destination = tmp_path / "poisoned.assoc.txt"
+        spec = MODE_SPECS[1]
+        snp_info = SnpMeta.from_dicts(
+            [{"chr": "1", "rs": "rs1", "pos": 100, "a1": "A", "a0": "G"}]
+        )
+        arrays = {c.array_key: np.array([0.1]) for c in spec.stat_columns}
+
+        import contextlib
+
+        with pytest.raises(RuntimeError, match="not published"):
+            with IncrementalAssocWriter(destination, spec) as writer:
+                with contextlib.suppress(IndexError):
+                    writer.write_arrays_batch(
+                        snp_indices=np.array([99]),  # out of bounds for snp_info
+                        snp_info=snp_info,
+                        afs=np.array([0.2]),
+                        miss_counts=np.array([0]),
+                        arrays=arrays,
+                    )
+        assert not destination.exists()

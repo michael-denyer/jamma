@@ -893,6 +893,6 @@ def test_center_array_like_leaves_writable_source_unchanged():
     from jamma.kinship.missing import impute_and_center
 
     x = np.array([[0.0, 1.0], [2.0, 1.0]])
-    result = impute_and_center(memoryview(x))
+    result = impute_and_center(x.data)
     np.testing.assert_array_equal(result, [[-1.0, 0.0], [1.0, 0.0]])
     np.testing.assert_array_equal(x, [[0.0, 1.0], [2.0, 1.0]])

@@ -5,5 +5,5 @@
 
 numpy==2.4.6 \
     --hash=sha256:25e3dcfa3c325950e4802f29ff3cb7c598b4e6fef46591d8f322015e0b9c27c3
-mkl-service==2.9.0 \
+mkl-service@https://github.com/michael-denyer/numpy-mkl/releases/download/0.3.24/mkl_service-2.9.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl \
     --hash=sha256:b052fb0e16ed4a48ebd3a653d5649c2e86dd7901fe895b3573bb516c7899d04a

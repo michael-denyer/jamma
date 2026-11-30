@@ -74,7 +74,7 @@ def impute_and_center(X: ArrayLike) -> np.ndarray:
     # In-place path: writable numpy arrays avoid an O(N*M) copy
     if inplace:
         np.copyto(X, snp_means, where=nan_mask)
-        X -= snp_means
+        np.subtract(X, snp_means, out=X)
         if np.any(constant):
             X[..., constant] = 0.0
         return X

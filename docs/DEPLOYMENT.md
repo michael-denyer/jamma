@@ -55,7 +55,7 @@ each kind has one:
 | Runtime pins and hashes in `docker/requirements-container.txt` | `uv run python docker/generate-requirements.py` after any `uv.lock` change |
 | MKL pins in the same file | Dependabot, `pip` ecosystem on `/docker`, then copy the version and wheel hash into `MKL_PINS` in the generator; the versions must exist on the ILP64 index |
 | Build backend in `docker/requirements-build.txt` | Bump `[build-system].requires` and the `docker-build` dependency group in `pyproject.toml` together, run `uv lock`, then regenerate; a test asserts the three agree |
-| `numpy` and `mkl-service` in `docker/requirements-numpy-mkl.txt` | Bump `[build-system].requires` in `pyproject.toml` and `NUMPY_MKL_PINS` in the generator together, with the wheel hash from the ILP64 index, then regenerate; a test asserts the numpy versions match |
+| `numpy` and `mkl-service` in `docker/requirements-numpy-mkl.txt` | Bump `[build-system].requires` in `pyproject.toml` and `NUMPY_MKL_PINS` in the generator together, with the wheel hash from the ILP64 index, then regenerate; a test asserts the numpy versions match. `mkl-service` is pinned by the URL of one numpy-mkl release's cp312 wheel, because the index's weekly build republishes the newest version with new bytes under a new tag |
 
 The requirements files are generated, so they are not hand-edited: the runtime half of
 `requirements-container.txt` and all of `requirements-build.txt` from `uv.lock`, and the

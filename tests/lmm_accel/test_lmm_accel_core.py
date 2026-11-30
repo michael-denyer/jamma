@@ -275,3 +275,41 @@ def test_exact_fit_infinite_fstat_matches_python_and_warn_path_is_ascii():
     assert c_res["pwalds"][0] == 0.0
     assert py_res["pwalds"][0] == 0.0
     np.testing.assert_allclose(c_res["betas"], py_res["betas"], rtol=1e-12)
+
+
+@requires_c
+def test_score_is_invariant_under_large_phenotype_rescaling():
+    from jamma.lmm.stats import batch_calc_score_stats_numpy
+    from jamma.lmm.uab import batch_compute_uab_numpy, compute_uab_invariant_soa
+
+    n = 16
+    w = np.ones((n, 1))
+    x = np.tile([0.0, 2.0], n // 2)[None, :]
+    y = x[0] - 1.0 + np.tile([-1.0, -1.0, 1.0, 1.0], n // 4)
+    hi = np.ones(n)
+    expected = batch_calc_score_stats_numpy(
+        1, hi, batch_compute_uab_numpy(1, w, y, x), n
+    )[2]
+    for scale in (5e152, 1e153):
+        scaled = y * scale
+        ws = accel.require().create_workspace_c(
+            np.zeros(n),
+            compute_uab_invariant_soa(w, scaled, 1),
+            w,
+            scaled,
+            n,
+            1e-5,
+            1e5,
+            10,
+            20,
+            1,
+            1,
+            lmm_mode=3,
+            hi_eval_null=hi,
+        )
+        native = accel.require().compute_lmm_chunk_c(ws, x, 1)["p_scores"]
+        numpy_score = batch_calc_score_stats_numpy(
+            1, hi, batch_compute_uab_numpy(1, w, scaled, x), n
+        )[2]
+        np.testing.assert_allclose(native, expected, rtol=1e-12, atol=1e-14)
+        np.testing.assert_allclose(numpy_score, expected, rtol=1e-12, atol=1e-14)

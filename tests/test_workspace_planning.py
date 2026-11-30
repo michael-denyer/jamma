@@ -583,3 +583,39 @@ def test_plan_loco_passes_respects_budget_on_float_rounding_tie():
         max_batch_chrs=None,
     )
     assert plan.required_gb <= 0.35
+
+
+def test_streaming_gate_credits_preallocated_eigenvectors(monkeypatch):
+    from jamma.genotype.dataset import GenotypeDataset
+    from jamma.lmm.runner_numpy_streaming import run_lmm_association_numpy_streaming
+    from tests.fakes.memory import use_fake_psutil
+
+    n = 300
+    x = (np.arange(n, dtype=float) % 3)[:, None]
+    meta = SnpMeta.from_dicts([{"chr": "1", "rs": "v", "pos": 1, "a0": "A", "a1": "G"}])
+    dataset = GenotypeDataset.from_matrix(x, meta)
+    config = LmmConfig(lmm_mode=3, show_progress=False)
+    plan = association_plan.plan_association(
+        n,
+        1,
+        config=config,
+        backend="numpy-streaming",
+        max_chunk_size=1,
+        genotype_encoding=dataset.encoding,
+        stats_block_size=1,
+    )
+    u = np.eye(n)
+    peak = plan.price(eigen=None).total_peak_gb
+    scratch = peak - u.nbytes / 1e9
+    free = scratch + memory.margin_gb(scratch) + 0.00001
+    assert not memory.fits(peak, free)
+    use_fake_psutil(monkeypatch, available=free * 1e9)
+    result = run_lmm_association_numpy_streaming(
+        dataset,
+        np.sin(np.arange(n)),
+        eigenvalues=np.ones(n),
+        eigenvectors=u,
+        chunk_size=1,
+        config=config,
+    )
+    assert result.n_tested == 1

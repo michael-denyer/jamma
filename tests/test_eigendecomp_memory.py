@@ -596,3 +596,18 @@ def test_eigendecompose_does_not_double_count_resident_kinship(monkeypatch):
     )
     assert evals.shape == (n,)
     assert evecs.shape == (n, n)
+
+
+def test_readonly_kinship_budget_includes_lapack_input_copy(monkeypatch):
+    from jamma import jlinalg
+
+    # LAPACK needs writable scratch for K as well as its eigenvector output.
+    monkeypatch.setattr(jlinalg, "blas_has_dsyevd", False)
+    monkeypatch.setattr(jlinalg, "blas_has_dsyevr", True)
+    monkeypatch.delenv("JLINALG_NO_VENDOR_LAPACK", raising=False)
+    k = np.eye(100)
+    k.flags.writeable = False
+    with pytest.raises(MemoryError, match="budget"):
+        eigendecompose_kinship(
+            k, mem_budget=dsyevr_peak_gb(100) + k.nbytes / 2e9, show_progress=False
+        )

@@ -46,7 +46,8 @@ def test_general_ncvt_workspace_lifecycle(synthetic_covariate_data_ncvt2):
     n_snps = utg_t.shape[0]
 
     ws = _fused_general_workspace(data)
-    assert ws is not None
+    with pytest.raises(ValueError, match="utg_t"):
+        accel.require().compute_lmm_chunk_c(ws, utg_t[:, :-1], 1)
 
     mid = n_snps // 2
     r1 = accel.require().compute_lmm_chunk_c(ws, utg_t[:mid], 1)

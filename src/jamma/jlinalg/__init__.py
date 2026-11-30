@@ -40,7 +40,7 @@ from jamma.jlinalg import _eigh as _eigh_operation
 from jamma.jlinalg._eigh import Driver, EighStatus
 from jamma.jlinalg._snp_stats import compute_snp_stats_chunk as _numpy_snp_stats
 
-_EXPECTED_JLINALG_ABI = 19
+_EXPECTED_JLINALG_ABI = 20
 _so_exists = importlib.util.find_spec("jamma.jlinalg._jlinalg") is not None
 _force_numpy = Env.current().force_numpy_fallback
 

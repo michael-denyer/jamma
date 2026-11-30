@@ -690,12 +690,10 @@ def open_bgen_reader(
         file_size = bgen.stat().st_size
         if (
             np.any(index.offset < header.variant_start)
+            or np.any(index.offset > file_size)
             or np.any(index.size < 1)
-            or np.any(index.offset + index.size > file_size)
-            or (
-                len(index.offset) > 1
-                and np.any(index.offset[1:] < index.offset[:-1] + index.size[:-1])
-            )
+            or np.any(index.size > file_size - index.offset)
+            or np.any(index.size[:-1] > np.diff(index.offset))
         ):
             raise BgenFormatError(
                 f"{bgi}: variant block offsets or sizes are out of bounds for {bgen}"

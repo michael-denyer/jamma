@@ -547,16 +547,22 @@ int general_compute_chunk(PyObject *capsule, PyObject *utg_t_obj,
         return 1;
     }
 
+    /* Input conversion can release the GIL before the numerical loop. */
+    ws->in_use = 1;
     const lmm_tests_t tests = ws->tests;
     int n_samples = ws->n_samples;
     int n_var = ws->table.n_var;
     int n_index = ws->table.n_index;
     int n_snps;
     PyArrayObject *utg_t_arr = take_chunk(utg_t_obj, n_samples, &n_snps);
-    if (!utg_t_arr) return 1;
+    if (!utg_t_arr) {
+        ws->in_use = 0;
+        return 1;
+    }
 
     lmm_output_t out = {0};
     if (alloc_lmm_output(&out, (npy_intp)n_snps, tests) < 0) {
+        ws->in_use = 0;
         if (!PyErr_Occurred()) PyErr_NoMemory();
         Py_DECREF(utg_t_arr);
         return 1;
@@ -578,7 +584,6 @@ int general_compute_chunk(PyObject *capsule, PyObject *utg_t_obj,
 
     int actual_threads = clamp_threads(n_threads, n_snps, ws->actual_threads);
 
-    ws->in_use = 1;
     Py_BEGIN_ALLOW_THREADS
 
 #ifdef _OPENMP

@@ -189,6 +189,12 @@ int score_stats(
     double *beta_out, double *se_out, double *f_stat_out
 )
 {
+    /* The final Schur update may square P_xy before dividing by P_xx.
+     * Recover its residual when that intermediate product overflowed. */
+    if (p.Px_yy == -INFINITY && p.P_xx > 0.0 && isfinite(p.P_yy)) {
+        double projection = p.P_xy / sqrt(p.P_xx);
+        p.Px_yy = p.P_yy - projection * projection;
+    }
     if (p.P_xx <= 0.0 || p.P_yy < 0.0 || p.Px_yy < 0.0) {
         *beta_out   = (double)NAN;
         *se_out     = (double)NAN;
@@ -207,9 +213,20 @@ int score_stats(
                             : variance_beta;
     double se = sqrt(variance_safe);
 
-    double f_stat = (double)n_samples * (p.P_xy * p.P_xy) / (P_yy * p.P_xx);
+    double numerator = (double)n_samples * (p.P_xy * p.P_xy);
+    double denominator = P_yy * p.P_xx;
+    double f_stat;
+    if (isfinite(numerator) && isfinite(denominator) && denominator > 0.0 &&
+        (numerator != 0.0 || p.P_xy == 0.0)) {
+        f_stat = numerator / denominator;
+    } else {
+        /* For finite projections the correlation is bounded by one even
+         * when their unscaled products overflow or underflow. */
+        double correlation = (p.P_xy / sqrt(p.P_xx)) / sqrt(P_yy);
+        f_stat = (double)n_samples * correlation * correlation;
+    }
 
-    if (isnan(f_stat) || f_stat == -INFINITY ||
+    if (!isfinite(f_stat) || !isfinite(P_yy) || !isfinite(p.P_xx) ||
         !isfinite(beta) || !isfinite(se)) {
         *beta_out   = (double)NAN;
         *se_out     = (double)NAN;

@@ -97,6 +97,7 @@ def run_lmm_association_numpy_streaming(
         n_input_samples=dataset.n_samples,
         max_chunk_size=chunk_size,
         genotype_encoding=dataset.encoding,
+        resident_gb=memory.resident_array_gb(eigenvectors),
         stats_block_size=DEFAULT_STATS_CHUNK if chunk_size is None else chunk_size,
     )
     eigen_input = restrict_eigen_input(
@@ -111,6 +112,7 @@ def run_lmm_association_numpy_streaming(
             f"LMM streaming workflow with {samples.n_samples:,} samples x "
             f"{dataset.n_variants:,} SNPs",
             budget_gb=execution.mem_budget_gb,
+            resident_gb=execution.resident_gb,
         )
     return run_single(
         dataset,

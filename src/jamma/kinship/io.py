@@ -16,7 +16,7 @@ import numpy as np
 from loguru import logger
 
 from jamma.io.matrix_writer import write_matrix_parallel
-from jamma.utils.npy_cache import read_array_artifact, save_npy_atomic
+from jamma.utils.npy_cache import read_array_artifact, save_npy_atomic, sidecar_npy_path
 
 _SYMMETRY_RTOL = 1e-10
 
@@ -110,8 +110,8 @@ def write_kinship_matrix(
     Args:
         K: Kinship matrix (n x n), should be symmetric.
         path: Output file path. When legacy_text=False (default), writes to
-            path.with_suffix(".npy"). When legacy_text=True, writes to path
-            (typically .cXX.txt).
+            a .npy path (replace .txt, otherwise append .npy). With
+            legacy_text=True, writes to the supplied path (typically .cXX.txt).
         legacy_text: If True, write GEMMA-compatible text format. Default False
             writes binary .npy.
 
@@ -138,7 +138,7 @@ def write_kinship_matrix(
                 "Kinship matrix must be C-contiguous before binary save to avoid "
                 "memory doubling at large sizes. Use np.ascontiguousarray(K) first."
             )
-        npy_path = path.with_suffix(".npy")
+        npy_path = sidecar_npy_path(path)
         save_npy_atomic(K, npy_path)
         return npy_path
 

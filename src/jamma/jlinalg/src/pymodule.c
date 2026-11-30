@@ -318,10 +318,7 @@ static PyObject *py_eigh(PyObject *self, PyObject *args, PyObject *kwds) {
     PyArrayObject *aK = NULL, *aW = NULL, *aU = NULL;
     PyObject *result = NULL;
 
-    if (inplace) {
-        aK = (PyArrayObject *)PyArray_FROM_OTF(oK, NPY_DOUBLE, NPY_ARRAY_INOUT_ARRAY2);
-        if (!aK) goto cleanup;
-    } else if (!PyArray_Check(oK) || PyArray_ISWRITEABLE((PyArrayObject *)oK)) {
+    if (inplace || !PyArray_Check(oK) || PyArray_ISWRITEABLE((PyArrayObject *)oK)) {
         /* Non-arrays keep the historical INOUT contract (TypeError). */
         aK = (PyArrayObject *)PyArray_FROM_OTF(oK, NPY_DOUBLE, NPY_ARRAY_INOUT_ARRAY2);
         if (!aK) goto cleanup;
@@ -424,12 +421,12 @@ static PyObject *py_eigh(PyObject *self, PyObject *args, PyObject *kwds) {
         PyErr_Clear();
     }
 
-    if (inplace) PyArray_ResolveWritebackIfCopy(aK);
+    PyArray_ResolveWritebackIfCopy(aK);
     result = Py_BuildValue("(OOi)", aW, inplace ? (PyObject *)aK : (PyObject *)aU,
                            eigh_status.driver_used);
 
 cleanup:
-    if (inplace && !result && aK) PyArray_DiscardWritebackIfCopy(aK);
+    if (!result && aK) PyArray_DiscardWritebackIfCopy(aK);
     Py_XDECREF(aK);
     Py_XDECREF(aW);
     Py_XDECREF(aU);

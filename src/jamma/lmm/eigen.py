@@ -120,6 +120,8 @@ def plan_eigen_driver_for_machine(
 def _inplace_blocker(K: np.ndarray) -> str | None:
     if K.dtype != np.float64:
         return f"K dtype is {K.dtype}, not float64"
+    if not K.flags.aligned:
+        return "K is not aligned"
     if not K.flags["C_CONTIGUOUS"]:
         return "K is not C-contiguous"
     if not K.flags["WRITEABLE"]:
@@ -216,12 +218,20 @@ def eigendecompose_kinship_in_scope(
     available_gb = memory.available_ram_gb()
     k_resident_gb = K.nbytes / 1e9
 
-    plan = eigen_plan or plan_eigen_driver_for_machine(
-        n_samples,
-        available_gb + k_resident_gb,
-        budget_gb=mem_budget,
-        inplace_blocker=_inplace_blocker(K),
-    )
+    blocker = _inplace_blocker(K)
+    # Vendor quotes include writable float64 K and the output. If conversion
+    # is necessary, the original input lives alongside both solver buffers.
+    retained_gb = k_resident_gb if blocker is not None else 0.0
+    plan = eigen_plan
+    if plan is None or (plan.use_inplace and blocker is not None):
+        plan = plan_eigen_driver_for_machine(
+            n_samples,
+            available_gb + k_resident_gb - retained_gb,
+            budget_gb=None if mem_budget is None else mem_budget - retained_gb,
+            inplace_blocker=blocker,
+        )
+    if retained_gb and not plan.no_vendor:
+        plan = plan._replace(required_gb=plan.required_gb + retained_gb)
     required_gb = plan.required_gb
     incremental_gb = max(0.0, required_gb - k_resident_gb)
 
@@ -242,18 +252,12 @@ def eigendecompose_kinship_in_scope(
 
     if check_memory:
         op_label = f"eigendecomposition of {n_samples:,}x{n_samples:,} kinship matrix"
-        if mem_budget is not None:
-            memory.require(
-                required_gb,
-                float("inf"),
-                op_label,
-                budget_gb=mem_budget,
-            )
         memory.require(
-            incremental_gb,
+            required_gb,
             available_gb,
             op_label,
-            budget_gb=None,
+            budget_gb=mem_budget,
+            resident_gb=k_resident_gb,
         )
 
     blas_libs = [lib for lib in threadpool_info() if lib.get("user_api") == "blas"]

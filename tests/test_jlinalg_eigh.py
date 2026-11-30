@@ -676,7 +676,18 @@ class TestEighErrors:
         w, v, _ = eigh(K, inplace=False)
         _assert_reconstruction(K, w, v, 1e-10, "readonly K")
 
-    def test_n1_nonfinite_raises_or_propagates_nan(self):
-        """1x1 NaN/Inf matrix does not silently succeed without error on C vs NumPy."""
+    @pytest.mark.parametrize("bad", [np.nan, np.inf, -np.inf])
+    @pytest.mark.parametrize("force_numpy", [False, True])
+    def test_n1_nonfinite_raises(self, bad, force_numpy, monkeypatch):
+        """Reject a nonfinite singleton through either public dispatch path."""
+        if force_numpy:
+            monkeypatch.setenv("JLINALG_NO_VENDOR_LAPACK", "1")
         with pytest.raises(np.linalg.LinAlgError):
-            eigh(np.array([[np.nan]], dtype=np.float64))
+            eigh(np.array([[bad]], dtype=np.float64))
+
+    @pytest.mark.filterwarnings("error")
+    def test_writable_fortran_input_cleans_up_writeback(self):
+        k = np.asfortranarray([[2.0, 1.0], [1.0, 2.0]])
+        values, _, _ = eigh(k)
+        np.testing.assert_allclose(values, [1.0, 3.0])
+        assert k.flags.writeable

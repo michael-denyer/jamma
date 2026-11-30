@@ -111,6 +111,7 @@ class ExecutableAssociationPlan:
     phenotype_group_size: int = 1
     kinship: KinshipShape | None = None
     stats_block_size: int = DEFAULT_STATS_CHUNK
+    resident_gb: float = 0.0
 
     def __post_init__(self) -> None:
         if self.phenotype_group_size < 1:
@@ -261,7 +262,9 @@ def _quote_fits(plan: ExecutableAssociationPlan, *, available_gb: float) -> bool
     """
     required_gb = plan.price(eigen=None).association_gb
     within_budget = plan.mem_budget_gb is None or required_gb <= plan.mem_budget_gb
-    return within_budget and memory.fits(required_gb, available_gb)
+    return within_budget and memory.fits(
+        max(0.0, required_gb - plan.resident_gb), available_gb
+    )
 
 
 def _narrow_chunks_to_fit(
@@ -336,6 +339,7 @@ def plan_association(
     max_chunk_size: int | None = None,
     genotype_encoding: GenotypeEncoding,
     stats_block_size: int = DEFAULT_STATS_CHUNK,
+    resident_gb: float = 0.0,
 ) -> ExecutableAssociationPlan:
     """Select all association policy and conservative geometry once.
 
@@ -421,6 +425,7 @@ def plan_association(
         workspace=workspace,
         genotype_encoding=genotype_encoding,
         stats_block_size=stats_block_size,
+        resident_gb=resident_gb,
     )
     if backend == "auto":
         batch_gb = plan.price(eigen=None).association_gb

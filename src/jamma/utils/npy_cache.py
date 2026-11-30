@@ -121,26 +121,15 @@ def load_npy_cache(
             raise ValueError("Expected a .npy ndarray, got a non-array archive")
         return loaded
     except OSError as e:
-        if isinstance(e, EOFError):
-            pass
-        else:
-            logger.warning(
-                f"Could not read .npy cache {npy_path}, will re-parse text: {e}"
-            )
-            return None
-    except (ValueError, zipfile.BadZipFile) as e:
+        logger.warning(f"Could not read .npy cache {npy_path}, will re-parse text: {e}")
+        return None
+    except (EOFError, ValueError, zipfile.BadZipFile) as e:
         logger.warning(f"Corrupt .npy cache {npy_path}, will re-parse text: {e}")
         try:
             npy_path.unlink()
         except OSError as unlink_err:
             logger.warning(f"Could not remove corrupt cache {npy_path}: {unlink_err}")
         return None
-    logger.warning(f"Truncated .npy cache {npy_path}, will re-parse text")
-    try:
-        npy_path.unlink()
-    except OSError as unlink_err:
-        logger.warning(f"Could not remove corrupt cache {npy_path}: {unlink_err}")
-    return None
 
 
 def read_array_artifact(
@@ -171,6 +160,10 @@ def read_array_artifact(
         return check(np.load(path, mmap_mode=mmap_mode), path)
 
     npy_path = sidecar_npy_path(path)
+    if not path.exists() and not npy_path.exists():
+        # Older binary-only writes replaced custom suffixes with .npy.
+        # A real text source always gets its own, collision-free sidecar.
+        npy_path = path.with_suffix(".npy")
     if npy_cache_valid(path, npy_path):
         data = load_npy_cache(npy_path, mmap_mode=mmap_mode)
         if data is not None:

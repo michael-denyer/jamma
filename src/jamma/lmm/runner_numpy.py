@@ -477,6 +477,8 @@ def run_lmm_association_numpy(
         n_input_samples=n_input_samples,
         max_chunk_size=max_chunk_size,
         genotype_encoding=GenotypeEncoding.HARD_CALLS,
+        resident_gb=memory.resident_array_gb(genotypes)
+        + memory.resident_array_gb(eigenvectors),
     )
     if config.check_memory:
         quote = execution.price(eigen=None)
@@ -490,6 +492,7 @@ def run_lmm_association_numpy(
             available_gb,
             f"LMM workflow with {n_samples:,} samples x {n_snps:,} SNPs",
             budget_gb=execution.mem_budget_gb,
+            resident_gb=execution.resident_gb,
         )
 
     snp_meta = (

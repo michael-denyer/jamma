@@ -8,6 +8,7 @@ outputs start zeroed and the recorder digests them after the call.
 from __future__ import annotations
 
 import struct
+import sys
 import zlib
 
 import numpy as np
@@ -240,6 +241,9 @@ def test_decode_rejects_unaligned_output_array():
         )
 
 
+@pytest.mark.skipif(
+    sys.version_info < (3, 12), reason="Python buffer hooks require Python 3.12"
+)
 def test_decode_handles_list_mutating_buffer_provider_safely():
     from jamma.lmm import accel
 

@@ -172,7 +172,7 @@ def read_eigen_files(
             "returned by one write_eigen_files call"
         )
     stable = _stable_pair_identity(eigenD_path, eigenU_path)
-    if stable is not None and not (eigenD_path.is_file() and eigenU_path.is_file()):
+    if stable is not None:
         directory, prefix = stable
         manifest = eigen_manifest_path(directory, prefix)
         if manifest.is_file():
@@ -295,7 +295,7 @@ def _write_array(
             array, _npy_cache_path(path), source_mtime_ns=path.stat().st_mtime_ns
         )
     else:
-        npy_path = path.with_suffix(".npy")
+        npy_path = sidecar_npy_path(path)
         logger.info(f"Writing {what} to {npy_path}")
         save_npy_atomic(array, npy_path)
 

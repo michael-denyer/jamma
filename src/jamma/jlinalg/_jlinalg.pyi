@@ -13,6 +13,7 @@ so a raw LAPACK illegal-argument error can no longer alias one.
 ABI 19 added a ``driver`` parameter to ``eigh`` and a third return value
 naming the driver that ran, so the memory plan's DSYEVR choice can be passed
 through to the C layer instead of being decided again by allocation failure.
+ABI 20 accepts keyword arguments for compute_snp_stats_chunk.
 """
 
 from typing import Final, Literal

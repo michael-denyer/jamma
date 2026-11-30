@@ -841,3 +841,48 @@ def test_constant_fractional_dosage_standardizes_to_zero():
 
     with pytest.raises(ValueError, match="1-D integer"):
         validate_valid_indices(np.array([0.0, 1.0]), 5)
+
+
+@pytest.mark.tier0
+def test_custom_binary_kinship_names_round_trip_independently(tmp_path):
+    from jamma.kinship.io import read_kinship_matrix, write_kinship_matrix
+
+    a, b = tmp_path / "study.gk1", tmp_path / "study.gk2"
+    assert write_kinship_matrix(np.eye(2), a) != write_kinship_matrix(2 * np.eye(2), b)
+    np.testing.assert_array_equal(read_kinship_matrix(a), np.eye(2))
+    np.testing.assert_array_equal(read_kinship_matrix(b), 2 * np.eye(2))
+
+
+@pytest.mark.tier0
+def test_custom_binary_kinship_reads_legacy_filename(tmp_path):
+    matrix = np.eye(2)
+    np.save(tmp_path / "study.npy", matrix)
+    np.testing.assert_array_equal(read_kinship_matrix(tmp_path / "study.gk1"), matrix)
+
+
+@pytest.mark.tier0
+def test_empty_sidecar_load_recovers(tmp_path):
+    from jamma.utils.npy_cache import load_npy_cache
+
+    sidecar = tmp_path / "study.gk1.npy"
+    sidecar.touch()
+    assert load_npy_cache(sidecar) is None
+
+
+@pytest.mark.tier0
+def test_center_readonly_integer_genotypes():
+    from jamma.kinship.missing import impute_and_center
+
+    x = np.array([[0, 1], [2, 1]], dtype=np.int8)
+    x.flags.writeable = False
+    np.testing.assert_array_equal(impute_and_center(x), [[-1.0, 0.0], [1.0, 0.0]])
+
+
+@pytest.mark.tier0
+def test_center_array_like_leaves_writable_source_unchanged():
+    from jamma.kinship.missing import impute_and_center
+
+    x = np.array([[0.0, 1.0], [2.0, 1.0]])
+    result = impute_and_center(memoryview(x))
+    np.testing.assert_array_equal(result, [[-1.0, 0.0], [1.0, 0.0]])
+    np.testing.assert_array_equal(x, [[0.0, 1.0], [2.0, 1.0]])

@@ -626,14 +626,18 @@ int ncvt1_compute_chunk(PyObject *capsule, PyObject *utg_t_obj, int n_threads,
         return 1;
     }
 
+    /* Input conversion can release the GIL before the numerical loop. */
+    ws->in_use = 1;
     int n_snps;
     PyArrayObject *utg_t_arr = take_chunk(utg_t_obj, ws->n_samples, &n_snps);
-    if (!utg_t_arr) return 1;
+    if (!utg_t_arr) {
+        ws->in_use = 0;
+        return 1;
+    }
 
     int actual_threads = clamp_threads(n_threads, n_snps, ws->n_threads);
     const double *utg_t_data = (const double *)PyArray_DATA(utg_t_arr);
 
-    ws->in_use = 1;
     *result = ws->score
         ? ncvt1_score_loop(ws, utg_t_data, n_snps, actual_threads)
         : ncvt1_test_loop(ws, utg_t_data, n_snps, actual_threads);

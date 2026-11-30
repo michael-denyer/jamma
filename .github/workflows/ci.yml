@@ -120,10 +120,11 @@ jobs:
       # The step above checks against the default interpreter's numpy stubs.
       # numpy 2.5 dropped Python 3.11, so the floor resolves numpy 2.4 with
       # different stubs, and an error can exist only there (#574). A separate
-      # environment keeps the default .venv for the steps below.
+      # environment keeps the default .venv for the steps below; it lives
+      # outside the checkout so the prek file globs never lint its contents.
       - name: Pyrefly type check (Python 3.11 floor)
         env:
-          UV_PROJECT_ENVIRONMENT: .venv-py311
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/venv-py311
         run: uv run --python 3.11 pyrefly check
 
       - name: Lint and format check

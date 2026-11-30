@@ -1,14 +1,14 @@
 """Eigendecomposition driver planning: peak formulas and the driver choice.
 
 Above :mod:`jamma.core.memory` in the layering: it prices with
-``array_gb`` and gates with ``fits`` from there, never the reverse.
+``array_gb`` and gates with ``admits`` from there, never the reverse.
 """
 
 from enum import StrEnum
 from typing import NamedTuple
 
 from jamma.core.constants import env_flag
-from jamma.core.memory import array_gb, fits
+from jamma.core.memory import admits, array_gb
 
 
 def forced_numpy_fallback() -> bool:
@@ -197,9 +197,8 @@ def plan_eigen_driver(
         driver, required_gb = EigenDriver.DSYEVD, dsyevd_peak
         reason = inplace_blocker
 
-    if has_dsyevr and (
-        not fits(required_gb, available_gb)
-        or (budget_gb is not None and required_gb > budget_gb)
+    if has_dsyevr and not admits(
+        required_gb, available_gb=available_gb, budget_gb=budget_gb
     ):
         return EigenDriverPlan(
             EigenDriver.DSYEVR,

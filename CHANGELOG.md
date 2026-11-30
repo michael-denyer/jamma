@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Every memory gate and memory planner asks one predicate,
+  `jamma.core.memory.admits`. It bounds the whole peak by `--mem-budget` and
+  checks only the part not already resident against free RAM. The NumPy batch
+  and streaming runners and the pipeline preflight gate through one plan
+  method, `ExecutableAssociationPlan.require`. No run is admitted or refused
+  differently, and `memory.fits` keeps its meaning.
+
 - `-gk 2` writes its standardized kinship as `<prefix>.sXX.npy` (or
   `<prefix>.sXX.txt` with `--legacy-text`), matching GEMMA. It used to write
   `<prefix>.cXX.*`, the name `-gk 1` uses for the centered kinship. Scripts

@@ -487,12 +487,10 @@ def run_lmm_association_numpy(
             f"LMM memory: estimated {quote.association_gb:.1f}GB, "
             f"available {available_gb:.1f}GB"
         )
-        memory.require(
-            quote.association_gb,
-            available_gb,
-            f"LMM workflow with {n_samples:,} samples x {n_snps:,} SNPs",
-            budget_gb=execution.mem_budget_gb,
-            resident_gb=execution.resident_gb,
+        execution.require(
+            quote,
+            available_gb=available_gb,
+            operation=f"LMM workflow with {n_samples:,} samples x {n_snps:,} SNPs",
         )
 
     snp_meta = (

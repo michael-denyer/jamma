@@ -9,6 +9,7 @@ from jamma.core import (
     log_memory_snapshot,
 )
 from jamma.core.memory import (
+    admits,
     array_gb,
     fits,
     headroom_gb,
@@ -369,3 +370,36 @@ class TestFitsAndRequire:
         """A budget below the requirement fails even when memory is ample."""
         with pytest.raises(MemoryError, match="budget"):
             require(500.0, 1e9, "test", budget_gb=10.0)
+
+    def test_admits_budget_is_inclusive_on_the_whole_peak(self):
+        """Resident credit never lowers the figure the budget bounds."""
+        assert admits(50.0, available_gb=1e9, budget_gb=50.0) is True
+        assert admits(50.0, available_gb=1e9, budget_gb=49.9, resident_gb=50.0) is False
+
+    def test_admits_credits_resident_storage_against_free_ram(self):
+        """Only the unresident part, plus its margin, must be free."""
+        assert admits(100.0, available_gb=50.0) is False
+        assert admits(100.0, available_gb=50.0, resident_gb=60.0) is True
+        assert admits(100.0, available_gb=0.0, resident_gb=200.0) is False
+
+    @pytest.mark.parametrize(
+        ("required", "available", "budget", "resident"),
+        [
+            (500.0, 515.0, None, 0.0),
+            (500.0, 505.0, None, 0.0),
+            (500.0, 1e9, 10.0, 0.0),
+            (100.0, 50.0, None, 60.0),
+            (100.0, 50.0, 100.0, 60.0),
+        ],
+    )
+    def test_require_raises_exactly_when_admits_refuses(
+        self, required, available, budget, resident
+    ):
+        admitted = admits(
+            required, available_gb=available, budget_gb=budget, resident_gb=resident
+        )
+        if admitted:
+            require(required, available, budget_gb=budget, resident_gb=resident)
+        else:
+            with pytest.raises(MemoryError):
+                require(required, available, budget_gb=budget, resident_gb=resident)

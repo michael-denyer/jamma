@@ -46,6 +46,5 @@ def memory_preflight(
         f"{available_gb:.1f}GB available"
         f" (pre-filter compute chunk {quote.compute_chunk_size}{driver_note})"
     )
-    budget_gb = execution.mem_budget_gb
-    memory.require(quote.total_peak_gb, available_gb, runner_name, budget_gb=budget_gb)
+    execution.require(quote, available_gb=available_gb, operation=runner_name)
     return eigen

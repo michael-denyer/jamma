@@ -104,15 +104,11 @@ def run_lmm_association_numpy_streaming(
         parse_eigen_input(kinship, eigenvalues, eigenvectors), samples.valid_mask
     )
     if config.check_memory:
-        quote = execution.price(eigen=None)
-        available_gb = memory.available_ram_gb()
-        memory.require(
-            max(quote.statistics_gb, quote.association_gb),
-            available_gb,
-            f"LMM streaming workflow with {samples.n_samples:,} samples x "
+        execution.require(
+            execution.price(eigen=None),
+            available_gb=memory.available_ram_gb(),
+            operation=f"LMM streaming workflow with {samples.n_samples:,} samples x "
             f"{dataset.n_variants:,} SNPs",
-            budget_gb=execution.mem_budget_gb,
-            resident_gb=execution.resident_gb,
         )
     return run_single(
         dataset,

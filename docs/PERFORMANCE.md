@@ -1,5 +1,13 @@
 # Performance Summary
 
+## Aligned process benchmarks, 2026-11-30
+
+The [README performance table](../README.md#performance) reports revision
+`4fcddc4f` on mouse_hs1940. All 78 fresh-process runs passed the matrix or
+association comparison. Native batch Wald took 580–596 ms and all-tests mode
+took 634–646 ms across three repetitions.
+[Raw timings and environment](benchmarks/2026-11-30-aligned.json).
+
 ## Matrix text output, 2026-09-14
 
 The default `%.10g`/tab writer uses C++17 conversion with ordered Python

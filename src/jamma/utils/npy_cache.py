@@ -164,6 +164,11 @@ def read_array_artifact(
         # Older binary-only writes replaced custom suffixes with .npy.
         # A real text source always gets its own, collision-free sidecar.
         npy_path = path.with_suffix(".npy")
+        if npy_path.exists():
+            logger.warning(
+                f"{path} not found; reading legacy binary {npy_path}, which "
+                f"any custom suffix on {path.stem} may have written"
+            )
     if npy_cache_valid(path, npy_path):
         data = load_npy_cache(npy_path, mmap_mode=mmap_mode)
         if data is not None:

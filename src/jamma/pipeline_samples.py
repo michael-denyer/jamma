@@ -10,6 +10,7 @@ both programs analyse.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 from loguru import logger
@@ -112,7 +113,7 @@ def _phenotype_columns(config: PipelineConfig, n_samples: int) -> dict[int, np.n
     genotypes = config.genotypes()
     if not isinstance(genotypes, PlinkInput):
         raise ValueError(f"{genotypes.flag} requires -p (phenotype file)")
-    fam_path = genotypes.prefix.parent / f"{genotypes.prefix.name}.fam"
+    fam_path = Path(f"{genotypes.prefix}.fam")
     try:
         fam_data = read_fam_table(fam_path)
     except (ValueError, OSError) as e:

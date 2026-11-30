@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from click.testing import CliRunner
+from loguru import logger
 
 from jamma.cli import main
 from jamma.kinship import write_kinship_matrix
@@ -857,7 +858,16 @@ def test_custom_binary_kinship_names_round_trip_independently(tmp_path):
 def test_custom_binary_kinship_reads_legacy_filename(tmp_path):
     matrix = np.eye(2)
     np.save(tmp_path / "study.npy", matrix)
-    np.testing.assert_array_equal(read_kinship_matrix(tmp_path / "study.gk1"), matrix)
+    records: list[str] = []
+    handler_id = logger.add(lambda m: records.append(str(m)), level="WARNING")
+    try:
+        result = read_kinship_matrix(tmp_path / "study.gk1")
+    finally:
+        logger.remove(handler_id)
+    np.testing.assert_array_equal(result, matrix)
+    # The legacy name is shared by every custom suffix, so the fallback must
+    # say which file it substituted.
+    assert any(str(tmp_path / "study.npy") in r for r in records), records
 
 
 @pytest.mark.tier0

@@ -294,6 +294,15 @@ class TestLoadAnalysedSamples:
         with pytest.raises(ValueError, match=r"Failed to read \.fam file .*dummy\.fam"):
             load_analysed_samples(config, n_samples=4)
 
+    def test_string_bfile_reads_fam_phenotypes(self, tmp_path: Path) -> None:
+        """A str ``bfile`` from a direct API caller must still find the .fam."""
+        config = self._config_with_fam(
+            tmp_path, pheno_cols=[["1.0", "2.0", "3.0", "4.0"]]
+        )
+        config = PipelineConfig(bfile=str(config.bfile), check_memory=False)  # type: ignore[arg-type]
+        samples = load_analysed_samples(config, n_samples=4)
+        assert samples.phenotypes[1].tolist() == [1.0, 2.0, 3.0, 4.0]
+
     def test_covariates_narrow_the_mask(self, tmp_path: Path) -> None:
         """A NaN covariate row must be excluded from the valid mask."""
         config = self._config_with_fam(

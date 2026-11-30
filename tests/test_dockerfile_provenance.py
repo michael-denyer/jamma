@@ -78,12 +78,42 @@ def test_base_images_are_immutable_and_versioned():
     )
 
 
+# A wheel file of one numpy-mkl release, named for the package it installs. The
+# index republishes the newest version weekly with new bytes, so a hashed pin
+# must name the file directly; any other URL is not an exact pin.
+NUMPY_MKL_RELEASE_WHEEL = re.compile(
+    r"(?P<name>[A-Za-z0-9_.-]+)@https://github\.com/michael-denyer/numpy-mkl/"
+    r"releases/download/[0-9.]+/(?P<file>[A-Za-z0-9_]+)-[^/\s]+\.whl"
+)
+
+
+def _is_exact_pin(requirement: str) -> bool:
+    if re.fullmatch(r"[A-Za-z0-9_.-]+==[^=\s]+", requirement):
+        return True
+    match = NUMPY_MKL_RELEASE_WHEEL.fullmatch(requirement)
+    return bool(match) and match["file"] == match["name"].replace("-", "_")
+
+
+@pytest.mark.parametrize(
+    "requirement",
+    [
+        "mkl-service@https://example.com/mkl_service-2.9.0-cp312-none.whl",
+        "mkl-service@https://github.com/michael-denyer/numpy-mkl/releases/download/"
+        "0.3.24/numpy-2.4.6-cp312-cp312-manylinux_2_28_x86_64.whl",
+        "mkl-service>=2.9",
+        "mkl-service",
+    ],
+)
+def test_exact_pin_rejects_other_urls_and_ranges(requirement):
+    assert not _is_exact_pin(requirement)
+
+
 @pytest.mark.parametrize("path", HASHED_REQUIREMENTS, ids=lambda path: path.name)
 def test_container_requirements_are_exactly_pinned_and_hashed(path):
     entries = _entries(path.read_text())
     assert entries
     for requirement, options in entries:
-        assert re.fullmatch(r"[A-Za-z0-9_.-]+==[^=\s]+", requirement), requirement
+        assert _is_exact_pin(requirement), requirement
         assert options, f"{requirement} in {path.name} has no --hash"
         assert all(re.fullmatch(r"--hash=sha256:[0-9a-f]{64}", o) for o in options), (
             f"{requirement} in {path.name} has a non-sha256 option: {options}"

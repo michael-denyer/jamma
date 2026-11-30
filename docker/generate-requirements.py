@@ -72,13 +72,20 @@ MKL_PINS = (
 # equal the [build-system].requires pin in pyproject.toml, so the extensions
 # never build against newer headers than the runtime provides;
 # tests/test_dockerfile_provenance.py enforces that equality.
+#
+# The index's weekly build republishes the newest mkl-service under a new
+# release tag with different bytes, and the index then serves that file for the
+# same version, so a hash pinned through the index breaks every week. Pin the
+# file of one release by URL instead; a new release never changes it.
 NUMPY_MKL_PINS = (
     (
         "numpy==2.4.6",
         "25e3dcfa3c325950e4802f29ff3cb7c598b4e6fef46591d8f322015e0b9c27c3",
     ),
     (
-        "mkl-service==2.9.0",
+        "mkl-service@https://github.com/michael-denyer/numpy-mkl/releases/download/"
+        "0.3.24/mkl_service-2.9.0-cp312-cp312-manylinux2014_x86_64"
+        ".manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
         "b052fb0e16ed4a48ebd3a653d5649c2e86dd7901fe895b3573bb516c7899d04a",
     ),
 )

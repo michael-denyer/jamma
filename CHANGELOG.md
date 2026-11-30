@@ -16,6 +16,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   left in the same directory by an earlier run is a `-gk 1` or pre-change
   matrix.
 
+### Fixed
+
+- The Docker image builds again. It pins `mkl-service` 2.9.0 by the URL of the
+  numpy-mkl 0.3.24 release wheel instead of resolving it through the ILP64
+  index, which began serving a weekly rebuild with a different sha256 for the
+  same version.
+- pyrefly reports no errors on the Python 3.11 floor, and CI now type-checks
+  the floor as well as the default interpreter (#574).
+
 ### Security
 
 - The Docker image installs every downloaded Python package in pip's

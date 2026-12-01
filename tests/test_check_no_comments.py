@@ -82,6 +82,7 @@ def test_update_baseline_refuses_to_raise_a_count(tmp_path):
         "import os  # noqa: F401",
         "def f(): pass  # pragma: no cover",
         'flag = "-O3"  # allow-compile-flag-literal: build backend',
+        "# allow-patch: dispatch spy",
     ],
 )
 def test_directive_comments_are_exempt(tmp_path, line):

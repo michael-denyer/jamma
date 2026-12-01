@@ -9,7 +9,8 @@ are not comments.
 Directive comments that a tool reads are exempt: ``# type: ignore``,
 ``# noqa``, ``# pragma:``, ``# pyrefly:``, ``# fmt:``, ``# ruff:``, shebangs,
 ``shellcheck`` directives, and this repo's own lint escape hatches
-(``allow-compile-flag-literal``, ``allow-home-path``, ``allow-quiet``).
+(``allow-compile-flag-literal``, ``allow-home-path``, ``allow-patch``,
+``allow-quiet``).
 
 ``scripts/comment_baseline.json`` records the comment lines each file still
 carries. The check fails when a file has more comment lines than its baseline,
@@ -44,7 +45,8 @@ CONTEXT_LINES = 6
 
 DIRECTIVE = re.compile(
     r"#\s*(type:|noqa\b|pragma:|pyrefly:|fmt:|ruff:|nosec\b|pylint:|mypy:|pyright:|isort:)"
-    r"|^#!|coding[:=]|shellcheck\s|allow-compile-flag-literal|allow-home-path|allow-quiet"
+    r"|^#!|coding[:=]|shellcheck\s"
+    r"|allow-(compile-flag-literal|home-path|patch|quiet)\b"
 )
 HEREDOC = re.compile(r"<<-?\s*['\"]?([A-Za-z_][A-Za-z0-9_]*)['\"]?")
 

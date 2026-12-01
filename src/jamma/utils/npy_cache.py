@@ -17,16 +17,54 @@ from jamma.utils.atomic_publish import AtomicOutput
 
 
 def sidecar_npy_path(txt_path: Path) -> Path:
-    """Derive the .npy sidecar path for ``txt_path`` without colliding suffixes."""
+    """Keep GEMMA output names and preserve the full name of custom sources."""
     txt_path = Path(txt_path)
-    if txt_path.suffix in (".txt", ".npy"):
+    if txt_path.suffix == ".npy":
+        return txt_path
+    if txt_path.name.endswith(
+        (".cXX.txt", ".sXX.txt", ".eigenD.txt", ".eigenU.txt")
+    ) or (txt_path.suffix == ".txt" and ".loco.cXX.chr" in txt_path.stem):
         return txt_path.with_suffix(".npy")
-    return Path(f"{txt_path}.npy")
+    # A separate directory keeps custom names disjoint from every generated
+    # GEMMA name, including LOCO outputs with arbitrary chromosome labels.
+    return txt_path.parent / "jamma-arrays" / f"{txt_path.name}.npy"
 
 
 def _effective_mtime_ns(path: Path) -> int:
     """Return max(stat, lstat) mtime_ns so repointed symlinks invalidate caches."""
     return max(path.stat().st_mtime_ns, path.lstat().st_mtime_ns)
+
+
+def _legacy_custom_binary(path: Path) -> Path | None:
+    """Find an old standalone binary or sidecar that can serve this source."""
+    if path.suffix == ".txt":
+        legacy = path.with_suffix(".npy")
+        other_source = path.with_suffix("")
+    else:
+        legacy = Path(f"{path}.npy")
+        other_source = Path(f"{path}.txt")
+    if legacy.exists():
+        if not npy_cache_valid(path, legacy):
+            return None
+        if other_source.is_file():
+            # Old text caches carry their source's exact timestamp. Reparse
+            # when both sources exist. A newer standalone binary is ambiguous.
+            if path.is_file() and legacy.stat().st_mtime_ns in (
+                _effective_mtime_ns(path),
+                _effective_mtime_ns(other_source),
+            ):
+                return None
+            raise ValueError(
+                f"Ambiguous legacy binary {legacy} for {path} and {other_source}. "
+                f"Pass the .npy path explicitly to use the binary."
+            )
+        return legacy
+    # Before custom suffixes were preserved, all binary-only writes with
+    # the same stem used this name. A real text source takes precedence.
+    replaced = path.with_suffix(".npy")
+    if not path.exists() and replaced.is_file():
+        return replaced
+    return None
 
 
 def save_npy_atomic(array: np.ndarray, npy_path: Path) -> None:
@@ -45,6 +83,7 @@ def save_npy_atomic(array: np.ndarray, npy_path: Path) -> None:
         OSError: If the write or the rename fails. The destination is left
             untouched and the temp is removed.
     """
+    npy_path.parent.mkdir(parents=True, exist_ok=True)
     with AtomicOutput(npy_path, suffix=".npy") as tmp_path:
         np.save(tmp_path, array)
 
@@ -94,6 +133,7 @@ def write_npy_cache(array: np.ndarray, npy_path: Path, *, source_mtime_ns: int) 
     already landed.
     """
     try:
+        npy_path.parent.mkdir(parents=True, exist_ok=True)
         with AtomicOutput(npy_path, suffix=".npy") as tmp_path:
             np.save(tmp_path, array)
             os.utime(tmp_path, ns=(source_mtime_ns, source_mtime_ns))
@@ -108,9 +148,8 @@ def load_npy_cache(
 
     With ``mmap_mode="r"`` the result is a read-only memory map whose pages
     the OS loads on demand. A corrupt sidecar (NumPy raises ValueError for a
-    truncated or malformed file) is unlinked so the caller re-parses the text
-    and rewrites it. A read error is kept: a binary-only write leaves the
-    ``.npy`` as the sole copy, and a permission or I/O error is not corruption.
+    truncated or malformed file) is replaced only after parsing succeeds. A
+    binary-only write can leave the ``.npy`` as the sole copy.
     """
     try:
         loaded = np.load(npy_path, mmap_mode=mmap_mode)
@@ -125,10 +164,6 @@ def load_npy_cache(
         return None
     except (EOFError, ValueError, zipfile.BadZipFile) as e:
         logger.warning(f"Corrupt .npy cache {npy_path}, will re-parse text: {e}")
-        try:
-            npy_path.unlink()
-        except OSError as unlink_err:
-            logger.warning(f"Could not remove corrupt cache {npy_path}: {unlink_err}")
         return None
 
 
@@ -160,20 +195,27 @@ def read_array_artifact(
         return check(np.load(path, mmap_mode=mmap_mode), path)
 
     npy_path = sidecar_npy_path(path)
-    if not path.exists() and not npy_path.exists():
-        # Older binary-only writes replaced custom suffixes with .npy.
-        # A real text source always gets its own, collision-free sidecar.
-        npy_path = path.with_suffix(".npy")
-        if npy_path.exists():
-            logger.warning(
-                f"{path} not found; reading legacy binary {npy_path}, which "
-                f"any custom suffix on {path.stem} may have written"
-            )
-    if npy_cache_valid(path, npy_path):
-        data = load_npy_cache(npy_path, mmap_mode=mmap_mode)
+    if (
+        npy_path.parent == path.parent
+        and path.is_file()
+        and npy_path.is_file()
+        and path.with_suffix("").is_file()
+        and npy_path.stat().st_mtime_ns == _effective_mtime_ns(path.with_suffix(""))
+    ):
+        # The other text stamped its legacy cache here. Preserve that file
+        # and cache the requested GEMMA source separately.
+        npy_path = path.parent / "jamma-arrays" / f"{path.name}.npy"
+    read_path = npy_path
+    if not npy_path.exists() and npy_path.parent != path.parent:
+        legacy = _legacy_custom_binary(path)
+        if legacy is not None:
+            logger.warning(f"Reading {what} from legacy binary {legacy} for {path}")
+            read_path = legacy
+    if npy_cache_valid(path, read_path):
+        data = load_npy_cache(read_path, mmap_mode=mmap_mode)
         if data is not None:
-            logger.info(f"Reading {what} from cache {npy_path}")
-            return check(data, npy_path)
+            logger.info(f"Reading {what} from cache {read_path}")
+            return check(data, read_path)
 
     logger.info(f"Reading {what} from {path}")
     source_mtime_ns = _effective_mtime_ns(path)

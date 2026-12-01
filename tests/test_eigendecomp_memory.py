@@ -5,6 +5,8 @@ import pytest
 
 from jamma.lmm.eigen import eigendecompose_kinship
 from jamma.lmm.eigen_plan import (
+    EigenDriver,
+    EigenDriverPlan,
     _dsyevd_inplace_peak_gb,
     _dsyevd_peak_gb,
     _dsyevd_workspace_gb,
@@ -611,3 +613,57 @@ def test_readonly_kinship_budget_includes_lapack_input_copy(monkeypatch):
         eigendecompose_kinship(
             k, mem_budget=dsyevr_peak_gb(100) + k.nbytes / 2e9, show_progress=False
         )
+
+
+def test_writable_memmap_is_not_counted_as_resident_ram(monkeypatch, tmp_path):
+    from jamma.lmm.eigen import plan_eigen_driver_for_machine
+
+    n = 200
+    k = np.lib.format.open_memmap(tmp_path / "k.npy", mode="w+", shape=(n, n))
+    k[:] = np.eye(n)
+    k.flush()
+    plan = plan_eigen_driver_for_machine(n, 64.0, budget_gb=None, inplace_blocker=None)
+    free_gb = (plan.required_gb - k.nbytes / 1e9) * 1.15
+    use_fake_psutil(monkeypatch, available=free_gb * 1e9)
+    with pytest.raises(MemoryError, match="Insufficient memory"):
+        eigendecompose_kinship(k, eigen_plan=plan, show_progress=False)
+
+
+def test_broadcast_kinship_budget_counts_only_its_backing_storage():
+    n = 32
+    k = np.broadcast_to(np.array(1.0), (n, n))
+    plan = EigenDriverPlan(EigenDriver.DSYEVD, _dsyevd_peak_gb(n), "copy input")
+    with pytest.warns(UserWarning, match="rank-deficient"):
+        values, _ = eigendecompose_kinship(
+            k, eigen_plan=plan, mem_budget=plan.required_gb + 8e-9, show_progress=False
+        )
+    assert values[-1] == pytest.approx(n)
+
+
+@pytest.mark.parametrize(
+    ("driver", "dtype"),
+    [(EigenDriver.DSYEVD, "f8"), (EigenDriver.NUMPY, "f8"), (EigenDriver.NUMPY, "f4")],
+)
+def test_strided_kinship_owner_counts_toward_budget_but_is_resident(
+    monkeypatch, driver, dtype
+):
+    n = 32
+    owner = np.eye(2 * n, dtype=dtype)
+    k = owner[::2, ::2]
+    plan = EigenDriverPlan(driver, _dsyevd_peak_gb(n), "strided input")
+    # The vendor wrapper copies a strided input. The NumPy wrapper uses
+    # np.asarray(dtype=float64), reusing a float64 view or converting float32.
+    monkeypatch.setenv("JLINALG_NO_VENDOR_LAPACK", "1" if plan.no_vendor else "0")
+    incremental = plan.required_gb
+    if plan.no_vendor and dtype == "f8":
+        incremental -= k.nbytes / 1e9
+    peak = incremental + owner.nbytes / 1e9
+    use_fake_psutil(monkeypatch, available=incremental * 1.11e9)
+    with pytest.raises(MemoryError, match="budget"):
+        eigendecompose_kinship(
+            k, eigen_plan=plan, mem_budget=peak - 1e-9, show_progress=False
+        )
+    values, _ = eigendecompose_kinship(
+        k, eigen_plan=plan, mem_budget=peak + 1e-9, show_progress=False
+    )
+    np.testing.assert_allclose(values, 1.0)

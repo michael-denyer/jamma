@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Binary kinship and eigen files with custom names use
+  `jamma-arrays/<full-name>.npy` beside the source. This keeps distinct inputs
+  such as `study.kin` and `study.kin.txt` from overwriting each other.
+  Existing binary files remain readable by their explicit `.npy` paths.
+
 - Every memory gate and memory planner asks one predicate,
   `jamma.core.memory.admits`. It bounds the whole peak by `--mem-budget` and
   checks only the part not already resident against free RAM. The NumPy batch

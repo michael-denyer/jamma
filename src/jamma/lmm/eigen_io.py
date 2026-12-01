@@ -284,7 +284,7 @@ def _write_array(
 
     With ``legacy_text`` the array goes to ``path`` as-is (typically .txt)
     through ``save_text``, then to the sidecar for fast re-reads. Otherwise
-    only ``path`` with its suffix swapped to .npy is written.
+    only the binary path returned by ``sidecar_npy_path`` is written.
     """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)

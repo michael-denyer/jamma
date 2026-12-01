@@ -393,6 +393,16 @@ def test_constant_phenotype_rejected_uniformly_in_fit_null():
         )
 
 
+def test_boolean_case_control_phenotype_matches_zero_one_values():
+    y = np.array([True, False, False, True])
+    basis = rotate_basis(np.arange(4.0), np.eye(4), np.ones((4, 1)))
+    config = LmmConfig(show_progress=False)
+    expected = fit_null(basis, y.astype(float), config, compute_pve=False)
+    actual = fit_null(basis, y, config, compute_pve=False)
+    assert actual.logl_H0 == expected.logl_H0
+    np.testing.assert_array_equal(actual.Hi_eval_null, expected.Hi_eval_null)
+
+
 def test_math_edge_cases_dev2_reml_score_golden_and_betainc(monkeypatch):
     """Finite-difference stencil, REML non-PD diag, golden NaN probes, and betainc."""
     from jamma.lmm import likelihood, likelihood_numpy, reml_score, special

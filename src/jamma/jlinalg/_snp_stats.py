@@ -18,7 +18,7 @@ def compute_snp_stats_chunk(
 ) -> None:
     """Compute per-SNP statistics into preallocated output arrays."""
     data = np.asarray(data)
-    if data.dtype not in (np.float32, np.float64):
+    if data.dtype.type not in (np.float32, np.float64):
         raise TypeError("compute_snp_stats_chunk: data must be float32 or float64")
     if data.ndim != 2:
         raise ValueError("compute_snp_stats_chunk: data must be 2-D")

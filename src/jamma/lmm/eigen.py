@@ -129,6 +129,22 @@ def _inplace_blocker(K: np.ndarray) -> str | None:
     return None
 
 
+def _kinship_storage_gb(K: np.ndarray) -> tuple[float, float]:
+    """Return the input storage held through the solve and its resident credit."""
+    owner = K
+    while isinstance(owner.base, np.ndarray):
+        owner = owner.base
+    if owner.flags.owndata:
+        # A slice keeps the whole allocation alive; a broadcast of a scalar
+        # retains only that scalar. Both are already charged to process RAM.
+        storage_gb = owner.nbytes / 1e9
+        return storage_gb, storage_gb
+    # Include the region accessed in an external buffer in the peak. Its pages
+    # (e.g. a memory map) can already count as free, so give no resident credit.
+    low, high = np.lib.array_utils.byte_bounds(K)
+    return (high - low) / 1e9, 0.0
+
+
 def eigendecompose_kinship(
     K: np.ndarray,
     threshold: float = 1e-10,
@@ -211,27 +227,28 @@ def eigendecompose_kinship_in_scope(
         f"memory: ~{memory.array_gb(n_samples, n_samples):.1f} GB"
     )
 
-    # Memory pre-flight: K is already resident in RAM, so driver planning and
-    # live free-RAM checks credit K's footprint while mem_budget still bounds
-    # the full phase peak (plan.required_gb).
     log_memory_snapshot(f"before_eigendecomp_{n_samples}samples")
     available_gb = memory.available_ram_gb()
-    k_resident_gb = K.nbytes / 1e9
-
+    storage_gb, k_resident_gb = _kinship_storage_gb(K)
+    dense_gb = memory.array_gb(n_samples, n_samples)
     blocker = _inplace_blocker(K)
-    # Vendor quotes include writable float64 K and the output. If conversion
-    # is necessary, the original input lives alongside both solver buffers.
-    retained_gb = k_resident_gb if blocker is not None else 0.0
+    # The vendor quote includes one dense float64 input. Replace that slot
+    # with the actual backing if K is reused, or retain both when it is copied.
+    overhead_gb = storage_gb - (dense_gb if blocker is None else 0.0)
     plan = eigen_plan
     if plan is None or (plan.use_inplace and blocker is not None):
         plan = plan_eigen_driver_for_machine(
             n_samples,
-            available_gb + k_resident_gb - retained_gb,
-            budget_gb=None if mem_budget is None else mem_budget - retained_gb,
+            available_gb + (k_resident_gb - overhead_gb),
+            budget_gb=None if mem_budget is None else mem_budget - overhead_gb,
             inplace_blocker=blocker,
         )
-    if retained_gb and not plan.no_vendor:
-        plan = plan._replace(required_gb=plan.required_gb + retained_gb)
+    if plan.no_vendor:
+        # The NumPy wrapper reuses even a read-only/strided float64 view.
+        # Its np.asarray(dtype=float64) allocates only for a dtype conversion.
+        overhead_gb = storage_gb - (dense_gb if K.dtype == np.float64 else 0.0)
+    if overhead_gb:
+        plan = plan._replace(required_gb=plan.required_gb + overhead_gb)
     required_gb = plan.required_gb
 
     # Warn when the chosen DSYEVD peak may exceed available memory and no DSYEVR

@@ -360,6 +360,19 @@ def test_constant_fractional_dosage_variance():
         np.testing.assert_allclose(variances[2], np.nanvar(values[:, 2]), rtol=1e-7)
 
 
+@pytest.mark.parametrize("precision", ["f4", "f8"])
+def test_fallback_accepts_non_native_float_byte_order(precision):
+    from jamma.jlinalg._snp_stats import compute_snp_stats_chunk as fallback
+
+    dtype = np.dtype(precision).newbyteorder("S")
+    data = np.array([[0, 1], [2, 2]], dtype=dtype)
+    means, misses, variances = np.empty(2), np.empty(2, dtype=np.intp), np.empty(2)
+    fallback(data, means, misses, variances)
+    np.testing.assert_array_equal(means, [1.0, 1.5])
+    np.testing.assert_array_equal(misses, [0, 0])
+    np.testing.assert_array_equal(variances, [1.0, 0.25])
+
+
 def test_oversized_output_buffers_and_keyword_args_and_inf_parity():
     from jamma.jlinalg import _snp_stats
 

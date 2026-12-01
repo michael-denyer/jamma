@@ -8,13 +8,13 @@
 # command above, commit MANIFEST.toml together with the new files.
 
 [file."tests/fixtures/bgen_parity/mouse_bgen.anno.txt"]
-sha256 = "8470275a1f6f6ccbf852274ba91004bc5d562ca91221db581dcdbbc2bf0c711e"
+sha256 = "f87ce44c507a7e634c86618be3e41b90c73be0b029dc8d0f6c5afe7c5b04e651"
 
 [file."tests/fixtures/bgen_parity/mouse_bgen.bgen"]
-sha256 = "87f365107f9931b864f7a411c2ffa46c6f7fead502a42b623598f3af12c58c68"
+sha256 = "6538c3a500929c323f95724970cf838388a1197e48fcdc8537f8ff2ac0946ef0"
 
 [file."tests/fixtures/bgen_parity/mouse_bgen.bgen.bgi"]
-sha256 = "c55b217e7ee501113717174829ee0c5c634a685ecf1c8311823d6d52f71ee0b7"
+sha256 = "4a09a0d2be078729e9cf6a580f93ebcdc9387c645494fd9a300adbbfab79efa4"
 
 [file."tests/fixtures/bgen_parity/mouse_bgen.geno.txt.gz"]
 sha256 = "a0664b08b65c2822a07f256f0f62485a2e68073b5543c44db1c54ec4239a8835"

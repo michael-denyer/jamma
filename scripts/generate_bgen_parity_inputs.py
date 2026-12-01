@@ -53,13 +53,22 @@ def _read_example(example: Path):
         geno = [[x.strip() for x in line.split(",")] for line in f]
     # Keep placed variants with two distinct alleles; the example also lists
     # SNPs with an NA position or a repeated allele.
-    keep = [
-        i
-        for i, (a, g) in enumerate(zip(anno, geno, strict=True))
-        if a[2] in CHROMOSOMES and a[1] != "NA" and g[1] != g[2]
+    # The annotation and genotype files have different orders within some
+    # chromosomes. Keep genotype order so the seeded noise stays with its SNP.
+    by_id = {row[0]: row for row in anno}
+    genotype_ids = {row[0] for row in geno}
+    if (
+        len(by_id) != len(anno)
+        or len(genotype_ids) != len(geno)
+        or by_id.keys() != genotype_ids
+    ):
+        raise ValueError("Expected one annotation and one genotype row per SNP ID")
+    rows = [
+        g
+        for g in geno
+        if by_id[g[0]][2] in CHROMOSOMES and by_id[g[0]][1] != "NA" and g[1] != g[2]
     ]
-    anno = [anno[i] for i in keep]
-    rows = [geno[i] for i in keep]
+    anno = [by_id[g[0]] for g in rows]
     rs = [r[0] for r in rows]
     alleles = [(r[1], r[2]) for r in rows]
     calls = np.array([[float(x) for x in r[3 : 3 + N_SAMPLES]] for r in rows])

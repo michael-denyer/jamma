@@ -286,6 +286,75 @@ def test_delete_preserves_heredoc_delimiter_whitespace(
 
 
 @pytest.mark.parametrize(
+    ("redirect", "delimiter"),
+    [
+        ("<<'END-DATA'", "END-DATA"),
+        ("<<END-DATA", "END-DATA"),
+        ('<<"END DATA"', "END DATA"),
+        ("<<123", "123"),
+    ],
+)
+def test_delete_preserves_nonword_heredoc_delimiters(tmp_path, redirect, delimiter):
+    source = f"cat {redirect}\nEND\n# literal payload\n{delimiter}\n# remove\n"
+    script = _seeded(tmp_path, {"run.sh": source})
+    path = tmp_path / "run.sh"
+    before = subprocess.run(["bash", str(path)], capture_output=True, check=True)
+    ids = _extract_ids(script, tmp_path)
+
+    assert _delete(script, tmp_path, ids).returncode == 0
+
+    after = subprocess.run(["bash", str(path)], capture_output=True, check=True)
+    assert after.stdout == before.stdout
+    assert after.stderr == before.stderr == b""
+    assert len(ids) == 1
+    assert "# remove" not in path.read_text()
+
+
+@pytest.mark.parametrize("continued", ["", "\\\n"])
+def test_delete_preserves_multiple_heredoc_payloads(tmp_path, continued):
+    source = (
+        f"cat <<ONE {continued}<<-'TWO'\n# first payload\nONE\n"
+        "\t# second payload\n\tTWO\n# remove\n"
+    )
+    script = _seeded(tmp_path, {"run.sh": source})
+    path = tmp_path / "run.sh"
+    before = subprocess.run(["bash", str(path)], capture_output=True, check=True)
+    ids = _extract_ids(script, tmp_path)
+
+    assert _delete(script, tmp_path, ids).returncode == 0
+
+    after = subprocess.run(["bash", str(path)], capture_output=True, check=True)
+    assert after.stdout == before.stdout == b"# second payload\n"
+    assert after.stderr == before.stderr == b""
+    assert "# first payload" in path.read_text()
+    assert len(ids) == 1
+    assert "# remove" not in path.read_text()
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        'cat <<E"OF"\n# literal payload\nEOF\n',
+        "cat <<\\EOF\n# literal payload\nEOF\n",
+        "cat <<EOF\nprefix\\\nEOF\n# literal payload\nEOF\n",
+    ],
+)
+def test_delete_refuses_unsupported_heredoc_without_writing_any_file(tmp_path, source):
+    before = "x = 1  # remove\n"
+    script = _seeded(tmp_path, {"a.py": before, "run.sh": ""})
+    ids = _extract_ids(script, tmp_path)
+    _write(tmp_path, {"run.sh": source})
+    assert subprocess.run(["bash", "-n", str(tmp_path / "run.sh")]).returncode == 0
+
+    result = _delete(script, tmp_path, ids)
+
+    assert result.returncode == 1
+    assert "heredoc" in result.stderr
+    assert (tmp_path / "a.py").read_text() == before
+    assert (tmp_path / "run.sh").read_text() == source
+
+
+@pytest.mark.parametrize(
     "source",
     [
         "printf '%s\\n' one \\\n# boundary\nprintf '%s\\n' two # keep\n",

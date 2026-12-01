@@ -1,5 +1,7 @@
 """Tests for eigendecomposition memory pre-flight check."""
 
+from array import array
+
 import numpy as np
 import pytest
 
@@ -670,7 +672,8 @@ def test_strided_kinship_owner_counts_toward_budget_but_is_resident(
 
 
 @pytest.mark.parametrize(
-    "buffer_kind", ["array", "array_slice", "bytearray", "frombuffer", "bytes"]
+    "buffer_kind",
+    ["array", "array_slice", "bytearray", "frombuffer", "bytes", "stdlib_array"],
 )
 @pytest.mark.parametrize(
     ("driver", "dtype"),
@@ -685,6 +688,10 @@ def test_buffer_owner_counts_toward_budget_but_is_resident(
         k = np.asarray(memoryview(owner))[:n, :n]
     elif buffer_kind == "array_slice":
         k = np.asarray(memoryview(owner[:n, :n]))
+    elif buffer_kind == "stdlib_array":
+        buffer = array("d" if dtype == "f8" else "f")
+        buffer.frombytes(owner.tobytes())
+        k = np.asarray(memoryview(buffer)).reshape(owner.shape)[:n, :n]
     else:
         buffer = owner.tobytes()
         if buffer_kind in ("bytearray", "frombuffer"):

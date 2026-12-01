@@ -11,8 +11,10 @@ large kinship matrices (46k+) require ILP64 LAPACK.
 With ILP64 vendor BLAS, matrices up to 200k+ are supported.
 """
 
+import mmap
 import time
 import warnings
+from typing import TYPE_CHECKING, cast
 
 import numpy as np
 from loguru import logger
@@ -28,6 +30,9 @@ from jamma.lmm.eigen_plan import (
     forced_numpy_fallback,
     plan_eigen_driver,
 )
+
+if TYPE_CHECKING:
+    from _typeshed import ReadableBuffer
 
 # For matrices >= this size, use sampled symmetry check instead of full np.allclose.
 # Full check allocates an n*n temporary; at 100k samples that is ~80GB.
@@ -131,16 +136,22 @@ def _inplace_blocker(K: np.ndarray) -> str | None:
 
 def _kinship_storage_gb(K: np.ndarray) -> tuple[float, float]:
     """Return the input storage held through the solve and its resident credit."""
-    owner = K
-    while isinstance(owner.base, np.ndarray):
-        owner = owner.base
-    if owner.flags.owndata:
-        # A slice keeps the whole allocation alive; a broadcast of a scalar
-        # retains only that scalar. Both are already charged to process RAM.
-        storage_gb = owner.nbytes / 1e9
-        return storage_gb, storage_gb
-    # Include the region accessed in an external buffer in the peak. Its pages
-    # (e.g. a memory map) can already count as free, so give no resident credit.
+    owner: object = K
+    while isinstance(owner, (np.ndarray, memoryview)):
+        if isinstance(owner, memoryview):
+            owner = owner.obj
+        elif owner.base is not None:
+            owner = owner.base
+        else:
+            storage_gb = owner.nbytes / 1e9
+            return storage_gb, storage_gb
+    if not isinstance(owner, mmap.mmap):
+        try:
+            storage_gb = memoryview(cast("ReadableBuffer", owner)).nbytes / 1e9
+        except TypeError:
+            pass
+        else:
+            return storage_gb, storage_gb
     low, high = np.lib.array_utils.byte_bounds(K)
     return (high - low) / 1e9, 0.0
 

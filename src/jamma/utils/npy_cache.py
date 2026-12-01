@@ -35,36 +35,58 @@ def _effective_mtime_ns(path: Path) -> int:
     return max(path.stat().st_mtime_ns, path.lstat().st_mtime_ns)
 
 
-def _legacy_custom_binary(path: Path) -> Path | None:
-    """Find an old standalone binary or sidecar that can serve this source."""
+def _array_cache_paths(path: Path) -> tuple[Path, Path]:
+    """Resolve the readable binary and cache destination from source provenance."""
+    npy_path = sidecar_npy_path(path)
     if path.suffix == ".txt":
         legacy = path.with_suffix(".npy")
         other_source = path.with_suffix("")
     else:
         legacy = Path(f"{path}.npy")
         other_source = Path(f"{path}.txt")
-    if legacy.exists():
-        if not npy_cache_valid(path, legacy):
-            return None
-        if other_source.is_file():
-            # Old text caches carry their source's exact timestamp. Reparse
-            # when both sources exist. A newer standalone binary is ambiguous.
-            if path.is_file() and legacy.stat().st_mtime_ns in (
-                _effective_mtime_ns(path),
-                _effective_mtime_ns(other_source),
-            ):
-                return None
+
+    if path.is_file() and other_source.is_file():
+        npy_path = path.parent / "jamma-arrays" / f"{path.name}.npy"
+        if (
+            npy_cache_valid(path, legacy) or npy_cache_valid(other_source, legacy)
+        ) and legacy.stat().st_mtime_ns not in (
+            _effective_mtime_ns(path),
+            _effective_mtime_ns(other_source),
+        ):
             raise ValueError(
                 f"Ambiguous legacy binary {legacy} for {path} and {other_source}. "
                 f"Pass the .npy path explicitly to use the binary."
             )
-        return legacy
-    # Before custom suffixes were preserved, all binary-only writes with
-    # the same stem used this name. A real text source takes precedence.
+        return npy_path, npy_path
+
+    if (
+        not path.is_file()
+        and other_source.is_file()
+        and npy_path == legacy
+        and npy_cache_valid(other_source, legacy)
+        and legacy.stat().st_mtime_ns == _effective_mtime_ns(other_source)
+    ):
+        raise ValueError(
+            f"Ambiguous legacy binary {legacy} for {path} and {other_source}. "
+            f"Pass the .npy path explicitly to use the binary."
+        )
+    if npy_path.exists() or (
+        path.is_file() and sidecar_npy_path(other_source) == legacy
+    ):
+        return npy_path, npy_path
+    if legacy.exists():
+        if not npy_cache_valid(path, legacy):
+            return npy_path, npy_path
+        if other_source.is_file():
+            raise ValueError(
+                f"Ambiguous legacy binary {legacy} for {path} and {other_source}. "
+                f"Pass the .npy path explicitly to use the binary."
+            )
+        return legacy, npy_path
     replaced = path.with_suffix(".npy")
     if not path.exists() and replaced.is_file():
-        return replaced
-    return None
+        return replaced, npy_path
+    return npy_path, npy_path
 
 
 def save_npy_atomic(array: np.ndarray, npy_path: Path) -> None:
@@ -194,23 +216,9 @@ def read_array_artifact(
         logger.info(f"Reading {what} from {path}")
         return check(np.load(path, mmap_mode=mmap_mode), path)
 
-    npy_path = sidecar_npy_path(path)
-    if (
-        npy_path.parent == path.parent
-        and path.is_file()
-        and npy_path.is_file()
-        and path.with_suffix("").is_file()
-        and npy_path.stat().st_mtime_ns == _effective_mtime_ns(path.with_suffix(""))
-    ):
-        # The other text stamped its legacy cache here. Preserve that file
-        # and cache the requested GEMMA source separately.
-        npy_path = path.parent / "jamma-arrays" / f"{path.name}.npy"
-    read_path = npy_path
-    if not npy_path.exists() and npy_path.parent != path.parent:
-        legacy = _legacy_custom_binary(path)
-        if legacy is not None:
-            logger.warning(f"Reading {what} from legacy binary {legacy} for {path}")
-            read_path = legacy
+    read_path, npy_path = _array_cache_paths(path)
+    if read_path != npy_path:
+        logger.warning(f"Reading {what} from legacy binary {read_path} for {path}")
     if npy_cache_valid(path, read_path):
         data = load_npy_cache(read_path, mmap_mode=mmap_mode)
         if data is not None:

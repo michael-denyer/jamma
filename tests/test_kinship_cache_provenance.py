@@ -82,3 +82,36 @@ def test_custom_and_canonical_binary_writes_stay_disjoint(tmp_path, canonical_fi
     assert binaries[0] != binaries[1]
     for path, matrix in paths:
         np.testing.assert_array_equal(read_kinship_matrix(path), matrix)
+
+
+def test_new_ambiguous_binary_is_not_hidden_by_disjoint_text_caches(tmp_path):
+    custom = tmp_path / "study.cXX"
+    canonical = tmp_path / "study.cXX.txt"
+    for path, scale in [(custom, 1), (canonical, 2)]:
+        np.savetxt(path, scale * np.eye(2))
+        os.utime(path, (1000, 1000))
+        np.testing.assert_array_equal(read_kinship_matrix(path), scale * np.eye(2))
+    binary = write_kinship_matrix(3 * np.eye(2), canonical)
+    for path in (custom, canonical):
+        with pytest.raises(ValueError, match="Ambiguous legacy binary") as error:
+            read_kinship_matrix(path)
+        assert str(binary) in str(error.value)
+    np.testing.assert_array_equal(read_kinship_matrix(binary), 3 * np.eye(2))
+
+
+def test_missing_canonical_text_does_not_read_a_stamped_custom_cache(tmp_path):
+    custom = tmp_path / "study.cXX"
+    canonical = tmp_path / "study.cXX.txt"
+    binary = tmp_path / "study.cXX.npy"
+    np.savetxt(custom, 2 * np.eye(2))
+    os.utime(custom, (1000, 1000))
+    np.save(binary, 2 * np.eye(2))
+    os.utime(binary, (1000, 1000))
+    with pytest.raises(ValueError, match="Ambiguous legacy binary") as error:
+        read_kinship_matrix(canonical)
+    assert str(binary) in str(error.value)
+    np.testing.assert_array_equal(read_kinship_matrix(binary), 2 * np.eye(2))
+    np.testing.assert_array_equal(read_kinship_matrix(custom), 2 * np.eye(2))
+    written = write_kinship_matrix(np.eye(2), canonical)
+    assert written == binary
+    np.testing.assert_array_equal(read_kinship_matrix(canonical), np.eye(2))

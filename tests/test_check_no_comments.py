@@ -285,6 +285,32 @@ def test_delete_preserves_heredoc_delimiter_whitespace(
     assert "# delete this comment" not in path.read_text()
 
 
+@pytest.mark.parametrize(
+    "source",
+    [
+        "printf '%s\\n' one \\\n# boundary\nprintf '%s\\n' two # keep\n",
+        "printf '%s\\n' \\\none \\\n  # boundary\nprintf '%s\\n' two # keep\n",
+        "printf '%s\\n' one \\\n# boundary \\\nprintf '%s\\n' two # keep\n",
+        "printf '%s\\n' one\\  # boundary\nprintf '%s\\n' two # keep\n",
+    ],
+)
+@pytest.mark.parametrize("delete_all", [False, True])
+def test_delete_preserves_shell_command_boundaries(tmp_path, source, delete_all):
+    script = _seeded(tmp_path, {"run.sh": source})
+    path = tmp_path / "run.sh"
+    before = subprocess.run(["bash", str(path)], capture_output=True, check=True)
+    ids = _extract_ids(script, tmp_path)
+    assert len(ids) == 2
+
+    assert _delete(script, tmp_path, ids if delete_all else ids[:1]).returncode == 0
+
+    after = subprocess.run(["bash", str(path)], capture_output=True, check=True)
+    assert after.stdout == before.stdout
+    assert after.stderr == before.stderr == b""
+    assert "# boundary" not in path.read_text()
+    assert ("# keep" in path.read_text()) is not delete_all
+
+
 def test_delete_removes_blocks_and_leaves_the_code_unchanged(tmp_path):
     source = (
         "# file header\n"

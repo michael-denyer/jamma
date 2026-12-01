@@ -143,9 +143,7 @@ int wald_stats(
 )
 {
     if (p.Px_yy < 0.0) {
-        /* Schur complement went negative — degenerate SNP. Without this
-         * guard, small negative Px_yy passes through variance_safe's fabs
-         * branch and produces a fabricated positive SE with is_valid=1. */
+        /* A negative Schur complement cannot be a residual variance. */
         *beta_out   = (double)NAN;
         *se_out     = (double)NAN;
         *f_stat_out = (double)NAN;

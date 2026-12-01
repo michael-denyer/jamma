@@ -314,6 +314,43 @@ def test_delete_drops_the_continued_line_of_a_c_comment(tmp_path):
     assert (tmp_path / "b.c").read_text() == "int c = 3;\n"
 
 
+def test_extract_distinguishes_identical_inline_comments(tmp_path):
+    script = _seeded(tmp_path, {"b.c": "int /*units*/ a, /*units*/ b;\n"})
+    ids = _extract_ids(script, tmp_path)
+    assert len(ids) == len(set(ids)) == 2
+
+
+@pytest.mark.parametrize(
+    ("selected", "expected"),
+    [(0, "int a, /*units*/ b;\n"), (1, "int /*units*/ a, b;\n")],
+)
+def test_delete_selects_one_identical_inline_comment(tmp_path, selected, expected):
+    script = _seeded(tmp_path, {"b.c": "int /*units*/ a, /*units*/ b;\n"})
+    ids = _extract_ids(script, tmp_path)
+
+    assert _delete(script, tmp_path, [ids[selected]]).returncode == 0
+    assert (tmp_path / "b.c").read_text() == expected
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("int /*units*/ a, /*units*/ b;\n", "int a, /*units*/ b;\n"),
+        ("int /*units*/ /*units*/ a;\n", "int /*units*/ a;\n"),
+    ],
+)
+def test_delete_rejects_stale_id_for_identical_inline_comment(tmp_path, before, after):
+    script = _seeded(tmp_path, {"b.c": before})
+    ids = _extract_ids(script, tmp_path)
+    _write(tmp_path, {"b.c": after})
+
+    result = _delete(script, tmp_path, [ids[0]])
+
+    assert result.returncode == 1
+    assert ids[0] in result.stderr
+    assert (tmp_path / "b.c").read_text() == after
+
+
 def test_delete_with_a_stale_id_fails_and_writes_nothing(tmp_path):
     script = _seeded(tmp_path, {"a.py": "x = 1  # c\n"})
     result = _delete(script, tmp_path, ["a.py:1:deadbeef"])

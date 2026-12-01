@@ -138,6 +138,18 @@ def test_folded_workflow_keeps_command_and_short_flag_together(tmp_path):
     assert "banned short-form quiet flag" in result.stderr
 
 
+def test_folded_scalar_header_marker_does_not_exempt_commands(tmp_path):
+    source = (
+        "run: > # allow-quiet: header\n"
+        "  pip install --quiet\n\n"
+        "  git commit --no-verify\n"
+    )
+    result = _run(tmp_path, "workflow.yml", source)
+    assert result.returncode == 1
+    assert "banned flag '--quiet'" in result.stderr
+    assert "banned hook-skip flag '--no-verify'" in result.stderr
+
+
 def test_allow_quiet_escape_hatch(tmp_path):
     """A line with `# allow-quiet:` opts out. Reserved for documented
     exceptions."""

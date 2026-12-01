@@ -211,7 +211,7 @@ def _yaml_findings(lines: list[str]) -> Iterator[tuple[int, str]]:
             # A folded or escaped YAML string can put several source lines
             # into one command. In that case report the start of the scalar.
             physical = value.start_mark.line + (row + 1 if value.style == "|" else 0)
-            if physical not in exempt:
+            if value.start_mark.line != value.end_mark.line or physical not in exempt:
                 yield physical, message
 
 

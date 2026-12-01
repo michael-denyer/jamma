@@ -40,7 +40,7 @@ def read_phenotype_table(path: Path) -> np.ndarray:
             different column counts.
     """
     try:
-        table = np.loadtxt(path, dtype=str, ndmin=2, comments=None)
+        table = np.loadtxt(path, dtype=str, ndmin=2)
     except (ValueError, OSError) as e:
         raise ValueError(f"Failed to read phenotype file {path}: {e}") from e
     if table.size == 0:

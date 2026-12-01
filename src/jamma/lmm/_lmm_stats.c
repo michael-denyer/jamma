@@ -7,6 +7,7 @@
  */
 
 #include "_lmm_stats.h"
+#include <float.h>
 
 /* Betainc continued fraction constants — matches special.py */
 #define CF_TINY     1.0e-30
@@ -122,6 +123,17 @@ double f_to_pvalue(
     return p;
 }
 
+static double beta_standard_error(double tau, double px_yy, double p_xx, int df)
+{
+    double variance = 1.0 / (tau * p_xx);
+    if (variance < DBL_MIN || !isfinite(variance)) {
+        /* Take roots first when the variance or its reciprocal is out of
+         * range. The standard error itself can still be representable. */
+        return sqrt(px_yy) / sqrt((double)df) / sqrt(p_xx);
+    }
+    return sqrt(variance);
+}
+
 /* Wald statistics. Returns 1 if the SNP is valid, 0 if degenerate
  * (Px_yy < 0 or P_xx <= 0), which sets beta = se = f_stat = NaN. */
 int wald_stats(
@@ -131,9 +143,7 @@ int wald_stats(
 )
 {
     if (p.Px_yy < 0.0) {
-        /* Schur complement went negative — degenerate SNP. Without this
-         * guard, small negative Px_yy passes through variance_safe's fabs
-         * branch and produces a fabricated positive SE with is_valid=1. */
+        /* A negative Schur complement cannot be a residual variance. */
         *beta_out   = (double)NAN;
         *se_out     = (double)NAN;
         *f_stat_out = (double)NAN;
@@ -150,22 +160,18 @@ int wald_stats(
 
     double beta = p.P_xy / p.P_xx;
 
-    /* SE via JAMMA's corrected safe_sqrt (see GEMMA_DIVERGENCES.md section 1):
-     * if |var| < 0.001, use fabs(var) instead of var to avoid sqrt of tiny
-     * negative FP rounding artifacts. */
     double tau = (double)df / Px_yy;
-    double variance_beta = 1.0 / (tau * p.P_xx);
-    double variance_safe = (fabs(variance_beta) < 0.001)
-                            ? fabs(variance_beta)
-                            : variance_beta;
-    double se = sqrt(variance_safe);
+    double se = beta_standard_error(tau, Px_yy, p.P_xx, df);
 
-    double f_stat = (p.P_yy - Px_yy) * tau;
+    double explained = p.P_yy - Px_yy;
+    double f_stat = isinf(tau)
+        ? (explained / Px_yy) * (double)df
+        : explained * tau;
 
     /* Guard against non-finite beta/SE or NaN/-inf f_stat from pathological
      * Px_yy / tau. Positive +inf f_stat on a finite exact fit is valid and
      * maps to z = 0 -> p = 0.0 in f_to_pvalue, matching stats.py. */
-    if (isnan(f_stat) || f_stat == -INFINITY ||
+    if (!isfinite(p.P_yy) || isnan(f_stat) || f_stat == -INFINITY ||
         !isfinite(beta) || !isfinite(se)) {
         *beta_out   = (double)NAN;
         *se_out     = (double)NAN;
@@ -207,11 +213,7 @@ int score_stats(
 
     double beta = p.P_xy / p.P_xx;
     double tau = (double)df / Px_yy;
-    double variance_beta = 1.0 / (tau * p.P_xx);
-    double variance_safe = (fabs(variance_beta) < 0.001)
-                            ? fabs(variance_beta)
-                            : variance_beta;
-    double se = sqrt(variance_safe);
+    double se = beta_standard_error(tau, Px_yy, p.P_xx, df);
 
     double numerator = (double)n_samples * (p.P_xy * p.P_xy);
     double denominator = P_yy * p.P_xx;

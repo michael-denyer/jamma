@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import shutil
+import tracemalloc
 from pathlib import Path
 
 import numpy as np
 import pytest
+from bed_reader import to_bed
 
+from jamma.genotype.dataset import GenotypeDataset
+from jamma.io.phenotype import phenotype_file_column, read_phenotype_table
 from jamma.io.plink import (
     _count_lines_fast,
     validate_genotype_values,
@@ -46,6 +50,29 @@ class TestValidatePlinkDimensions:
         """Non-existent PLINK prefix raises FileNotFoundError."""
         with pytest.raises(FileNotFoundError):
             validate_plink_dimensions(tmp_path / "nonexistent")
+
+    def test_individual_major_round_trip(self, tmp_path: Path) -> None:
+        # Five samples and three variants have different byte counts in the two layouts.
+        values = np.arange(15, dtype=np.float64).reshape(5, 3) % 3
+        prefix = tmp_path / "study"
+        bed = prefix.with_suffix(".bed")
+        to_bed(bed, values, major="individual")
+        dataset = GenotypeDataset.open_plink(prefix)
+        np.testing.assert_array_equal(
+            np.column_stack([b.dosages() for b in dataset.blocks(2)]), values
+        )
+        bed.write_bytes(bed.read_bytes()[:-1])
+        with pytest.raises(ValueError, match="dimension mismatch"):
+            validate_plink_dimensions(prefix)
+
+    @pytest.mark.parametrize("header", [b"\x6c\x1b", b"\x00\x1b\x00", b"\x6c\x1b\x02"])
+    def test_rejects_invalid_bed_header(self, tmp_path: Path, header: bytes) -> None:
+        prefix = tmp_path / "study"
+        prefix.with_suffix(".fam").write_text("F I 0 0 0 1\n")
+        prefix.with_suffix(".bim").touch()
+        prefix.with_suffix(".bed").write_bytes(header)
+        with pytest.raises(ValueError, match=r"header|invalid layout"):
+            validate_plink_dimensions(prefix)
 
 
 class TestValidateGenotypeValues:
@@ -161,11 +188,63 @@ class TestCountLinesFast:
 class TestPlinkEdgeCaseRegressions:
     """Regressions for PLINK parsing, column bounds, and metadata invariants."""
 
+    def test_exact_decimal_bim_positions(self, tmp_path: Path) -> None:
+        prefix = tmp_path / "study"
+        prefix.with_suffix(".bed").write_bytes(b"\x6c\x1b\x01" + bytes(3))
+        prefix.with_suffix(".fam").write_text("F I 0 0 0 1\n")
+        bim = prefix.with_suffix(".bim")
+        bim.write_text(
+            "1 rs1 0 123.0 A G\n1 rs2 0 1.2e3 C G\n1 rs3 0 9007199254740993.0 A C\n"
+        )
+        np.testing.assert_array_equal(
+            GenotypeDataset.open_plink(prefix).variants.pos,
+            [123, 1200, 9007199254740993],
+        )
+        for bad in ("123.5", "9007199254740993.1", "9223372036854775808", "nan"):
+            bim.write_text(f"1 rs1 0 {bad} A G\n1 rs2 0 0 C G\n1 rs3 0 0 A C\n")
+            with pytest.raises(ValueError):
+                GenotypeDataset.open_plink(prefix)
+
+    def test_sample_metadata_memory_independent_of_phenotype_count(self, tmp_path):
+        n_samples, n_traits = 256, 512
+        value = "1.000000000000001"
+        prefix = tmp_path / "study"
+        prefix.with_suffix(".bed").write_bytes(b"\x6c\x1b\x01" + bytes(n_samples // 4))
+        prefix.with_suffix(".bim").write_text("1 rs1 0 1 A G\n")
+        traits = " ".join([value] * n_traits)
+        with prefix.with_suffix(".fam").open("w") as fam:
+            for i in range(n_samples):
+                fam.write(f"F I#{i} 0 0 0 {traits}\n")
+        tracemalloc.start()
+        try:
+            dataset = GenotypeDataset.open_plink(prefix)
+            _, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+        assert dataset.samples.iid[-1] == "I#255"
+        # Materialising even one fixed-width Unicode copy would exceed this bound.
+        assert peak < n_samples * n_traits * len(value) * 4
+
+    @pytest.mark.parametrize("second", ["F2 I2 0 0", "F2 I2 0 0 0 1 2"])
+    def test_sample_metadata_rejects_inconsistent_fam_width(self, tmp_path, second):
+        prefix = tmp_path / "study"
+        prefix.with_suffix(".bed").write_bytes(b"\x6c\x1b\x01\x00")
+        prefix.with_suffix(".bim").write_text("1 rs1 0 1 A G\n")
+        prefix.with_suffix(".fam").write_text(f"F1 I1 0 0 0 1\n{second}\n")
+        with pytest.raises(ValueError, match="column"):
+            GenotypeDataset.open_plink(prefix)
+
+    def test_external_phenotype_comments(self, tmp_path):
+        path = tmp_path / "traits.txt"
+        path.write_text("# trait columns\n1.0 NA # first sample\n2.0 3.0\n")
+        table = read_phenotype_table(path)
+        np.testing.assert_array_equal(phenotype_file_column(table, 1), [1.0, 2.0])
+        np.testing.assert_array_equal(phenotype_file_column(table, 2), [np.nan, 3.0])
+
     def test_open_plink_handles_hash_and_missing_trailing_newline(
         self, tmp_path: Path
     ) -> None:
         """IDs containing '#' and files without trailing newlines parse cleanly."""
-        from jamma.genotype.dataset import GenotypeDataset
         from jamma.io.plink import read_fam_phenotypes
 
         prefix = tmp_path / "hash_nonl"
@@ -189,8 +268,6 @@ class TestPlinkEdgeCaseRegressions:
         self, tmp_path: Path
     ) -> None:
         """Blank lines in .fam or .bim raise ValueError instead of shifting rows."""
-        from jamma.genotype.dataset import GenotypeDataset
-
         prefix = tmp_path / "blank_fam"
         prefix.with_suffix(".bed").write_bytes(b"\x6c\x1b\x01\x00")
         prefix.with_suffix(".fam").write_text("F1 I1 0 0 1 1.0\n\n")
@@ -201,8 +278,6 @@ class TestPlinkEdgeCaseRegressions:
 
     def test_open_plink_rejects_zero_samples(self, tmp_path: Path) -> None:
         """Empty .fam (0 samples) raises ValueError."""
-        from jamma.genotype.dataset import GenotypeDataset
-
         prefix = tmp_path / "empty_fam"
         prefix.with_suffix(".bed").write_bytes(b"\x6c\x1b\x01")
         prefix.with_suffix(".fam").write_text("")
@@ -213,7 +288,6 @@ class TestPlinkEdgeCaseRegressions:
 
     def test_phenotype_column_below_one_rejected(self) -> None:
         """Column <= 0 raises ValueError in both .fam and -p column selectors."""
-        from jamma.io.phenotype import phenotype_file_column
         from jamma.io.plink import parse_fam_phenotype_column
 
         fam_data = np.array([["F1", "I1", "0", "0", "1", "2.5"]])
@@ -242,7 +316,6 @@ class TestPlinkEdgeCaseRegressions:
     def test_dataset_blocks_rejects_wrong_reader_shape(self) -> None:
         """GenotypeDataset.blocks rejects a reader block with mismatched shape."""
         from jamma.genotype.dataset import (
-            GenotypeDataset,
             GenotypeEncoding,
             SampleTable,
         )

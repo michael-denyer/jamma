@@ -7,6 +7,8 @@ phenotypes.
 
 import hashlib
 from collections.abc import Iterator
+from contextlib import suppress
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 import numpy as np
@@ -53,7 +55,8 @@ def validate_plink_dimensions(bfile: Path) -> None:
     more informative error message than bed-reader's built-in check when
     files are corrupted or truncated.
 
-    Expected size: 3 (magic bytes) + ceil(n_fam / 4) * n_bim bytes.
+    After the three-byte header, each major record contains four genotypes
+    per byte and pads its last byte when needed.
 
     Args:
         bfile: Path prefix for PLINK files (without .bed/.bim/.fam extension).
@@ -79,16 +82,19 @@ def validate_plink_dimensions(bfile: Path) -> None:
     n_bim = _count_lines_fast(bim_path)
 
     with open(bed_path, "rb") as fh:
-        magic = fh.read(3)
-    if magic != b"\x6c\x1b\x01":
+        header = fh.read(3)
+    if len(header) != 3 or header[:2] != b"\x6c\x1b":
         raise ValueError(
-            f"PLINK .bed file {bed_path} has invalid magic bytes {magic!r}; "
-            "expected SNP-major PLINK v1.00 header b'\\x6c\\x1b\\x01'"
+            f"PLINK .bed file {bed_path} has an incomplete header or invalid magic "
+            f"bytes: {header!r}"
         )
-
-    # Expected .bed size: 3 magic bytes + ceil(n_fam/4) bytes per SNP
-    bytes_per_snp = (n_fam + 3) // 4
-    expected_size = 3 + bytes_per_snp * n_bim
+    if header[2] == 1:  # SNP-major
+        n_records, record_width = n_bim, n_fam
+    elif header[2] == 0:  # Individual-major
+        n_records, record_width = n_fam, n_bim
+    else:
+        raise ValueError(f"PLINK .bed file {bed_path} has invalid layout {header[2]}")
+    expected_size = 3 + n_records * ((record_width + 3) // 4)
     actual_size = bed_path.stat().st_size
 
     if actual_size != expected_size:
@@ -99,21 +105,35 @@ def validate_plink_dimensions(bfile: Path) -> None:
         )
 
 
-def read_fam_table(fam_path: Path) -> np.ndarray:
-    """Read a PLINK ``.fam`` file without stripping ``#`` or blank lines."""
-    fam_path = Path(fam_path)
-    n_lines = _count_lines_fast(fam_path)
-    if n_lines < 1:
-        raise ValueError(f"PLINK .fam file is empty: {fam_path}")
-    fam_data = np.loadtxt(fam_path, dtype=str, ndmin=2, comments=None)
-    if fam_data.shape[0] != n_lines:
-        raise ValueError(f"PLINK .fam file contains blank line(s): {fam_path}")
-    if fam_data.shape[1] < 6:
-        raise ValueError(
-            f"PLINK .fam file must have at least 6 columns, "
-            f"got {fam_data.shape[1]}: {fam_path}"
-        )
-    return fam_data
+def read_fam_table(fam_path: Path, *, ids_only: bool = False) -> np.ndarray:
+    """Read the FAM table, optionally keeping only FID and IID in memory."""
+
+    def rows() -> Iterator[str]:
+        width = 0
+        with Path(fam_path).open() as fh:
+            for row_number, line in enumerate(fh, 1):
+                fields = line.split()
+                if not fields:
+                    raise ValueError(
+                        f"PLINK .fam file contains a blank line: {fam_path}"
+                    )
+                if row_number == 1:
+                    width = len(fields)
+                    if width < 6:
+                        raise ValueError(
+                            f"PLINK .fam file must have at least 6 columns, "
+                            f"got {width}: {fam_path}"
+                        )
+                elif len(fields) != width:
+                    raise ValueError(
+                        f"PLINK .fam row {row_number} has {len(fields)} columns, "
+                        f"expected {width}: {fam_path}"
+                    )
+                yield " ".join(fields[:2]) if ids_only else line
+        if width == 0:
+            raise ValueError(f"PLINK .fam file is empty: {fam_path}")
+
+    return np.loadtxt(rows(), dtype=str, ndmin=2, comments=None)
 
 
 def read_bim_table(bim_path: Path) -> np.ndarray:
@@ -130,6 +150,27 @@ def read_bim_table(bim_path: Path) -> np.ndarray:
             f"PLINK .bim file must have 6 columns, got {bim_data.shape[1]}: {bim_path}"
         )
     return bim_data
+
+
+def parse_bim_positions(tokens: np.ndarray) -> np.ndarray:
+    """Read integer coordinates, allowing exact decimal or scientific notation."""
+    with suppress(ValueError, OverflowError):
+        return tokens.astype(np.int64)
+
+    positions = np.empty(len(tokens), dtype=np.int64)
+    for i, token in enumerate(tokens):
+        try:
+            value = Decimal(token)
+        except InvalidOperation as exc:
+            raise ValueError(f"Invalid BIM base-pair position: {token!r}") from exc
+        if not (
+            value.is_finite()
+            and -(2**63) <= value < 2**63
+            and value == value.to_integral_value()
+        ):
+            raise ValueError(f"BIM base-pair position must be an int64: {token!r}")
+        positions[i] = int(value)
+    return positions
 
 
 def validate_genotype_values(chunk: np.ndarray) -> int:

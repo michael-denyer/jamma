@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Binary kinship and eigen files with custom names use
+  `jamma-arrays/<full-name>.npy` beside the source. This keeps distinct inputs
+  such as `study.kin` and `study.kin.txt` from overwriting each other.
+  Existing binary files remain readable by their explicit `.npy` paths.
+
 - Every memory gate and memory planner asks one predicate,
   `jamma.core.memory.admits`. It bounds the whole peak by `--mem-budget` and
   checks only the part not already resident against free RAM. The NumPy batch
@@ -25,6 +30,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Wald tests handle very small residual variances. Scaling a phenotype by
+  `1e-155` now scales its standard error by the same factor and preserves
+  its p-value.
+- Eigendecomposition counts the pages needed for a copy-on-write kinship
+  mapping and the backing allocation retained by a strided view.
+- PLINK reads again accept individual-major BED files and integer-valued
+  decimal BIM positions. Loading sample IDs from a wide FAM file now keeps
+  only the two ID columns. External phenotype files accept comments,
+  case/control traits accept boolean arrays, and the NumPy SNP statistics
+  accept either byte order.
 - The Docker image builds again. It pins `mkl-service` 2.9.0 by the URL of the
   numpy-mkl 0.3.24 release wheel instead of resolving it through the ILP64
   index, which began serving a weekly rebuild with a different sha256 for the

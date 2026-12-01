@@ -515,7 +515,7 @@ def fit_null(
             "prepared phenotype length does not match genotype sample basis: "
             f"got {phenotypes.shape}, expected ({basis.n_samples},)"
         )
-    if np.ptp(phenotypes) == 0.0:
+    if np.min(phenotypes) == np.max(phenotypes):
         raise ValueError(
             "Phenotype has zero variance across analysed samples (constant phenotype)"
         )

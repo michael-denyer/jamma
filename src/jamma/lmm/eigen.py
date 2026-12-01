@@ -11,8 +11,10 @@ large kinship matrices (46k+) require ILP64 LAPACK.
 With ILP64 vendor BLAS, matrices up to 200k+ are supported.
 """
 
+import mmap
 import time
 import warnings
+from typing import TYPE_CHECKING, cast
 
 import numpy as np
 from loguru import logger
@@ -28,6 +30,9 @@ from jamma.lmm.eigen_plan import (
     forced_numpy_fallback,
     plan_eigen_driver,
 )
+
+if TYPE_CHECKING:
+    from _typeshed import ReadableBuffer
 
 # For matrices >= this size, use sampled symmetry check instead of full np.allclose.
 # Full check allocates an n*n temporary; at 100k samples that is ~80GB.
@@ -92,6 +97,8 @@ def plan_eigen_driver_for_machine(
     *,
     budget_gb: float | None,
     inplace_blocker: str | None,
+    resident_gb: float = 0.0,
+    input_overhead_gb: float = 0.0,
 ) -> EigenDriverPlan:
     """Plan the eigendecomposition driver with this process's LAPACK capabilities.
 
@@ -105,6 +112,8 @@ def plan_eigen_driver_for_machine(
         budget_gb: User-set ceiling in GB, or None for no ceiling.
         inplace_blocker: Why K cannot be overwritten in place, or None when it
             can.
+        resident_gb: Input storage already charged to process RAM.
+        input_overhead_gb: Input storage held in addition to the driver buffers.
     """
     return plan_eigen_driver(
         n_samples,
@@ -114,6 +123,8 @@ def plan_eigen_driver_for_machine(
         forced_numpy=forced_numpy_fallback(),
         inplace_blocker=inplace_blocker,
         budget_gb=budget_gb,
+        resident_gb=resident_gb,
+        input_overhead_gb=input_overhead_gb,
     )
 
 
@@ -127,6 +138,28 @@ def _inplace_blocker(K: np.ndarray) -> str | None:
     if not K.flags["WRITEABLE"]:
         return "kinship not writeable, cannot use inplace"
     return None
+
+
+def _kinship_storage_gb(K: np.ndarray) -> tuple[float, float]:
+    """Return the input storage held through the solve and its resident credit."""
+    owner: object = K
+    while isinstance(owner, (np.ndarray, memoryview)):
+        if isinstance(owner, memoryview):
+            owner = owner.obj
+        elif owner.base is not None:
+            owner = owner.base
+        else:
+            storage_gb = owner.nbytes / 1e9
+            return storage_gb, storage_gb
+    if not isinstance(owner, mmap.mmap):
+        try:
+            storage_gb = memoryview(cast("ReadableBuffer", owner)).nbytes / 1e9
+        except TypeError:
+            pass
+        else:
+            return storage_gb, storage_gb
+    low, high = np.lib.array_utils.byte_bounds(K)
+    return (high - low) / 1e9, 0.0
 
 
 def eigendecompose_kinship(
@@ -211,27 +244,30 @@ def eigendecompose_kinship_in_scope(
         f"memory: ~{memory.array_gb(n_samples, n_samples):.1f} GB"
     )
 
-    # Memory pre-flight: K is already resident in RAM, so driver planning and
-    # live free-RAM checks credit K's footprint while mem_budget still bounds
-    # the full phase peak (plan.required_gb).
     log_memory_snapshot(f"before_eigendecomp_{n_samples}samples")
     available_gb = memory.available_ram_gb()
-    k_resident_gb = K.nbytes / 1e9
-
+    storage_gb, k_resident_gb = _kinship_storage_gb(K)
+    dense_gb = memory.array_gb(n_samples, n_samples)
     blocker = _inplace_blocker(K)
-    # Vendor quotes include writable float64 K and the output. If conversion
-    # is necessary, the original input lives alongside both solver buffers.
-    retained_gb = k_resident_gb if blocker is not None else 0.0
+    # The vendor quote includes one dense float64 input. Replace that slot
+    # with the actual backing if K is reused, or retain both when it is copied.
+    overhead_gb = storage_gb - (dense_gb if blocker is None else 0.0)
     plan = eigen_plan
     if plan is None or (plan.use_inplace and blocker is not None):
         plan = plan_eigen_driver_for_machine(
             n_samples,
-            available_gb + k_resident_gb - retained_gb,
-            budget_gb=None if mem_budget is None else mem_budget - retained_gb,
+            available_gb,
+            budget_gb=mem_budget,
             inplace_blocker=blocker,
+            resident_gb=k_resident_gb,
+            input_overhead_gb=overhead_gb,
         )
-    if retained_gb and not plan.no_vendor:
-        plan = plan._replace(required_gb=plan.required_gb + retained_gb)
+    if plan.no_vendor:
+        # The NumPy wrapper reuses even a read-only/strided float64 view.
+        # Its np.asarray(dtype=float64) allocates only for a dtype conversion.
+        overhead_gb = storage_gb - (dense_gb if K.dtype == np.float64 else 0.0)
+    if overhead_gb:
+        plan = plan._replace(required_gb=plan.required_gb + overhead_gb)
     required_gb = plan.required_gb
 
     # Warn when the chosen DSYEVD peak may exceed available memory and no DSYEVR

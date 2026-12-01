@@ -845,13 +845,25 @@ def test_constant_fractional_dosage_standardizes_to_zero():
 
 
 @pytest.mark.tier0
-def test_custom_binary_kinship_names_round_trip_independently(tmp_path):
+@pytest.mark.parametrize("second_suffix", [".gk2", ".gk1.txt"])
+def test_custom_binary_kinship_names_round_trip_independently(tmp_path, second_suffix):
     from jamma.kinship.io import read_kinship_matrix, write_kinship_matrix
 
-    a, b = tmp_path / "study.gk1", tmp_path / "study.gk2"
+    a, b = tmp_path / "study.gk1", tmp_path / f"study{second_suffix}"
     assert write_kinship_matrix(np.eye(2), a) != write_kinship_matrix(2 * np.eye(2), b)
     np.testing.assert_array_equal(read_kinship_matrix(a), np.eye(2))
     np.testing.assert_array_equal(read_kinship_matrix(b), 2 * np.eye(2))
+
+
+@pytest.mark.tier0
+def test_custom_text_kinships_with_common_stem_have_independent_caches(tmp_path):
+    older, newer = tmp_path / "study.kin", tmp_path / "study.kin.txt"
+    np.savetxt(older, np.eye(2))
+    np.savetxt(newer, 2 * np.eye(2))
+    os.utime(older, (1000, 1000))
+    os.utime(newer, (2000, 2000))
+    np.testing.assert_array_equal(read_kinship_matrix(newer), 2 * np.eye(2))
+    np.testing.assert_array_equal(read_kinship_matrix(older), np.eye(2))
 
 
 @pytest.mark.tier0
@@ -868,6 +880,36 @@ def test_custom_binary_kinship_reads_legacy_filename(tmp_path):
     # The legacy name is shared by every custom suffix, so the fallback must
     # say which file it substituted.
     assert any(str(tmp_path / "study.npy") in r for r in records), records
+
+
+@pytest.mark.tier0
+def test_newer_legacy_custom_binary_precedes_its_old_text(tmp_path):
+    path = tmp_path / "study.kin"
+    np.savetxt(path, np.eye(2))
+    os.utime(path, (1000, 1000))
+    np.save(tmp_path / "study.kin.npy", 2 * np.eye(2))
+    np.testing.assert_array_equal(read_kinship_matrix(path), 2 * np.eye(2))
+
+
+@pytest.mark.tier0
+def test_loco_chromosome_label_keeps_its_canonical_binary_name(tmp_path):
+    matrix = np.eye(2)
+    paths = write_loco_kinship_matrices([("scaffold.array", matrix)], tmp_path)
+    assert paths == [tmp_path / "result.loco.cXX.chrscaffold.array.npy"]
+    np.testing.assert_array_equal(read_kinship_matrix(paths[0]), matrix)
+
+
+@pytest.mark.tier0
+def test_colliding_old_cache_is_not_used_for_two_text_sources(tmp_path):
+    older, newer = tmp_path / "study.kin", tmp_path / "study.kin.txt"
+    for source, value, timestamp in [(older, 1, 1000), (newer, 2, 2000)]:
+        np.savetxt(source, value * np.eye(2))
+        os.utime(source, (timestamp, timestamp))
+    old_cache = tmp_path / "study.kin.npy"
+    np.save(old_cache, 2 * np.eye(2))
+    os.utime(old_cache, (2000, 2000))
+    np.testing.assert_array_equal(read_kinship_matrix(older), np.eye(2))
+    np.testing.assert_array_equal(read_kinship_matrix(newer), 2 * np.eye(2))
 
 
 @pytest.mark.tier0

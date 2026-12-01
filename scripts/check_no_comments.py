@@ -51,12 +51,13 @@ CONTEXT_LINES = 6
 DIRECTIVE = re.compile(
     r"#\s*(type:|noqa\b|pragma:|pyrefly:|fmt:|ruff:|nosec\b|pylint:|mypy:|pyright:"
     r"|isort:|justified\b)"
-    r"|^#!|^#.*\bcoding[:=]|shellcheck\s"
+    r"|^#!|shellcheck\s"
     r"|allow-(compile-flag-literal|home-path|patch|quiet)\b"
 )
+CODING = re.compile(r"^#.*?\bcoding[:=]\s*[-\w.]+")
 REASONED = re.compile(r"allow-[a-z-]+\s*:|#\s*justified\b")
 MAX_REASON_LINES = 3
-HEREDOC = re.compile(r"<<-?\s*['\"]?([A-Za-z_][A-Za-z0-9_]*)['\"]?")
+HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*['\"]?([A-Za-z_][A-Za-z0-9_]*)['\"]?")
 SHELL_WORD_BREAK = " \t;|&()"
 
 
@@ -108,7 +109,8 @@ def python_comments(source: str) -> list[Comment]:
 
     A lint marker's reason may wrap onto up to ``MAX_REASON_LINES`` full-line
     comments directly below it. Those lines belong to the marker and are
-    exempt too.
+    exempt too. A PEP 263 ``coding`` declaration counts as a directive only on
+    the first two lines, where Python reads it.
     """
     found = []
     lines = source.split("\n")
@@ -121,7 +123,8 @@ def python_comments(source: str) -> list[Comment]:
         if full_line and row == directive_row + 1 and reason_lines < MAX_REASON_LINES:
             directive_row, reason_lines = row, reason_lines + 1
             continue
-        if DIRECTIVE.search(tok.string):
+        coding = full_line and row <= 2 and CODING.match(tok.string)
+        if coding or DIRECTIVE.search(tok.string):
             reasoned = full_line and REASONED.search(tok.string)
             directive_row, reason_lines = (row if reasoned else -1), 0
             continue
@@ -132,12 +135,15 @@ def python_comments(source: str) -> list[Comment]:
 def shell_comments(source: str) -> list[Comment]:
     """Return every ``#`` comment in shell source.
 
-    Quoting carries across lines, so a ``#`` inside a multi-line string is
-    text. A ``#`` starts a comment only at the start of a word, so ``$#`` and
-    ``${#name}`` are code. Heredoc bodies are skipped.
+    Quoting is tracked on a stack that carries across lines, so a ``#``
+    inside a string, a ``$'...'`` string, or a quoted ``$(...)`` is text,
+    while a ``#`` back at command level inside ``$(...)`` is a comment. A
+    ``#`` starts a comment only at the start of a word, so ``$#`` and
+    ``${#name}`` are code. Heredoc bodies are skipped; ``<<<`` is a
+    here-string, not a heredoc.
     """
     found = []
-    quote = None
+    stack: list[str] = []
     terminator = None
     for row, line in enumerate(source.split("\n"), start=1):
         if terminator is not None:
@@ -148,27 +154,44 @@ def shell_comments(source: str) -> list[Comment]:
         i = 0
         while i < len(line):
             ch = line[i]
-            if quote == "'":
-                quote = None if ch == "'" else quote
-            elif quote == '"':
+            top = stack[-1] if stack else None
+            if top == "'":
+                if ch == "'":
+                    stack.pop()
+            elif top == "$'":
+                if ch == "\\":
+                    i += 1
+                elif ch == "'":
+                    stack.pop()
+            elif top == '"':
                 if ch == "\\":
                     i += 1
                 elif ch == '"':
-                    quote = None
+                    stack.pop()
+                elif line.startswith("$(", i):
+                    stack.append("(")
+                    i += 1
             elif ch == "\\":
                 i += 1
-            elif ch in "'\"":
-                quote = ch
+            elif line.startswith("$'", i):
+                stack.append("$'")
+                i += 1
+            elif ch in "'\"(":
+                stack.append(ch)
+            elif ch == ")" and top == "(":
+                stack.pop()
             elif ch == "#" and (i == 0 or line[i - 1] in SHELL_WORD_BREAK):
                 if not DIRECTIVE.search(line[i:]):
                     found.append(Comment(row, i, row, len(line)))
                 break
-            elif ch == "<" and pending is None and (match := HEREDOC.match(line, i)):
+            elif (ch == "<" and not stack and pending is None) and (
+                match := HEREDOC.match(line, i)
+            ):
                 pending = match.group(1)
                 i = match.end()
                 continue
             i += 1
-        if pending is not None and quote is None:
+        if pending is not None and not stack:
             terminator = pending
     return found
 
@@ -179,9 +202,14 @@ def c_comments(source: str) -> list[Comment]:
     String and character literals are skipped, so ``"//"`` and ``'/'`` are
     code, including a string continued onto the next line by a backslash. A
     ``//`` comment ending in a backslash continues onto the next line, as the
-    preprocessor splices it. A quote after a digit is a C++ digit separator.
-    A ``/** ... */`` block is a doc comment, C's docstring, and is exempt.
-    Raw string literals are not recognised; the tree has none.
+    preprocessor splices it. A quote inside a numeric literal is a C++ digit
+    separator; one after a prefix such as ``u8`` opens a character literal.
+
+    A ``/** ... */`` block is a doc comment, C's docstring, and is exempt when
+    it starts in column 0, nothing follows it on its last line, and the next
+    line is a file-scope declaration starting in column 0. Anywhere else it is
+    an ordinary comment. Raw string literals are not recognised; the tree has
+    none.
     """
     found = []
     lines = source.split("\n")
@@ -195,7 +223,7 @@ def c_comments(source: str) -> list[Comment]:
         nxt = peek(row, col + 1) if ch != "\n" else ""
         if ch == "\n":
             row, col = row + 1, 0
-        elif ch == "'" and col > 0 and lines[row][col - 1].isdigit():
+        elif ch == "'" and _in_number(lines[row], col):
             col += 1
         elif ch in "\"'":
             col += 1
@@ -220,9 +248,6 @@ def c_comments(source: str) -> list[Comment]:
             row, col = end + 1, 0
         elif ch == "/" and nxt == "*":
             start = (row, col)
-            doc = lines[row].startswith("/**", col) and not lines[row].startswith(
-                "/**/", col
-            )
             col += 2
             while row < len(lines):
                 at = lines[row].find("*/", col)
@@ -230,11 +255,31 @@ def c_comments(source: str) -> list[Comment]:
                     col = at + 2
                     break
                 row, col = row + 1, 0
-            if not doc:
-                found.append(Comment(start[0] + 1, start[1], row + 1, col))
+            comment = Comment(start[0] + 1, start[1], row + 1, col)
+            if not _is_doc_comment(lines, comment):
+                found.append(comment)
         else:
             col += 1
     return found
+
+
+def _in_number(line: str, col: int) -> bool:
+    """Whether the quote at ``col`` sits inside a numeric literal."""
+    j = col
+    while j > 0 and (line[j - 1].isalnum() or line[j - 1] in "'._"):
+        j -= 1
+    return j < col and line[j].isdigit()
+
+
+def _is_doc_comment(lines: list[str], c: Comment) -> bool:
+    """Whether a block comment is a ``/** */`` docstring above a declaration."""
+    first, last = lines[c.start_line - 1], lines[c.end_line - 1]
+    if c.start_col != 0 or not first.startswith("/**") or first.startswith("/**/"):
+        return False
+    if last[c.end_col :].strip() or c.end_line >= len(lines):
+        return False
+    below = lines[c.end_line]
+    return bool(below) and not below[0].isspace() and below[0] not in "{}#/"
 
 
 def _is_full_line(lines: list[str], c: Comment) -> bool:

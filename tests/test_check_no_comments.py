@@ -122,8 +122,16 @@ def test_directive_comments_are_exempt(tmp_path, line):
     assert _count(tmp_path, {"a.py": f"{line}\nx = 1\n"}) == 0
 
 
-def test_a_word_ending_in_coding_is_not_a_directive(tmp_path):
-    assert _count(tmp_path, {"a.py": "# decoding: anything\nx = 1\n"}) == 1
+@pytest.mark.parametrize(
+    "source",
+    [
+        "# decoding: anything\nx = 1\n",
+        "x = 1  # see the coding: rules\n",
+        "x = 1\ny = 2\n# -*- coding: utf-8 -*-\n",
+    ],
+)
+def test_coding_is_a_directive_only_on_the_first_two_lines(tmp_path, source):
+    assert _count(tmp_path, {"a.py": source}) == 1
 
 
 def test_a_marker_reason_may_wrap_onto_at_most_three_lines(tmp_path):
@@ -154,15 +162,24 @@ def test_c_comment_markers_inside_literals_are_code(tmp_path):
     assert _count(tmp_path, {"b.c": source}) == 0
 
 
-def test_cpp_digit_separator_does_not_hide_a_comment(tmp_path):
-    assert _count(tmp_path, {"b.cpp": "int n = 1'000; // c\n"}) == 1
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("int n = 1'000; // c\n", 1),
+        ("int h = 0xFF'FF; // c\n", 1),
+        ('char q = u8\'"\'; const char *s = "// not a comment";\n', 0),
+        ("char a = u8'a'; // c\n", 1),
+    ],
+)
+def test_cpp_digit_separators_and_prefixed_char_literals(tmp_path, source, expected):
+    assert _count(tmp_path, {"b.cpp": source}) == expected
 
 
 def test_c_block_and_line_comments_count_every_line(tmp_path):
     assert _count(tmp_path, {"b.c": "/* one\n   two */\nint x; // three\n"}) == 3
 
 
-def test_c_doc_comments_are_exempt_as_docstrings(tmp_path):
+def test_c_doc_comments_above_a_file_scope_declaration_are_exempt(tmp_path):
     source = (
         "/** Return the rank; never negative. */\n"
         "int rank(void);\n"
@@ -173,6 +190,19 @@ def test_c_doc_comments_are_exempt_as_docstrings(tmp_path):
         "/**/ int g; /* plain */\n"
     )
     assert _count(tmp_path, {"b.h": source}) == 1
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "int f(void) {\n    /** prose in a body */\n    return 0;\n}\n",
+        "int x = 1; /** trailing */\n",
+        "/** floating, nothing below */\n\nint y;\n",
+        "/** above a brace */\n{\n}\n",
+    ],
+)
+def test_c_doc_comments_elsewhere_are_comments(tmp_path, source):
+    assert _count(tmp_path, {"b.c": source}) == 1
 
 
 def test_c_line_comment_continued_by_backslash_spans_both_lines(tmp_path):
@@ -187,10 +217,25 @@ def test_c_line_comment_continued_by_backslash_spans_both_lines(tmp_path):
         ("echo hi  # trailing comment\n", 1),
         ('echo "$#" "${#name}" "a#b"\n', 0),
         ("echo 'it'\"'\"'s # quoted'\n", 0),
+        ('x="$(echo "a # b")"\n', 0),
+        ("x=$'it\\'s # quoted'\n", 0),
+        ('x="$(echo "a" # real\n)"\n', 1),
+        ("cat <<< abc\n# real comment\n", 1),
+        ("( cd /tmp ) # real\n", 1),
     ],
 )
 def test_shell_comments(tmp_path, source, expected):
     assert _count(tmp_path, {"run.sh": source}) == expected
+
+
+def test_delete_leaves_shell_that_still_parses(tmp_path):
+    source = 'x="$(echo "a # b")"  # trailing\ny=$\'it\\\'s\'  # trailing\n'
+    script = _seeded(tmp_path, {"run.sh": source})
+    (tmp_path / "ids.txt").write_text("\n".join(_extract_ids(script, tmp_path)))
+    assert _run(script, "--delete", str(tmp_path / "ids.txt")).returncode == 0
+    after = (tmp_path / "run.sh").read_text()
+    assert after == 'x="$(echo "a # b")"\ny=$\'it\\\'s\'\n'
+    assert subprocess.run(["bash", "-n", str(tmp_path / "run.sh")]).returncode == 0
 
 
 def _extract_ids(script: Path, tmp_path: Path) -> list[str]:

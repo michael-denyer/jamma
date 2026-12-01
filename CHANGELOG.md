@@ -14,13 +14,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Python, C, C++ and shell files against `scripts/comment_baseline.json`, a
   multiset of hashes of the comment lines still allowed. It fails on a new or
   reworded comment, and on a deleted one until the lower baseline is
-  committed. C and C++ `/** */` doc comments count as docstrings. Tool
+  committed. A C or C++ `/** */` doc comment directly above a file-scope
+  declaration counts as a docstring. Tool
   directives such as `# type: ignore`, `# noqa` and the
   repository's `allow-*` and `# justified:` lint markers are exempt. This
   release removes 1,949 comment blocks from the Python and shell sources:
   1,645 that restated the code, described code that no longer exists, or
   excused a shortcut now tracked as an issue, and 304 that recorded decisions.
-  That takes the baseline from 4,968 comment lines to 1,612. See
+  That takes the baseline from 4,968 comment lines to 1,715. See
   `docs/DEVELOPMENT.md` § Code Style.
 
 - Every memory gate and memory planner asks one predicate,

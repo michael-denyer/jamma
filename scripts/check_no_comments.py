@@ -389,10 +389,13 @@ def unbaselined(sites: dict[str, list[str]], baseline: dict[str, int]) -> list[s
 def delete_blocks(lines: list[str], blocks: list[Block]) -> list[str]:
     """Return ``lines`` with every comment in ``blocks`` removed.
 
-    A line left blank by the removal is dropped. When dropping a full-line
-    block leaves two blank lines touching, one of them goes too.
+    Shell whitespace and newlines are retained because they can separate
+    commands. In other languages, a line left blank by removal is dropped.
+    When dropping a full-line block leaves two blank lines touching, one of
+    them goes too.
     """
     out = list(lines)
+    shell = any(Path(b.path).suffix == ".sh" for b in blocks)
     spans = sorted(
         (c for b in blocks for c in b.comments),
         key=lambda c: (c.start_line, c.start_col),
@@ -401,6 +404,9 @@ def delete_blocks(lines: list[str], blocks: list[Block]) -> list[str]:
         first, last = c.start_line - 1, c.end_line - 1
         before = out[first][: c.start_col]
         after = out[last][c.end_col :]
+        if shell:
+            out[first : last + 1] = [before + after]
+            continue
         if before.strip() and after.strip():
             joined = before.rstrip() + " " + after.lstrip()
         elif before.strip():

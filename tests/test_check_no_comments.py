@@ -247,7 +247,7 @@ def test_delete_leaves_shell_that_still_parses(tmp_path):
     script = _seeded(tmp_path, {"run.sh": source})
     assert _delete(script, tmp_path, _extract_ids(script, tmp_path)).returncode == 0
     after = (tmp_path / "run.sh").read_text()
-    assert after == 'x="$(echo "a # b")"\ny=$\'it\\\'s\'\n'
+    assert after == 'x="$(echo "a # b")"  \ny=$\'it\\\'s\'  \n'
     assert subprocess.run(["bash", "-n", str(tmp_path / "run.sh")]).returncode == 0
 
 

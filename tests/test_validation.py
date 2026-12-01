@@ -32,21 +32,20 @@ class TestToleranceConfig:
         assert config.pvalue_rtol == 1e-4
         assert config.kinship_rtol == 1e-8
         assert config.logl_rtol == 1e-6
-        # Lambda: Brent optimization convergence (max observed: 1.2e-5)
         assert config.lambda_rtol == 2e-5
         assert config.af_atol == 1e-3
         assert config.atol == 1e-12
 
     def test_tolerance_config_strict(self):
-        """Verify strict factory produces tighter tolerances."""
+        """Require at least a tenfold reduction for these comparison tolerances."""
         default = ToleranceConfig()
         strict = ToleranceConfig.strict()
 
-        assert strict.beta_rtol < default.beta_rtol
-        assert strict.se_rtol < default.se_rtol
-        assert strict.pvalue_rtol < default.pvalue_rtol
-        assert strict.kinship_rtol < default.kinship_rtol
-        assert strict.atol < default.atol
+        assert default.beta_rtol / strict.beta_rtol >= 10
+        assert default.se_rtol / strict.se_rtol >= 10
+        assert default.pvalue_rtol / strict.pvalue_rtol >= 10
+        assert default.kinship_rtol / strict.kinship_rtol >= 10
+        assert default.atol / strict.atol >= 10
 
         assert strict.kinship_rtol == 1e-10
 

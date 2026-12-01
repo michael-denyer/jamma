@@ -221,17 +221,14 @@ def _cached_source(
     """
     loco, config = run.loco, run.config
     if config.check_memory:
-        peak = run.execution.cached_loco_peak_gb()
+        quote = run.execution.price(eigen="loco-cache")
         available = memory.available_ram_gb()
         logger.info(
-            f"Memory estimate (numpy-loco): {peak:.1f}GB for cached eigenpairs "
-            f"and association, {available:.1f}GB available"
+            f"Memory estimate (numpy-loco): {quote.total_peak_gb:.1f}GB for "
+            f"cached eigenpairs and association, {available:.1f}GB available"
         )
-        memory.require(
-            peak,
-            available,
-            "cached LOCO association",
-            budget_gb=config.mem_budget,
+        run.execution.require(
+            quote, available_gb=available, operation="cached LOCO association"
         )
     rows = run.analysed_rows
     logger.info("LOCO workers: 0 (cached eigenpairs)")

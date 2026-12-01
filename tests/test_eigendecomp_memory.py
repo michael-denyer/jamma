@@ -739,9 +739,9 @@ def test_buffer_owner_counts_toward_budget_but_is_resident(
     n = 4
     owner = np.eye(1000, dtype=dtype)
     if buffer_kind == "array":
-        k = np.asarray(memoryview(owner))[:n, :n]
+        k = np.asarray(owner.data)[:n, :n]
     elif buffer_kind == "array_slice":
-        k = np.asarray(memoryview(owner[:n, :n]))
+        k = np.asarray(owner[:n, :n].data)
     elif buffer_kind == "stdlib_array":
         buffer = array("d" if dtype == "f8" else "f")
         buffer.frombytes(owner.tobytes())
@@ -783,7 +783,7 @@ def test_mapped_buffer_counts_accessed_span_without_resident_credit(
     )
     owner[:n, :n] = np.eye(n)
     owner.flush()
-    k = np.asarray(memoryview(owner))[:n, :n] if through_memoryview else owner[:n, :n]
+    k = np.asarray(owner.data)[:n, :n] if through_memoryview else owner[:n, :n]
     plan = EigenDriverPlan(EigenDriver.NUMPY, _dsyevd_peak_gb(n), "mapped input")
     monkeypatch.setenv("JLINALG_NO_VENDOR_LAPACK", "1")
     low, high = np.lib.array_utils.byte_bounds(k)

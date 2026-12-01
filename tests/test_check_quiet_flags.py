@@ -11,6 +11,7 @@ from __future__ import annotations
 import subprocess
 import sys
 from pathlib import Path
+from textwrap import indent
 
 import pytest
 
@@ -35,6 +36,18 @@ def _run(tmp_path: Path, rel_path: str, content: str) -> subprocess.CompletedPro
         capture_output=True,
         text=True,
         check=False,
+    )
+
+
+def _workflow(step: str, *, workflow_shell="", job_shell="", runner="ubuntu-latest"):
+    defaults = "defaults:\n  run:\n    shell: {}\n"
+    return (
+        (defaults.format(workflow_shell) if workflow_shell else "")
+        + "jobs:\n  lint:\n"
+        + f"    runs-on: {runner}\n"
+        + (indent(defaults.format(job_shell), "    ") if job_shell else "")
+        + "    steps:\n"
+        + indent("- " + step, "      ")
     )
 
 
@@ -89,6 +102,218 @@ def test_flag_in_comment_is_ignored(tmp_path):
         tmp_path, "note.py", "# reminder: never add --quiet to this command\n"
     )
     assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize(
+    ("path", "line"),
+    [
+        ("command.py", 'subprocess.run(["pip", "#tag", "--quiet"])'),
+        ("command.sh", 'pip install "package#tag" --quiet'),
+        ("config.yaml", """args: ["#tag", "--quiet"]"""),
+        ("command.sh", "pip install pkg#fragment --quiet"),
+        ("command.sh", 'pip install "# allow-quiet" --quiet'),
+        ("command.py", 'value = """first\n# inside""" + "--quiet"'),
+        ("workflow.yml", _workflow('run: |\n    pip install "#tag" --quiet')),
+    ],
+)
+def test_literal_hash_preserves_flags_and_line_numbers(tmp_path, path, line):
+    result = _run(tmp_path, path, line + "\n")
+    assert result.returncode == 1, result.stderr
+    assert f"{path}:{len(line.splitlines())}: banned flag '--quiet'" in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("path", "source"),
+    [
+        ("command.sh", 'echo "#literal" # do not use --quiet'),
+        ("command.py", 's = "#literal" # do not use --quiet'),
+        ("config.yaml", "arg: '#literal' # do not use --quiet"),
+        ("workflow.yml", _workflow('run: |\n    echo "#tag" # do not use --quiet')),
+        ("workflow.yml", _workflow("run: 'echo ready # do not pass --quiet'")),
+        (
+            "workflow.yml",
+            _workflow("run: >\n    echo ready # do not pass\n    --quiet"),
+        ),
+    ],
+)
+def test_lexer_removes_real_comments(tmp_path, path, source):
+    result = _run(tmp_path, path, source + "\n")
+    assert result.returncode == 0, result.stderr
+
+
+def test_folded_workflow_runs_the_decoded_shell_command(tmp_path):
+    source = _workflow("run: >\n    echo pkg\\\n    #literal --quiet\n")
+    result = _run(tmp_path, "workflow.yml", source)
+    assert result.returncode == 1, result.stderr
+    assert "banned flag '--quiet'" in result.stderr
+
+
+def test_folded_workflow_keeps_command_and_short_flag_together(tmp_path):
+    result = _run(tmp_path, "workflow.yml", _workflow("run: >\n    pytest\n    -q\n"))
+    assert result.returncode == 1, result.stderr
+    assert "banned short-form quiet flag" in result.stderr
+
+
+def test_folded_scalar_header_marker_does_not_exempt_commands(tmp_path):
+    source = _workflow(
+        "run: > # allow-quiet: header\n"
+        "    pip install --quiet\n\n"
+        "    git commit --no-verify\n"
+    )
+    result = _run(tmp_path, "workflow.yml", source)
+    assert result.returncode == 1
+    assert "banned flag '--quiet'" in result.stderr
+    assert "banned hook-skip flag '--no-verify'" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        'env: {run: "#literal --quiet"}',
+        'env: {OTHER: "#literal --quiet"}',
+        _workflow('env: {run: "#literal --quiet"}\n  run: echo ready'),
+        'jobs: {lint: {with: {run: "#literal --quiet"}}}',
+    ],
+)
+def test_run_named_yaml_data_is_not_a_shell_script(tmp_path, source):
+    result = _run(tmp_path, "workflow.yml", source + "\n")
+    assert result.returncode == 1, result.stderr
+    assert "banned flag '--quiet'" in result.stderr
+
+
+def test_empty_run_scalar_does_not_prevent_other_step_findings(tmp_path):
+    source = _workflow("run:\n- run: pip install --quiet\n")
+    result = _run(tmp_path, "workflow.yml", source)
+    assert result.returncode == 1
+    assert "Traceback" not in result.stderr
+    assert "workflow.yml:6: banned flag '--quiet'" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "options,step_shell",
+    [
+        ({}, "pwsh"),
+        ({}, "powershell"),
+        ({"workflow_shell": "pwsh"}, ""),
+        ({"job_shell": "pwsh"}, ""),
+        ({"workflow_shell": "bash", "job_shell": "pwsh"}, ""),
+        ({"job_shell": "bash"}, "pwsh"),
+        ({"runner": "windows-latest"}, ""),
+    ],
+)
+def test_powershell_block_comments_use_the_effective_shell(
+    tmp_path, options, step_shell
+):
+    step = (
+        f"shell: {step_shell}\n  " if step_shell else ""
+    ) + "run: |\n    <#\n    Do not use --quiet\n    #>\n    Write-Output ready\n"
+    result = _run(tmp_path, "workflow.yml", _workflow(step, **options))
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize(
+    "options,step_shell",
+    [
+        ({"workflow_shell": "pwsh", "job_shell": "bash"}, ""),
+        ({"job_shell": "pwsh"}, "bash"),
+    ],
+)
+def test_bash_override_does_not_treat_powershell_text_as_a_comment(
+    tmp_path, options, step_shell
+):
+    step = (
+        f"shell: {step_shell}\n  " if step_shell else ""
+    ) + 'run: |\n    printf "%s" "<# --quiet #>"\n'
+    result = _run(tmp_path, "workflow.yml", _workflow(step, **options))
+    assert result.returncode == 1, result.stderr
+
+
+def test_powershell_block_comment_preserves_following_command(tmp_path):
+    step = "shell: pwsh\n  run: |\n    <# --silent #> pip install --quiet\n"
+    result = _run(tmp_path, "workflow.yml", _workflow(step))
+    assert result.returncode == 1, result.stderr
+    assert "banned flag '--quiet'" in result.stderr
+    assert "banned flag '--silent'" not in result.stderr
+
+
+def test_powershell_quoted_comment_delimiters_preserve_flags(tmp_path):
+    step = 'run: |\n    Write-Output "<# --quiet #>"\n  shell: pwsh\n'
+    result = _run(tmp_path, "workflow.yml", _workflow(step))
+    assert result.returncode == 1, result.stderr
+    assert "banned flag '--quiet'" in result.stderr
+
+
+def test_composite_action_run_steps_keep_shell_comment_parsing(tmp_path):
+    source = (
+        "runs:\n  using: composite\n  steps:\n    - shell: pwsh\n"
+        "      run: |\n        <#\n        Do not use --quiet\n        #>\n"
+    )
+    result = _run(tmp_path, "action.yml", source)
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize("shell", ["cmd", "custom {0}"])
+def test_other_shells_do_not_apply_bash_comment_rules(tmp_path, shell):
+    step = f"shell: {shell}\n  run: 'echo #literal --quiet'\n"
+    result = _run(tmp_path, "workflow.yml", _workflow(step))
+    assert result.returncode == 1, result.stderr
+    assert "banned flag '--quiet'" in result.stderr
+
+
+def test_python_shell_keeps_python_comment_parsing(tmp_path):
+    step = 'shell: python\n  run: |\n    print("#literal") # do not use --quiet\n'
+    result = _run(tmp_path, "workflow.yml", _workflow(step))
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize("quote", ["'", '"'])
+def test_multiline_quoted_scalar_honors_closing_line_exception(tmp_path, quote):
+    source = _workflow(
+        f"run: {quote}echo ready &&\n"
+        f"    ruff check --quiet .{quote} # allow-quiet: exit status is the result\n"
+    )
+    result = _run(tmp_path, "workflow.yml", source)
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize("quote", ["'", '"'])
+def test_multiline_quoted_scalar_exception_only_applies_to_its_physical_line(
+    tmp_path, quote
+):
+    source = _workflow(
+        f"run: {quote}pip install --quiet &&\n"
+        "    git commit --no-verify &&\n"
+        f"    ruff check --quiet .{quote} # allow-quiet: exit status is the result\n"
+    )
+    result = _run(tmp_path, "workflow.yml", source)
+    assert result.returncode == 1, result.stderr
+    assert "workflow.yml:5: banned flag '--quiet'" in result.stderr
+    assert "workflow.yml:6: banned hook-skip flag '--no-verify'" in result.stderr
+    assert "workflow.yml:7:" not in result.stderr
+
+
+def test_multiline_quoted_scalar_reports_the_flag_physical_line(tmp_path):
+    source = _workflow("run: 'echo ready &&\n    ruff check --quiet .'\n")
+    result = _run(tmp_path, "workflow.yml", source)
+    assert result.returncode == 1, result.stderr
+    assert "workflow.yml:6: banned flag '--quiet'" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "scalar",
+    [
+        "'echo ''ready'' &&\n    ruff check --quiet .'",
+        '"echo \\"ready\\" &&\n    ruff check --qui\\x65t ."',
+        '"echo ready &&\\\n    ruff check --quiet ."',
+        '"echo ready\\nruff check --quiet ."',
+        ">\n    ruff check\n    -q .",
+    ],
+)
+def test_decoded_scalar_flags_keep_their_physical_line(tmp_path, scalar):
+    source = _workflow(f"run: {scalar}\n")
+    result = _run(tmp_path, "workflow.yml", source)
+    assert result.returncode == 1, result.stderr
+    assert f"workflow.yml:{len(source.splitlines())}: banned" in result.stderr
 
 
 def test_allow_quiet_escape_hatch(tmp_path):

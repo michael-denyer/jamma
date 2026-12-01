@@ -23,18 +23,22 @@ for genuine use cases (e.g. ``ruff check --quiet`` in a diff-only context
 where exit code IS the output).
 
 Usage:
-  python3 scripts/check_quiet_flags.py            # repo-wide
-  python3 scripts/check_quiet_flags.py file1 f2   # specific files
+  uv run python scripts/check_quiet_flags.py            # repo-wide
+  uv run python scripts/check_quiet_flags.py file1 f2   # specific files
 """
 
 from __future__ import annotations
 
+import io
 import re
 import sys
+import tokenize
+from collections.abc import Iterator
 from pathlib import Path
 
+import tree_sitter_bash
+import yaml
 from _lint_common import (
-    allowed,
     display_path,
     read_batch,
     repo_root,
@@ -42,6 +46,8 @@ from _lint_common import (
     report_unreadable,
     tracked_files,
 )
+from tree_sitter import Language, Parser, Query, QueryCursor
+from yaml.tokens import AnchorToken, KeyToken, ScalarToken, TagToken, ValueToken
 
 # What the hook scans when given no explicit args: CI, pre-commit config,
 # shell scripts, and Python source. These are git pathspecs, so `*` crosses
@@ -109,6 +115,9 @@ HOOK_SKIP_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 
 ALLOW_MARKER = "allow-quiet"
+YAML_COMMENT = re.compile(r"#[^\n]*")
+_BASH = Language(tree_sitter_bash.language())
+_BASH_COMMENTS = Query(_BASH, "(comment) @comment")
 
 
 def _iter_target_files(argv_files: list[str]) -> list[Path]:
@@ -129,40 +138,98 @@ def scan_line(line: str) -> list[str]:
     """Return violation descriptions found on a single line."""
     violations: list[str] = []
 
-    # Strip Python/YAML/shell comments so an in-comment mention like
-    # "# do not pass --quiet" doesn't trip the lint. Best-effort — a `#`
-    # inside a quoted string still counts, but our patterns look for
-    # flag forms that shouldn't appear in log strings typically.
-    code_part = _strip_trailing_comment(line)
-
-    if m := LONG_QUIET_PATTERN.search(code_part):
+    if m := LONG_QUIET_PATTERN.search(line):
         violations.append(f"banned flag {m.group(0)!r}")
-    if m := SHORT_Q_PATTERN.search(code_part):
+    if m := SHORT_Q_PATTERN.search(line):
         violations.append(f"banned short-form quiet flag in {m.group(0)!r}")
     for label, pattern in HOOK_SKIP_PATTERNS:
-        if pattern.search(code_part):
+        if pattern.search(line):
             violations.append(f"banned hook-skip flag {label!r}")
     return violations
 
 
-def _strip_trailing_comment(line: str) -> str:
-    """Return the line with a trailing ``#``-comment removed.
+def _shell_columns(lines: list[str]) -> dict[int, int]:
+    source = ("\n".join(lines) + "\n").encode()
+    tree = Parser(_BASH).parse(source)
+    comments = QueryCursor(_BASH_COMMENTS).captures(tree.root_node).get("comment", [])
+    columns = {}
+    for node in comments:
+        row, byte_col = node.start_point
+        columns[row] = len(lines[row].encode()[:byte_col].decode())
+    return columns
 
-    Naive: does not parse strings, so a ``#`` inside a quoted literal also
-    truncates. That's acceptable — the lint errs on the side of false
-    negatives inside string literals, which is the right bias (a banned
-    flag inside a printed help string is documentation, not an invocation).
-    """
-    # Skip shebangs (#!/usr/bin/env ...).
-    if line.lstrip().startswith("#!"):
-        return ""
-    # Find a `#` not preceded by a backslash. Good-enough heuristic.
-    idx = line.find("#")
-    while idx > 0 and line[idx - 1] == "\\":
-        idx = line.find("#", idx + 1)
-    if idx < 0:
-        return line
-    return line[:idx]
+
+def _findings(lines: list[str], columns: dict[int, int]) -> Iterator[tuple[int, str]]:
+    for row, line in enumerate(lines):
+        cut = columns.get(row, len(line))
+        if ALLOW_MARKER not in line[cut:]:
+            for finding in scan_line(line[:cut]):
+                yield row, finding
+
+
+def _yaml_findings(lines: list[str]) -> Iterator[tuple[int, str]]:
+    """Check YAML tokens and the decoded shell commands in workflow run steps."""
+    source = "\n".join(lines) + "\n"
+    masked = list(source)
+    exempt = set()
+    tokens = list(yaml.scan(source, Loader=yaml.BaseLoader))
+    previous_end = 0
+    for token in tokens:
+        start, end = token.start_mark.index, token.end_mark.index
+        # Comments lie between YAML tokens, or on a block scalar's header.
+        comment_end = start
+        if isinstance(token, ScalarToken) and token.style in ("|", ">"):
+            comment_end = source.index("\n", start)
+        for comment in YAML_COMMENT.finditer(source, previous_end, comment_end):
+            masked[comment.start() : comment.end()] = " " * len(comment.group())
+            if ALLOW_MARKER in comment.group():
+                exempt.add(source.count("\n", 0, comment.start()))
+        previous_end = max(previous_end, end)
+
+    significant = [t for t in tokens if not isinstance(t, (AnchorToken, TagToken))]
+    runs = []
+    for key, name, colon, value in zip(
+        significant, significant[1:], significant[2:], significant[3:], strict=False
+    ):
+        if (
+            isinstance(key, KeyToken)
+            and isinstance(name, ScalarToken)
+            and name.value == "run"
+            and isinstance(colon, ValueToken)
+            and isinstance(value, ScalarToken)
+        ):
+            runs.append(value)
+            start, end = value.start_mark.index, value.end_mark.index
+            masked[start:end] = re.sub(r"[^\n]", " ", source[start:end])
+
+    for row, message in _findings("".join(masked).splitlines(), {}):
+        if row not in exempt:
+            yield row, message
+    for value in runs:
+        script = value.value.splitlines()
+        for row, message in _findings(script, _shell_columns(script)):
+            # A folded or escaped YAML string can put several source lines
+            # into one command. In that case report the start of the scalar.
+            physical = value.start_mark.line + (row + 1 if value.style == "|" else 0)
+            if physical not in exempt:
+                yield physical, message
+
+
+def _file_findings(path: Path, lines: list[str]) -> Iterator[tuple[int, str]]:
+    if path.suffix in {".yaml", ".yml"}:
+        yield from _yaml_findings(lines)
+    elif not any(scan_line(line) for line in lines):
+        return
+    elif path.suffix in {".py", ".pyi"}:
+        source = "\n".join(lines) + "\n"
+        columns = {
+            token.start[0] - 1: token.start[1]
+            for token in tokenize.generate_tokens(io.StringIO(source).readline)
+            if token.type == tokenize.COMMENT
+        }
+        yield from _findings(lines, columns)
+    else:
+        yield from _findings(lines, _shell_columns(lines))
 
 
 def main(argv: list[str]) -> int:
@@ -172,10 +239,13 @@ def main(argv: list[str]) -> int:
     violations: list[str] = []
     for path, lines in lines_by_path.items():
         rel = display_path(path, root)
-        for i, line in enumerate(lines):
-            if allowed(lines, i, ALLOW_MARKER):
-                continue
-            violations.extend(f"{rel}:{i + 1}: {v}" for v in scan_line(line))
+        try:
+            violations.extend(
+                f"{rel}:{row + 1}: {message}"
+                for row, message in _file_findings(path, lines)
+            )
+        except (tokenize.TokenError, SyntaxError, yaml.YAMLError) as exc:
+            violations.append(f"{rel}: could not tokenize source: {exc}")
 
     skipped = report_unreadable(unreadable)
     found = report(

@@ -91,6 +91,53 @@ def test_flag_in_comment_is_ignored(tmp_path):
     assert result.returncode == 0, result.stderr
 
 
+@pytest.mark.parametrize(
+    ("path", "line"),
+    [
+        ("command.py", 'subprocess.run(["pip", "#tag", "--quiet"])'),
+        ("command.sh", 'pip install "package#tag" --quiet'),
+        ("config.yaml", """args: ["#tag", "--quiet"]"""),
+        ("command.sh", "pip install pkg#fragment --quiet"),
+        ("command.sh", 'pip install "# allow-quiet" --quiet'),
+        ("command.py", 'value = """first\n# inside""" + "--quiet"'),
+        ("workflow.yml", 'steps:\n  - run: |\n      pip install "#tag" --quiet'),
+    ],
+)
+def test_literal_hash_preserves_flags_and_line_numbers(tmp_path, path, line):
+    result = _run(tmp_path, path, line + "\n")
+    assert result.returncode == 1, result.stderr
+    assert f"{path}:{len(line.splitlines())}: banned flag '--quiet'" in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("path", "source"),
+    [
+        ("command.sh", 'echo "#literal" # do not use --quiet'),
+        ("command.py", 's = "#literal" # do not use --quiet'),
+        ("config.yaml", "arg: '#literal' # do not use --quiet"),
+        ("workflow.yml", 'steps:\n  - run: |\n      echo "#tag" # do not use --quiet'),
+        ("workflow.yml", "run: 'echo ready # do not pass --quiet'"),
+        ("workflow.yml", "run: >\n  echo ready # do not pass\n  --quiet"),
+    ],
+)
+def test_lexer_removes_real_comments(tmp_path, path, source):
+    result = _run(tmp_path, path, source + "\n")
+    assert result.returncode == 0, result.stderr
+
+
+def test_folded_workflow_runs_the_decoded_shell_command(tmp_path):
+    source = "run: >\n  echo pkg\\\n  #literal --quiet\n"
+    result = _run(tmp_path, "workflow.yml", source)
+    assert result.returncode == 1, result.stderr
+    assert "banned flag '--quiet'" in result.stderr
+
+
+def test_folded_workflow_keeps_command_and_short_flag_together(tmp_path):
+    result = _run(tmp_path, "workflow.yml", "run: >\n  pytest\n  -q\n")
+    assert result.returncode == 1, result.stderr
+    assert "banned short-form quiet flag" in result.stderr
+
+
 def test_allow_quiet_escape_hatch(tmp_path):
     """A line with `# allow-quiet:` opts out. Reserved for documented
     exceptions."""

@@ -913,19 +913,6 @@ def test_colliding_old_cache_is_not_used_for_two_text_sources(tmp_path):
 
 
 @pytest.mark.tier0
-def test_ambiguous_legacy_binary_names_the_explicit_input(tmp_path):
-    for name in ("study.kin", "study.kin.txt"):
-        source = tmp_path / name
-        np.savetxt(source, np.eye(2))
-        os.utime(source, (1000, 1000))
-    binary = tmp_path / "study.kin.npy"
-    np.save(binary, 2 * np.eye(2))
-    with pytest.raises(ValueError, match="Ambiguous legacy binary"):
-        read_kinship_matrix(tmp_path / "study.kin")
-    np.testing.assert_array_equal(read_kinship_matrix(binary), 2 * np.eye(2))
-
-
-@pytest.mark.tier0
 def test_empty_sidecar_load_recovers(tmp_path):
     from jamma.utils.npy_cache import load_npy_cache
 

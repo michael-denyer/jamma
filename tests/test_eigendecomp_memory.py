@@ -576,6 +576,29 @@ class TestEigendecomposeKinshipMemoryLineNamesTheDriver:
 
 
 @pytest.mark.tier0
+@pytest.mark.parametrize(
+    ("available", "budget", "driver"),
+    [
+        (45.0, None, EigenDriver.DSYEVD_INPLACE),
+        (44.0, None, EigenDriver.DSYEVR),
+        (45.0, 55.0, EigenDriver.DSYEVR),
+    ],
+)
+def test_driver_applies_ram_margin_to_unresident_peak(available, budget, driver):
+    plan = plan_eigen_driver(
+        50_000,
+        available,
+        has_dsyevd=True,
+        has_dsyevr=True,
+        forced_numpy=False,
+        inplace_blocker=None,
+        resident_gb=20.0,
+        budget_gb=budget,
+    )
+    assert plan.driver is driver
+
+
+@pytest.mark.tier0
 def test_eigendecompose_does_not_double_count_resident_kinship(monkeypatch):
     """Resident K is credited, so live free RAM only needs required_gb - K.nbytes."""
     from jamma.core import memory
@@ -598,6 +621,37 @@ def test_eigendecompose_does_not_double_count_resident_kinship(monkeypatch):
     )
     assert evals.shape == (n,)
     assert evecs.shape == (n, n)
+
+
+def test_runtime_plans_inplace_when_only_incremental_margin_fits(monkeypatch):
+    from loguru import logger
+
+    from jamma import jlinalg
+    from jamma.core import memory
+
+    n = 64
+    k = np.eye(n)
+    resident = k.nbytes / 1e9
+    peak = _dsyevd_inplace_peak_gb(n)
+    old_margin = memory.margin_gb(peak)
+    incremental_margin = memory.margin_gb(peak - resident)
+    use_fake_psutil(
+        monkeypatch,
+        available=(peak - resident + (old_margin + incremental_margin) / 2) * 1e9,
+    )
+    monkeypatch.setattr(jlinalg, "blas_has_dsyevd", True)
+    monkeypatch.setattr(jlinalg, "blas_has_dsyevr", True)
+    monkeypatch.delenv("JLINALG_NO_VENDOR_LAPACK", raising=False)
+    messages = []
+    handler = logger.add(messages.append, format="{message}")
+    try:
+        values, _ = eigendecompose_kinship(k, show_progress=False)
+    finally:
+        logger.remove(handler)
+    assert any(
+        line.startswith("Eigendecomp memory (DSYEVD-inplace)") for line in messages
+    )
+    np.testing.assert_allclose(values, 1.0)
 
 
 def test_readonly_kinship_budget_includes_lapack_input_copy(monkeypatch):

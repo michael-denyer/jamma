@@ -97,6 +97,8 @@ def plan_eigen_driver_for_machine(
     *,
     budget_gb: float | None,
     inplace_blocker: str | None,
+    resident_gb: float = 0.0,
+    input_overhead_gb: float = 0.0,
 ) -> EigenDriverPlan:
     """Plan the eigendecomposition driver with this process's LAPACK capabilities.
 
@@ -110,6 +112,8 @@ def plan_eigen_driver_for_machine(
         budget_gb: User-set ceiling in GB, or None for no ceiling.
         inplace_blocker: Why K cannot be overwritten in place, or None when it
             can.
+        resident_gb: Input storage already charged to process RAM.
+        input_overhead_gb: Input storage held in addition to the driver buffers.
     """
     return plan_eigen_driver(
         n_samples,
@@ -119,6 +123,8 @@ def plan_eigen_driver_for_machine(
         forced_numpy=forced_numpy_fallback(),
         inplace_blocker=inplace_blocker,
         budget_gb=budget_gb,
+        resident_gb=resident_gb,
+        input_overhead_gb=input_overhead_gb,
     )
 
 
@@ -250,9 +256,11 @@ def eigendecompose_kinship_in_scope(
     if plan is None or (plan.use_inplace and blocker is not None):
         plan = plan_eigen_driver_for_machine(
             n_samples,
-            available_gb + (k_resident_gb - overhead_gb),
-            budget_gb=None if mem_budget is None else mem_budget - overhead_gb,
+            available_gb,
+            budget_gb=mem_budget,
             inplace_blocker=blocker,
+            resident_gb=k_resident_gb,
+            input_overhead_gb=overhead_gb,
         )
     if plan.no_vendor:
         # The NumPy wrapper reuses even a read-only/strided float64 view.

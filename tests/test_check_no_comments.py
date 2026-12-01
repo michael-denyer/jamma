@@ -251,6 +251,40 @@ def test_delete_leaves_shell_that_still_parses(tmp_path):
     assert subprocess.run(["bash", "-n", str(tmp_path / "run.sh")]).returncode == 0
 
 
+@pytest.mark.parametrize(
+    ("redirect", "payload", "delimiter"),
+    [
+        ("<<EOF", "  EOF", "EOF"),
+        ("<<'EOF'", "\tEOF", "EOF"),
+        ('<<"EOF"', "EOF ", "EOF"),
+        ("<<EOF", "EOF\t", "EOF"),
+        ("<<-EOF", "  EOF", "\tEOF"),
+        ("<<-'EOF'", "\t EOF", "\t\tEOF"),
+        ('<<-"EOF"', "EOF ", "EOF"),
+        ("<<-EOF", "EOF\t", "EOF"),
+    ],
+)
+def test_delete_preserves_heredoc_delimiter_whitespace(
+    tmp_path, redirect, payload, delimiter
+):
+    source = (
+        f"cat {redirect}\n{payload}\n# literal payload\n{delimiter}\n"
+        "# delete this comment\nprintf 'done\\n'\n"
+    )
+    script = _seeded(tmp_path, {"run.sh": source})
+    path = tmp_path / "run.sh"
+    before = subprocess.run(["bash", str(path)], capture_output=True, check=True)
+    ids = _extract_ids(script, tmp_path)
+
+    assert _delete(script, tmp_path, ids).returncode == 0
+
+    after = subprocess.run(["bash", str(path)], capture_output=True, check=True)
+    assert after.stdout == before.stdout
+    assert after.stderr == before.stderr == b""
+    assert len(ids) == 1
+    assert "# delete this comment" not in path.read_text()
+
+
 def test_delete_removes_blocks_and_leaves_the_code_unchanged(tmp_path):
     source = (
         "# file header\n"

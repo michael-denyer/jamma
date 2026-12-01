@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Ban new code comments, ratcheting the existing ones down to zero.
 
-Code says what it does and docstrings say what it is for. Rationale that is
-neither belongs in an ADR under ``docs/adr/``. A comment is any ``#`` comment
+Code says what it does and docstrings say what it is for. A lasting decision
+belongs in a tracked doc and a known shortcut in an issue; see
+``docs/DEVELOPMENT.md`` § Code Style. A comment is any ``#`` comment
 in Python or shell, or any ``//`` or ``/* */`` comment in C and C++. Docstrings
 are not comments.
 

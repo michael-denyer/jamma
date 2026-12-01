@@ -228,6 +228,36 @@ def test_powershell_block_comment_preserves_following_command(tmp_path):
     assert "banned flag '--silent'" not in result.stderr
 
 
+def test_powershell_quoted_comment_delimiters_preserve_flags(tmp_path):
+    step = 'run: |\n    Write-Output "<# --quiet #>"\n  shell: pwsh\n'
+    result = _run(tmp_path, "workflow.yml", _workflow(step))
+    assert result.returncode == 1, result.stderr
+    assert "banned flag '--quiet'" in result.stderr
+
+
+def test_composite_action_run_steps_keep_shell_comment_parsing(tmp_path):
+    source = (
+        "runs:\n  using: composite\n  steps:\n    - shell: pwsh\n"
+        "      run: |\n        <#\n        Do not use --quiet\n        #>\n"
+    )
+    result = _run(tmp_path, "action.yml", source)
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize("shell", ["cmd", "custom {0}"])
+def test_other_shells_do_not_apply_bash_comment_rules(tmp_path, shell):
+    step = f"shell: {shell}\n  run: 'echo #literal --quiet'\n"
+    result = _run(tmp_path, "workflow.yml", _workflow(step))
+    assert result.returncode == 1, result.stderr
+    assert "banned flag '--quiet'" in result.stderr
+
+
+def test_python_shell_keeps_python_comment_parsing(tmp_path):
+    step = 'shell: python\n  run: |\n    print("#literal") # do not use --quiet\n'
+    result = _run(tmp_path, "workflow.yml", _workflow(step))
+    assert result.returncode == 0, result.stderr
+
+
 @pytest.mark.parametrize("quote", ["'", '"'])
 def test_multiline_quoted_scalar_honors_closing_line_exception(tmp_path, quote):
     source = _workflow(
@@ -259,6 +289,23 @@ def test_multiline_quoted_scalar_reports_the_flag_physical_line(tmp_path):
     result = _run(tmp_path, "workflow.yml", source)
     assert result.returncode == 1, result.stderr
     assert "workflow.yml:6: banned flag '--quiet'" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "scalar",
+    [
+        "'echo ''ready'' &&\n    ruff check --quiet .'",
+        '"echo \\"ready\\" &&\n    ruff check --qui\\x65t ."',
+        '"echo ready &&\\\n    ruff check --quiet ."',
+        '"echo ready\\nruff check --quiet ."',
+        ">\n    ruff check\n    -q .",
+    ],
+)
+def test_decoded_scalar_flags_keep_their_physical_line(tmp_path, scalar):
+    source = _workflow(f"run: {scalar}\n")
+    result = _run(tmp_path, "workflow.yml", source)
+    assert result.returncode == 1, result.stderr
+    assert f"workflow.yml:{len(source.splitlines())}: banned" in result.stderr
 
 
 def test_allow_quiet_escape_hatch(tmp_path):

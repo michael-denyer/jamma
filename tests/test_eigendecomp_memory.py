@@ -1,10 +1,14 @@
 """Tests for eigendecomposition memory pre-flight check."""
 
+from array import array
+
 import numpy as np
 import pytest
 
 from jamma.lmm.eigen import eigendecompose_kinship
 from jamma.lmm.eigen_plan import (
+    EigenDriver,
+    EigenDriverPlan,
     _dsyevd_inplace_peak_gb,
     _dsyevd_peak_gb,
     _dsyevd_workspace_gb,
@@ -554,6 +558,29 @@ class TestEigendecomposeKinshipMemoryLineNamesTheDriver:
 
 
 @pytest.mark.tier0
+@pytest.mark.parametrize(
+    ("available", "budget", "driver"),
+    [
+        (45.0, None, EigenDriver.DSYEVD_INPLACE),
+        (44.0, None, EigenDriver.DSYEVR),
+        (45.0, 55.0, EigenDriver.DSYEVR),
+    ],
+)
+def test_driver_applies_ram_margin_to_unresident_peak(available, budget, driver):
+    plan = plan_eigen_driver(
+        50_000,
+        available,
+        has_dsyevd=True,
+        has_dsyevr=True,
+        forced_numpy=False,
+        inplace_blocker=None,
+        resident_gb=20.0,
+        budget_gb=budget,
+    )
+    assert plan.driver is driver
+
+
+@pytest.mark.tier0
 def test_eigendecompose_does_not_double_count_resident_kinship(monkeypatch):
     """Resident K is credited, so live free RAM only needs required_gb - K.nbytes."""
     from jamma.core import memory
@@ -577,6 +604,37 @@ def test_eigendecompose_does_not_double_count_resident_kinship(monkeypatch):
     assert evecs.shape == (n, n)
 
 
+def test_runtime_plans_inplace_when_only_incremental_margin_fits(monkeypatch):
+    from loguru import logger
+
+    from jamma import jlinalg
+    from jamma.core import memory
+
+    n = 64
+    k = np.eye(n)
+    resident = k.nbytes / 1e9
+    peak = _dsyevd_inplace_peak_gb(n)
+    old_margin = memory.margin_gb(peak)
+    incremental_margin = memory.margin_gb(peak - resident)
+    use_fake_psutil(
+        monkeypatch,
+        available=(peak - resident + (old_margin + incremental_margin) / 2) * 1e9,
+    )
+    monkeypatch.setattr(jlinalg, "blas_has_dsyevd", True)
+    monkeypatch.setattr(jlinalg, "blas_has_dsyevr", True)
+    monkeypatch.delenv("JLINALG_NO_VENDOR_LAPACK", raising=False)
+    messages = []
+    handler = logger.add(messages.append, format="{message}")
+    try:
+        values, _ = eigendecompose_kinship(k, show_progress=False)
+    finally:
+        logger.remove(handler)
+    assert any(
+        line.startswith("Eigendecomp memory (DSYEVD-inplace)") for line in messages
+    )
+    np.testing.assert_allclose(values, 1.0)
+
+
 def test_readonly_kinship_budget_includes_lapack_input_copy(monkeypatch):
     from jamma import jlinalg
 
@@ -589,3 +647,128 @@ def test_readonly_kinship_budget_includes_lapack_input_copy(monkeypatch):
         eigendecompose_kinship(
             k, mem_budget=dsyevr_peak_gb(100) + k.nbytes / 2e9, show_progress=False
         )
+
+
+def test_writable_memmap_is_not_counted_as_resident_ram(monkeypatch, tmp_path):
+    from jamma.lmm.eigen import plan_eigen_driver_for_machine
+
+    n = 200
+    k = np.lib.format.open_memmap(tmp_path / "k.npy", mode="w+", shape=(n, n))
+    k[:] = np.eye(n)
+    k.flush()
+    plan = plan_eigen_driver_for_machine(n, 64.0, budget_gb=None, inplace_blocker=None)
+    free_gb = (plan.required_gb - k.nbytes / 1e9) * 1.15
+    use_fake_psutil(monkeypatch, available=free_gb * 1e9)
+    with pytest.raises(MemoryError, match="Insufficient memory"):
+        eigendecompose_kinship(k, eigen_plan=plan, show_progress=False)
+
+
+def test_broadcast_kinship_budget_counts_only_its_backing_storage():
+    n = 32
+    k = np.broadcast_to(np.array(1.0), (n, n))
+    plan = EigenDriverPlan(EigenDriver.DSYEVD, _dsyevd_peak_gb(n), "copy input")
+    with pytest.warns(UserWarning, match="rank-deficient"):
+        values, _ = eigendecompose_kinship(
+            k, eigen_plan=plan, mem_budget=plan.required_gb + 8e-9, show_progress=False
+        )
+    assert values[-1] == pytest.approx(n)
+
+
+@pytest.mark.parametrize(
+    ("driver", "dtype"),
+    [(EigenDriver.DSYEVD, "f8"), (EigenDriver.NUMPY, "f8"), (EigenDriver.NUMPY, "f4")],
+)
+def test_strided_kinship_owner_counts_toward_budget_but_is_resident(
+    monkeypatch, driver, dtype
+):
+    n = 32
+    owner = np.eye(2 * n, dtype=dtype)
+    k = owner[::2, ::2]
+    plan = EigenDriverPlan(driver, _dsyevd_peak_gb(n), "strided input")
+    monkeypatch.setenv("JLINALG_NO_VENDOR_LAPACK", "1" if plan.no_vendor else "0")
+    incremental = plan.required_gb
+    if plan.no_vendor and dtype == "f8":
+        incremental -= k.nbytes / 1e9
+    peak = incremental + owner.nbytes / 1e9
+    use_fake_psutil(monkeypatch, available=incremental * 1.11e9)
+    with pytest.raises(MemoryError, match="budget"):
+        eigendecompose_kinship(
+            k, eigen_plan=plan, mem_budget=peak - 1e-9, show_progress=False
+        )
+    values, _ = eigendecompose_kinship(
+        k, eigen_plan=plan, mem_budget=peak + 1e-9, show_progress=False
+    )
+    np.testing.assert_allclose(values, 1.0)
+
+
+@pytest.mark.parametrize(
+    "buffer_kind",
+    ["array", "array_slice", "bytearray", "frombuffer", "bytes", "stdlib_array"],
+)
+@pytest.mark.parametrize(
+    ("driver", "dtype"),
+    [(EigenDriver.DSYEVD, "f8"), (EigenDriver.NUMPY, "f8"), (EigenDriver.NUMPY, "f4")],
+)
+def test_buffer_owner_counts_toward_budget_but_is_resident(
+    monkeypatch, buffer_kind, driver, dtype
+):
+    n = 4
+    owner = np.eye(1000, dtype=dtype)
+    if buffer_kind == "array":
+        k = np.asarray(owner.data)[:n, :n]
+    elif buffer_kind == "array_slice":
+        k = np.asarray(owner[:n, :n].data)
+    elif buffer_kind == "stdlib_array":
+        buffer = array("d" if dtype == "f8" else "f")
+        buffer.frombytes(owner.tobytes())
+        k = np.asarray(memoryview(buffer)).reshape(owner.shape)[:n, :n]
+    else:
+        buffer = owner.tobytes()
+        if buffer_kind in ("bytearray", "frombuffer"):
+            buffer = bytearray(buffer)
+        if buffer_kind == "frombuffer":
+            k = np.frombuffer(buffer, dtype=dtype).reshape(owner.shape)[:n, :n]
+        else:
+            k = np.ndarray(owner.shape, dtype=dtype, buffer=buffer)[:n, :n]
+    plan = EigenDriverPlan(driver, _dsyevd_peak_gb(n), "buffer input")
+    monkeypatch.setenv("JLINALG_NO_VENDOR_LAPACK", "1" if plan.no_vendor else "0")
+    incremental = plan.required_gb
+    if plan.no_vendor and dtype == "f8":
+        incremental -= k.nbytes / 1e9
+    peak = incremental + owner.nbytes / 1e9
+    use_fake_psutil(monkeypatch, available=1e9)
+    for budget in (0.001, peak - 1e-9):
+        with pytest.raises(MemoryError, match="budget"):
+            eigendecompose_kinship(
+                k, eigen_plan=plan, mem_budget=budget, show_progress=False
+            )
+    use_fake_psutil(monkeypatch, available=incremental * 1.11e9)
+    values, _ = eigendecompose_kinship(
+        k, eigen_plan=plan, mem_budget=peak + 1e-9, show_progress=False
+    )
+    np.testing.assert_allclose(values, 1.0)
+
+
+@pytest.mark.parametrize("through_memoryview", [False, True])
+def test_mapped_buffer_counts_accessed_span_without_resident_credit(
+    monkeypatch, tmp_path, through_memoryview
+):
+    n = 4
+    owner = np.memmap(
+        tmp_path / "kinship.raw", dtype="f8", mode="w+", shape=(1000, 1000)
+    )
+    owner[:n, :n] = np.eye(n)
+    owner.flush()
+    k = np.asarray(owner.data)[:n, :n] if through_memoryview else owner[:n, :n]
+    plan = EigenDriverPlan(EigenDriver.NUMPY, _dsyevd_peak_gb(n), "mapped input")
+    monkeypatch.setenv("JLINALG_NO_VENDOR_LAPACK", "1")
+    low, high = np.lib.array_utils.byte_bounds(k)
+    peak = plan.required_gb + (high - low - k.nbytes) / 1e9
+    use_fake_psutil(monkeypatch, available=plan.required_gb * 1.11e9)
+    with pytest.raises(MemoryError, match="Insufficient memory"):
+        eigendecompose_kinship(k, eigen_plan=plan, show_progress=False)
+    use_fake_psutil(monkeypatch, available=peak * 1.11e9)
+    values, _ = eigendecompose_kinship(
+        k, eigen_plan=plan, mem_budget=peak + 1e-9, show_progress=False
+    )
+    np.testing.assert_allclose(values, 1.0)

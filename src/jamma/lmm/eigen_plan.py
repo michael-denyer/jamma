@@ -139,6 +139,8 @@ def plan_eigen_driver(
     forced_numpy: bool,
     inplace_blocker: str | None,
     budget_gb: float | None = None,
+    resident_gb: float = 0.0,
+    input_overhead_gb: float = 0.0,
 ) -> EigenDriverPlan:
     """Select the eigendecomposition driver from memory and capability flags.
 
@@ -161,6 +163,11 @@ def plan_eigen_driver(
         budget_gb: User-set ceiling in GB, or None for no ceiling. Falls back to
             DSYEVR when the DSYEVD peak exceeds it, the same way an available-RAM
             shortfall does.
+        resident_gb: Input storage already counted in process RAM.
+        input_overhead_gb: Additional input storage held alongside the driver's
+            buffers. Admission includes it in the peak. The returned quote
+            describes the driver buffers so callers can also use a preflight
+            quote with the input actually received at runtime.
 
     Returns:
         EigenDriverPlan with the chosen driver, its peak estimate, and the reason.
@@ -196,13 +203,14 @@ def plan_eigen_driver(
         driver, required_gb = EigenDriver.DSYEVD, dsyevd_peak
         reason = inplace_blocker
 
+    peak_gb = required_gb + input_overhead_gb
     if has_dsyevr and not admits(
-        required_gb, available_gb=available_gb, budget_gb=budget_gb
+        peak_gb, available_gb=available_gb, budget_gb=budget_gb, resident_gb=resident_gb
     ):
         return EigenDriverPlan(
             EigenDriver.DSYEVR,
             dsyevr_peak,
-            f"{driver}={required_gb:.1f}GB would not fit",
+            f"{driver}={peak_gb:.1f}GB would not fit",
         )
 
     return EigenDriverPlan(

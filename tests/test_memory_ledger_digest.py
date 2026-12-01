@@ -80,6 +80,11 @@ it. The 1024 streaming rows also moved ``statistics_gb`` to U plus the
 larger of the read (the decoded block and its analysed-row copy) and the
 statistics working set, over ``min(10_000, n_snps)`` columns. No kinship,
 eigen, gate, or eigen-driver row moved.
+
+``ea29801c``: six resident-kinship driver rows cover the safety margin
+at 50k and 100k samples. At 50k, 45.005 and 46.005 GB of free RAM admit
+in-place DSYEVD where the old calculation selected DSYEVR. The original
+5030 rows and the capped-margin decisions at 100k are identical.
 """
 
 from __future__ import annotations
@@ -108,8 +113,8 @@ from jamma.lmm.workspace import WorkspaceSpec
 
 pytestmark = pytest.mark.tier0
 
-EXPECTED_DIGEST = "01d40e01b014e9336c2c63bbc041d0df378f8b1d422d77608e762e72fee48386"
-EXPECTED_ROWS = 5030
+EXPECTED_DIGEST = "ea29801c565707012bdc74c2c174626e89dfa40550b47aaac8b232ea5fe9c6b9"
+EXPECTED_ROWS = 5036
 
 N_SAMPLES = (30, 1_410, 5_000, 10_001, 50_000, 200_000)
 CHUNK_SIZE = (10_000, 1_000)
@@ -287,11 +292,42 @@ def _eigen_driver_rows() -> list[list]:
                 n, _tie(probe.required_gb), True, True, False, inplace, tag="eigen:tie"
             )
         )
+    for n in (50_000, 100_000):
+        resident = memory.array_gb(n, n)
+        peak = plan_eigen_driver(
+            n,
+            1e12,
+            has_dsyevd=True,
+            has_dsyevr=True,
+            forced_numpy=False,
+            inplace_blocker=None,
+        ).required_gb
+        low, high = _tie(peak - resident), _tie(peak) - resident
+        for available in sorted({low, (low + high) / 2, high, high + 0.001}):
+            rows.append(
+                _eigen_driver_row(
+                    n,
+                    available,
+                    True,
+                    True,
+                    False,
+                    True,
+                    tag="eigen:resident",
+                    resident_gb=resident,
+                )
+            )
     return rows
 
 
 def _eigen_driver_row(
-    n, available, has_dsyevd, has_dsyevr, no_vendor, inplace, tag="eigen"
+    n,
+    available,
+    has_dsyevd,
+    has_dsyevr,
+    no_vendor,
+    inplace,
+    tag="eigen",
+    resident_gb=0.0,
 ):
     plan = plan_eigen_driver(
         n,
@@ -300,6 +336,7 @@ def _eigen_driver_row(
         has_dsyevr=has_dsyevr,
         forced_numpy=no_vendor,
         inplace_blocker=None if inplace else "K is not C-contiguous",
+        resident_gb=resident_gb,
     )
     return [
         tag,

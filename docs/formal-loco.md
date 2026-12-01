@@ -2,7 +2,7 @@
 
 The model checks the caller protocol of `solve_eigen_pairs` in
 `src/jamma/lmm/loco_workers.py:94-171`, including its closing wrapper in
-`src/jamma/lmm/loco_eigen.py:405-422`. The target was selected by inspecting
+`src/jamma/lmm/loco_eigen.py:402-419`. The target was selected by inspecting
 worker waits, pending Futures, shutdown and BLAS ownership before modelling.
 
 | Target | Threads and shared state | Waits and wakeups | Terminal states and resources | Verdict |

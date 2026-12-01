@@ -219,19 +219,19 @@ See [memory planning](docs/USER_GUIDE.md#memory-safety) before scaling up.
 JAMMA and GEMMA 0.98.5 ran on mouse_hs1940 (1,940 samples × 12,226 SNPs)
 on an 18-core Apple M5 Pro. Association retained 1,410 samples and 10,768 SNPs.
 JAMMA used Accelerate-ILP64. The table shows the best of three fresh processes per
-operation on 2026-11-30 at revision `4fcddc4f`, with backend order rotated.
+operation on 2026-12-01 at revision `4b0e5cb6`, with backend order rotated.
 Timings include reading PLINK input and writing results. The standalone LMM
 rows use the same precomputed kinship in both tools. The full GWAS row also
 includes computing kinship.
 
 | Operation | GEMMA (OpenBLAS) | GEMMA (Accelerate) | JAMMA NumPy | JAMMA NumPy+C | JAMMA NumPy+C (stream) | C speedup | vs GEMMA (OB) | vs GEMMA (Accel) |
 |-----------|-----------------|-------------------|-------------|--------------|------------------------|-----------|---------------|------------------|
-| Kinship (`-gk 1`) | 1.1s | 1.2s | 852ms | 462ms | — | 1.8x | 2.4x | 2.6x |
-| Kinship (`-gk 1`, default `.npy`) | — | — | 510ms | 433ms | — | 1.2x | — | — |
-| LMM Wald (`-lmm 1`) | 7.6s | 4.1s | 6.6s | 580ms | 624ms | 11.3x | 13.2x | 7.1x |
-| LMM All (`-lmm 4`) | 13.9s | 7.4s | 12.5s | 634ms | 658ms | 19.7x | 22.0x | 11.6x |
-| Full GWAS Wald (compute kinship + association) | 8.8s | 5.3s | 7.0s | 752ms | 774ms | 9.4x | 11.6x | 7.1x |
-| LMM Wald+4cov (`-lmm 1 -c`) | 27.5s | 10.9s | 17.4s | 1.2s | 1.2s | 14.8x | 23.6x | 9.3x |
+| Kinship (`-gk 1`) | 1.2s | 1.3s | 885ms | 504ms | — | 1.8x | 2.3x | 2.5x |
+| Kinship (`-gk 1`, default `.npy`) | — | — | 595ms | 506ms | — | 1.2x | — | — |
+| LMM Wald (`-lmm 1`) | 8.0s | 4.2s | 6.8s | 560ms | 640ms | 12.2x | 14.2x | 7.5x |
+| LMM All (`-lmm 4`) | 14.1s | 7.5s | 11.8s | 619ms | 634ms | 19.1x | 22.8x | 12.1x |
+| Full GWAS Wald (compute kinship + association) | 9.1s | 5.5s | 6.9s | 956ms | 853ms | 7.2x | 10.6x | 6.5x |
+| LMM Wald+4cov (`-lmm 1 -c`) | 29.8s | 12.4s | 18.4s | 1.4s | 1.2s | 13.5x | 23.9x | 10.0x |
 
 LOCO Wald timings were measured separately on 2026-09-24 at revision `bea53eec`.
 

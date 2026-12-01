@@ -69,21 +69,4 @@ def test_association_matches_gemma(tmp_path: Path, lmm_mode: int, run: str):
     comparison = compare_assoc_results(
         load_gemma_assoc(tmp_path / f"{run}.assoc.txt"), expected, ToleranceConfig()
     )
-    assert all(c.passed for c in comparison.columns.values()), (
-        f"-lmm {lmm_mode} on BGEN vs GEMMA:\n{comparison}"
-    )
-    assert set(comparison.mismatched_snps) == _BGEN_FIXTURE_PS_SWAPS, (
-        f"-lmm {lmm_mode} on BGEN vs GEMMA:\n{comparison}"
-    )
-
-
-_BGEN_FIXTURE_PS_SWAPS = {
-    "776:rs4222922:ps=193272811!=193272691",
-    "777:rs4222920:ps=193272691!=193272811",
-    "1347:rs4223558:ps=148404520!=148404425",
-    "1348:rs4223557:ps=148404425!=148404520",
-    "1368:rs4223567:ps=153009634!=153009340",
-    "1369:rs4223564:ps=153009340!=153009634",
-    "1424:rs3726342:ps=161453098!=161453019",
-    "1425:rs3667162:ps=161453019!=161453098",
-}
+    assert comparison.passed, f"-lmm {lmm_mode} on BGEN vs GEMMA:\n{comparison}"

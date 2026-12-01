@@ -22,9 +22,8 @@ def _beta_se_from_pab(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Compute beta, SE, and validity mask from Pab projections.
 
-    Shared by Wald and Score tests. Handles degenerate SNPs (P_XX <= 0)
-    by setting beta/SE to NaN and GEMMA-compatible safe_sqrt for tiny
-    variance values.
+    Shared by Wald and Score tests. Non-positive genotype variance and
+    negative residual variance produce NaN beta and SE.
 
     Args:
         P_XX: Projected genotype variance per SNP (n_snps,).
@@ -39,15 +38,15 @@ def _beta_se_from_pab(
     safe_P_XX = np.where(is_valid, P_XX, 1.0)
 
     beta = np.where(is_valid, P_XY / safe_P_XX, np.nan)
-    tau = df / Px_YY
-    variance_beta = np.where(is_valid, 1.0 / (tau * safe_P_XX), np.nan)
-    variance_safe = np.where(
-        np.abs(variance_beta) < 0.001,
-        np.abs(variance_beta),
-        variance_beta,
-    )
-    with np.errstate(invalid="ignore"):
-        se = np.where(is_valid, np.sqrt(variance_safe), np.nan)
+    with np.errstate(over="ignore", under="ignore", divide="ignore", invalid="ignore"):
+        tau = df / Px_YY
+        variance = 1.0 / (tau * safe_P_XX)
+        se = np.where(is_valid, np.sqrt(variance), np.nan)
+        rescale = is_valid & (
+            (variance < np.finfo(float).tiny) | ~np.isfinite(variance)
+        )
+        if np.any(rescale):
+            se[rescale] = np.sqrt(Px_YY[rescale]) / np.sqrt(df) / np.sqrt(P_XX[rescale])
 
     return beta, se, is_valid
 
@@ -114,9 +113,14 @@ def batch_calc_wald_stats_from_pab_numpy(
 
     with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
         tau = df / Px_YY
-        f_stat = (P_YY - Px_YY) * tau
+        explained = P_YY - Px_YY
+        f_stat = explained * tau
+        rescale = np.isinf(tau)
+        if np.any(rescale):
+            f_stat[rescale] = (explained[rescale] / Px_YY[rescale]) * df
     valid_all = (
         is_valid
+        & np.isfinite(P_YY)
         & ~np.isnan(f_stat)
         & (f_stat != -np.inf)
         & np.isfinite(beta)

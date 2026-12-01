@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Binary kinship and eigen files with custom names use
+  `jamma-arrays/<full-name>.npy` beside the source. This keeps distinct inputs
+  such as `study.kin` and `study.kin.txt` from overwriting each other.
+  Existing binary files remain readable by their explicit `.npy` paths.
+
 - Code comments are banned. The `check-no-comments` pre-commit hook
   (`scripts/check_no_comments.py`) checks every comment line in tracked
   Python, C, C++ and shell files against `scripts/comment_baseline.json`, a
@@ -21,7 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   release removes 1,949 comment blocks from the Python and shell sources:
   1,645 that restated the code, described code that no longer exists, or
   excused a shortcut now tracked as an issue, and 304 that recorded decisions.
-  That takes the baseline from 4,968 comment lines to 1,715. See
+  With the follow-up fixes, the baseline fell from 4,968 comment lines to 1,699. See
   `docs/DEVELOPMENT.md` § Code Style.
 
 - Every memory gate and memory planner asks one predicate,
@@ -40,6 +45,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Wald tests handle very small residual variances. Scaling a phenotype by
+  `1e-155` now scales its standard error by the same factor and preserves
+  its p-value.
+- Eigendecomposition counts the pages needed for a copy-on-write kinship
+  mapping and the backing allocation retained by a strided view.
+- PLINK reads again accept individual-major BED files and integer-valued
+  decimal BIM positions. Loading sample IDs from a wide FAM file now keeps
+  only the two ID columns. External phenotype files accept comments,
+  case/control traits accept boolean arrays, and the NumPy SNP statistics
+  accept either byte order.
 - The Docker image builds again. It pins `mkl-service` 2.9.0 by the URL of the
   numpy-mkl 0.3.24 release wheel instead of resolving it through the ILP64
   index, which began serving a weekly rebuild with a different sha256 for the

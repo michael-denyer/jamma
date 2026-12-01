@@ -371,14 +371,7 @@ class TestEighVendorDispatch:
         npt.assert_allclose(w_jlinalg, w_numpy, rtol=1e-12)
 
     def test_eigh_vendor_degenerate_eigenvalues(self):
-        """Stress test: block-diagonal with repeated eigenvalues.
-
-        OpenBLAS dsyevd can fail to converge on highly degenerate matrices
-        (returns info > 0).  jlinalg_eigh_c propagates that error rather than
-        silently substituting another backend, so the test accepts either a
-        correct decomposition or a raised error, and in the error case confirms
-        numpy handles the same matrix — proving the input itself is valid.
-        """
+        """The selected backend reconstructs a matrix with repeated eigenvalues."""
         N = 100
         blocks = []
         for i in range(5):
@@ -396,18 +389,7 @@ class TestEighVendorDispatch:
             dtype=np.float64,
         )
         K_orig = K.copy()
-        try:
-            w, v, _ = eigh(K)
-        except (RuntimeError, np.linalg.LinAlgError) as e:
-            if "convergence failure" in str(e):
-                w_np, v_np = np.linalg.eigh(K_orig)
-                recon = v_np @ np.diag(w_np) @ v_np.T
-                rel_err = np.linalg.norm(K_orig - recon) / np.linalg.norm(K_orig)
-                assert rel_err < 1e-12, (
-                    f"numpy also failed reconstruction: {rel_err:.2e}"
-                )
-                return
-            raise
+        w, v, _ = eigh(K)
         recon = v @ np.diag(w) @ v.T
         rel_err = np.linalg.norm(K_orig - recon) / np.linalg.norm(K_orig)
         assert rel_err < 1e-9, (

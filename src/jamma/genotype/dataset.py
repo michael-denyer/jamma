@@ -31,6 +31,7 @@ from jamma.genotype.variants import SnpMeta
 from jamma.io.bgen import ProbabilityBlock, bgen_read_workspace_bytes, open_bgen_reader
 from jamma.io.plink import (
     PlinkReader,
+    parse_bim_positions,
     read_bim_table,
     read_fam_table,
     validate_plink_dimensions,
@@ -371,13 +372,13 @@ class GenotypeDataset:
             ValueError: If the .bed size does not match the .fam and .bim counts.
         """
         validate_plink_dimensions(prefix)
-        fam_data = read_fam_table(Path(f"{prefix}.fam"))
+        fam_data = read_fam_table(Path(f"{prefix}.fam"), ids_only=True)
         bim_data = read_bim_table(Path(f"{prefix}.bim"))
         samples = SampleTable(fid=fam_data[:, 0], iid=fam_data[:, 1])
         variants = SnpMeta(
             chr=bim_data[:, 0],
             rs=bim_data[:, 1],
-            pos=bim_data[:, 3].astype(np.int64),
+            pos=parse_bim_positions(bim_data[:, 3]),
             a1=bim_data[:, 4],
             a0=bim_data[:, 5],
         )

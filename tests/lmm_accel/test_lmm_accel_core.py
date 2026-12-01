@@ -311,3 +311,40 @@ def test_score_is_invariant_under_large_phenotype_rescaling():
         )[2]
         np.testing.assert_allclose(native, expected, rtol=1e-12, atol=1e-14)
         np.testing.assert_allclose(numpy_score, expected, rtol=1e-12, atol=1e-14)
+
+
+@pytest.mark.parametrize("backend", ["numpy", pytest.param("native", marks=requires_c)])
+def test_wald_preserves_finite_statistic_for_tiny_residuals(backend):
+    from jamma.lmm.compute_numpy import compute_wald_numpy
+    from jamma.lmm.uab import batch_compute_uab_numpy, compute_uab_invariant_soa
+
+    n = 16
+    df = n - 2
+    x = np.tile([0.0, 2.0], n // 2)[None, :]
+    scale = 1e-155
+    y = scale * (0.1 * (x[0] - 1) + np.tile([-1.0, -1.0, 1.0, 1.0], n // 4))
+    w = np.ones((n, 1))
+    e = np.zeros(n)
+    if backend == "native":
+        c = accel.require()
+        ws = c.create_workspace_c(
+            e,
+            compute_uab_invariant_soa(w, y, 1),
+            w,
+            y,
+            n,
+            1e-5,
+            1e5,
+            10,
+            20,
+            1,
+            1,
+            lmm_mode=1,
+        )
+        result = c.compute_lmm_chunk_c(ws, x, 1)
+    else:
+        result = compute_wald_numpy(
+            1, e, batch_compute_uab_numpy(1, w, y, x), n, 1e-5, 1e5, 10, 20
+        )
+    assert result["pwalds"][0] == pytest.approx(0.7138870138622673)
+    assert result["ses"][0] / scale == pytest.approx(1 / np.sqrt(df))

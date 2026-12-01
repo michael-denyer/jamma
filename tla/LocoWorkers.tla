@@ -3,7 +3,7 @@
    SPDX-License-Identifier: GPL-3.0-only
 
    Caller protocol of solve_eigen_pairs, src/jamma/lmm/loco_workers.py:94-171,
-   and closing wrapper src/jamma/lmm/loco_eigen.py:405-422. Queue and Future
+   and closing wrapper src/jamma/lmm/loco_eigen.py:402-419. Queue and Future
    critical sections are library-owned atomic actions, not a model of their
    locks or memory ordering. Queue waits have explicit worker pc="wait";
    enqueue wakes them, and awakened workers recheck queue contents. Future

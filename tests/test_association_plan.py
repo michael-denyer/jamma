@@ -91,6 +91,34 @@ def test_tightening_never_turns_pipeline_on() -> None:
     assert tightened.n_buffers == 1
 
 
+def test_cached_loco_quotes_statistics_before_loading_eigenvectors() -> None:
+    from dataclasses import replace
+
+    from jamma.lmm.association_plan import KinshipShape
+
+    plan = ExecutableAssociationPlan(
+        summary=ExecutionPlan("loco", "per chromosome"),
+        dispatch=DispatchPath.NUMPY_FALLBACK,
+        conservative_chunks=LmmChunkPlan(10, 100, False),
+        n_samples=1_000,
+        n_input_samples=1_000,
+        n_snps_before_filter=1_000,
+        n_cvt=1,
+        mem_budget_gb=None,
+        workspace=_workspace(DispatchPath.NUMPY_FALLBACK, 1),
+        genotype_encoding=GenotypeEncoding.HARD_CALLS,
+        kinship=KinshipShape(1_000, False),
+    )
+    cached = plan.price(eigen="loco-cache")
+    streaming = replace(plan, summary=ExecutionPlan("streaming", "provided eigenpairs"))
+    assert cached.kinship_gb == cached.eigen_gb == 0.0
+    assert cached.statistics_gb == pytest.approx(
+        streaming.price(eigen=None).statistics_gb - 1_000**2 * 8 / 1e9
+    )
+    assert cached.association_gb == plan.price(eigen=None).association_gb
+    assert cached.total_peak_gb == max(cached.statistics_gb, cached.association_gb)
+
+
 def test_tightening_empty_plan_keeps_positive_width() -> None:
     tightened = LmmChunkPlan(100, 10, True).narrow(0)
 

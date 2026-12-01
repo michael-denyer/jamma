@@ -2,7 +2,7 @@
 
 The target was selected by reading `src/jamma/core/progress.py` in full,
 `tests/test_progress.py`, `tests/fakes/progress.py`, and its eigendecomposition
-caller at `src/jamma/lmm/eigen.py:254-260` before modelling. The model includes
+caller at `src/jamma/lmm/eigen.py:291-297` before modelling. The model includes
 the real progressbar2 `finish` behavior, which the original recording fake
 omitted.
 

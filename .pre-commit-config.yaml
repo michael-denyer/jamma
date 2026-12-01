@@ -184,7 +184,7 @@ repos:
         pass_filenames: false
       - id: no-quiet-flags  # allow-quiet: hook name documents the flags it bans
         name: ban --quiet/-q/--silent and hook-skip flags (user-level CLAUDE.md)  # allow-quiet
-        entry: scripts/check_quiet_flags.py
+        entry: uv run --frozen python scripts/check_quiet_flags.py
         language: system
         # Run repo-wide on every invocation (the script sweeps its own
         # default globs); pass_filenames=false prevents prek from also

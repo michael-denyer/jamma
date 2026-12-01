@@ -109,8 +109,9 @@ def write_kinship_matrix(
     Args:
         K: Kinship matrix (n x n), should be symmetric.
         path: Output file path. When legacy_text=False (default), writes to
-            a .npy path (replace .txt, otherwise append .npy). With
-            legacy_text=True, writes to the supplied path (typically .cXX.txt).
+            a .npy path. GEMMA output names replace .txt with .npy. Custom
+            names retain the full filename under a sibling jamma-arrays
+            directory. With legacy_text=True, writes to the supplied path.
         legacy_text: If True, write GEMMA-compatible text format. Default False
             writes binary .npy.
 

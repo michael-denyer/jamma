@@ -1,9 +1,10 @@
 """Tests for scripts/check_no_comments.py.
 
-The lint ratchets comment lines per file against a committed baseline and can
-delete comment blocks by id. Covers the ratchet in both directions, the
-directive exemptions, comment markers inside string literals, deletion that
-leaves code unchanged, and the committed tree itself.
+The lint ratchets the tree's comment lines against a committed baseline of
+comment-text hashes and can delete comment blocks by id. Covers the ratchet in
+both directions, renames, reworded comments, the directive exemptions, comment
+markers inside literals in each language, deletion that leaves code unchanged,
+and the committed tree itself.
 """
 
 from __future__ import annotations
@@ -24,20 +25,16 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 _SCRIPT = _REPO_ROOT / "scripts" / "check_no_comments.py"
 
 
-def _tree(tmp_path: Path, files: dict[str, str], baseline: dict | None) -> Path:
-    """Build a git repo holding ``files``, the lint, and optionally a baseline."""
-    script = install_lint_script(_SCRIPT, tmp_path / "scripts")
+def _git(root: Path, *args: str) -> None:
+    subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+
+
+def _write(root: Path, files: dict[str, str]) -> None:
     for rel, text in files.items():
-        dst = tmp_path / rel
+        dst = root / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
         dst.write_text(text)
-    if baseline is not None:
-        (tmp_path / "scripts" / "comment_baseline.json").write_text(
-            json.dumps(baseline)
-        )
-    subprocess.run(["git", "init", str(tmp_path)], check=True, capture_output=True)
-    subprocess.run(["git", "-C", str(tmp_path), "add", *files], check=True)
-    return script
+    _git(root, "add", *files)
 
 
 def _run(script: Path, *args: str) -> subprocess.CompletedProcess:
@@ -49,30 +46,64 @@ def _run(script: Path, *args: str) -> subprocess.CompletedProcess:
     )
 
 
-def test_new_comment_in_a_clean_file_fails(tmp_path):
-    script = _tree(tmp_path, {"a.py": "x = 1  # set x\n"}, {})
-    result = _run(script)
-    assert result.returncode == 1
-    assert "a.py: 1 comment lines, baseline allows 0" in result.stderr
+def _seeded(tmp_path: Path, before: dict[str, str]) -> Path:
+    """Build a repo holding ``before`` and a baseline taken from it."""
+    script = install_lint_script(_SCRIPT, tmp_path / "scripts")
+    _git(tmp_path, "init")
+    _write(tmp_path, before)
+    assert _run(script, "--update-baseline").returncode == 0
+    return script
 
 
-def test_file_below_its_baseline_fails_until_the_baseline_is_lowered(tmp_path):
-    script = _tree(tmp_path, {"a.py": "x = 1\n"}, {"a.py": 2})
+def _count(tmp_path: Path, files: dict[str, str]) -> int:
+    """Return how many comment lines the lint finds in ``files``."""
+    script = _seeded(tmp_path, files)
+    baseline = json.loads((tmp_path / "scripts" / "comment_baseline.json").read_text())
+    assert _run(script).returncode == 0
+    return sum(baseline.values())
+
+
+def test_new_comment_fails_and_names_its_line(tmp_path):
+    script = _seeded(tmp_path, {"a.py": "x = 1\n"})
+    _write(tmp_path, {"a.py": "x = 1  # set x\n"})
     result = _run(script)
     assert result.returncode == 1
-    assert "below its baseline of 2" in result.stderr
+    assert "a.py:1: # set x" in result.stderr
+
+
+def test_deleted_comment_fails_until_the_baseline_is_lowered(tmp_path):
+    script = _seeded(tmp_path, {"a.py": "# one\nx = 1\n"})
+    _write(tmp_path, {"a.py": "x = 1\n"})
+    result = _run(script)
+    assert result.returncode == 1
+    assert "1 baseline comment line(s) no longer in the tree" in result.stderr
 
     assert _run(script, "--update-baseline").returncode == 0
     assert _run(script).returncode == 0
 
 
-def test_update_baseline_refuses_to_raise_a_count(tmp_path):
-    script = _tree(tmp_path, {"a.py": "# one\n# two\nx = 1\n"}, {"a.py": 1})
+def test_update_baseline_refuses_to_admit_a_new_comment(tmp_path):
+    script = _seeded(tmp_path, {"a.py": "# one\nx = 1\n"})
+    _write(tmp_path, {"a.py": "# one\n# two\nx = 1\n"})
     result = _run(script, "--update-baseline")
     assert result.returncode == 1
     assert "Refusing to raise" in result.stderr
-    baseline = json.loads((tmp_path / "scripts" / "comment_baseline.json").read_text())
-    assert baseline == {"a.py": 1}
+    assert "a.py:2: # two" in result.stderr
+
+
+def test_renamed_file_passes_without_touching_the_baseline(tmp_path):
+    script = _seeded(tmp_path, {"a.py": "# keep me\nx = 1\n"})
+    _git(tmp_path, "mv", "a.py", "b.py")
+    result = _run(script)
+    assert result.returncode == 0, result.stderr
+
+
+def test_replacing_a_comment_with_a_new_one_fails(tmp_path):
+    script = _seeded(tmp_path, {"a.py": "# keep me\nx = 1\n"})
+    _write(tmp_path, {"a.py": "# brand new prose comment\nx = 1\n"})
+    result = _run(script)
+    assert result.returncode == 1
+    assert "a.py:1: # brand new prose comment" in result.stderr
 
 
 @pytest.mark.parametrize(
@@ -84,52 +115,81 @@ def test_update_baseline_refuses_to_raise_a_count(tmp_path):
         'flag = "-O3"  # allow-compile-flag-literal: build backend',
         "# allow-patch: dispatch spy",
         "# justified: tier2 scale run",
+        "# -*- coding: utf-8 -*-",
     ],
 )
 def test_directive_comments_are_exempt(tmp_path, line):
-    script = _tree(tmp_path, {"a.py": f"{line}\n"}, {})
-    result = _run(script)
-    assert result.returncode == 0, result.stderr
+    assert _count(tmp_path, {"a.py": f"{line}\nx = 1\n"}) == 0
 
 
-def test_a_marker_reason_may_wrap_onto_the_lines_below(tmp_path):
+def test_a_word_ending_in_coding_is_not_a_directive(tmp_path):
+    assert _count(tmp_path, {"a.py": "# decoding: anything\nx = 1\n"}) == 1
+
+
+def test_a_marker_reason_may_wrap_onto_at_most_three_lines(tmp_path):
     source = (
-        "x = 1\n"
         "# allow-patch: the reason starts here\n"
-        "# and wraps onto this line.\n"
-        "y = 2\n"
+        "# one\n"
+        "# two\n"
+        "# three\n"
+        "# four is prose\n"
+        "x = 1\n"
         "# fmt: off\n"
-        "# this one is prose\n"
+        "# this is prose too\n"
     )
-    script = _tree(tmp_path, {"a.py": source}, {})
-    assert "a.py: 1 comment lines, baseline allows 0" in _run(script).stderr
+    assert _count(tmp_path, {"a.py": source}) == 2
 
 
-def test_comment_markers_inside_strings_are_code(tmp_path):
-    files = {
-        "a.py": 's = "# not a comment"\n',
-        "b.c": "const char *u = \"http://x/*y*/\";\nchar c = '/';\n",
-    }
-    script = _tree(tmp_path, files, {})
-    result = _run(script)
-    assert result.returncode == 0, result.stderr
+def test_python_hash_inside_a_string_is_code(tmp_path):
+    assert _count(tmp_path, {"a.py": 's = "# not a comment"\n'}) == 0
+
+
+def test_c_comment_markers_inside_literals_are_code(tmp_path):
+    source = (
+        'const char *u = "http://x/*y*/";\n'
+        "char c = '/';\n"
+        'const char *s = "abc\\\n'
+        '// still inside the string";\n'
+    )
+    assert _count(tmp_path, {"b.c": source}) == 0
+
+
+def test_cpp_digit_separator_does_not_hide_a_comment(tmp_path):
+    assert _count(tmp_path, {"b.cpp": "int n = 1'000; // c\n"}) == 1
 
 
 def test_c_block_and_line_comments_count_every_line(tmp_path):
-    source = "/* one\n   two */\nint x; // three\n"
-    script = _tree(tmp_path, {"b.c": source}, {})
-    result = _run(script)
-    assert "b.c: 3 comment lines, baseline allows 0" in result.stderr
+    assert _count(tmp_path, {"b.c": "/* one\n   two */\nint x; // three\n"}) == 3
 
 
-def test_shell_heredoc_body_is_not_a_comment(tmp_path):
-    source = "#!/bin/sh\ncat <<EOF\n# literal text\nEOF\n# real comment\n"
-    script = _tree(tmp_path, {"run.sh": source}, {})
-    assert "run.sh: 1 comment lines" in _run(script).stderr
+def test_c_line_comment_continued_by_backslash_spans_both_lines(tmp_path):
+    assert _count(tmp_path, {"b.c": "// note \\\nint b = 2;\nint c = 3;\n"}) == 2
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("#!/bin/sh\ncat <<EOF\n# literal text\nEOF\n# real comment\n", 1),
+        ('msg="first\n# inside the string\nlast"\necho "$msg"\n', 0),
+        ("echo hi  # trailing comment\n", 1),
+        ('echo "$#" "${#name}" "a#b"\n', 0),
+        ("echo 'it'\"'\"'s # quoted'\n", 0),
+    ],
+)
+def test_shell_comments(tmp_path, source, expected):
+    assert _count(tmp_path, {"run.sh": source}) == expected
+
+
+def _extract_ids(script: Path, tmp_path: Path) -> list[str]:
+    inventory = tmp_path / "inventory.jsonl"
+    assert _run(script, "--extract", str(inventory)).returncode == 0
+    return [json.loads(line)["id"] for line in inventory.read_text().splitlines()]
 
 
 def test_delete_removes_blocks_and_leaves_the_code_unchanged(tmp_path):
     source = (
+        "# file header\n"
+        "\n"
         "def f(x):\n"
         "    # explain\n"
         "    # more\n"
@@ -137,22 +197,28 @@ def test_delete_removes_blocks_and_leaves_the_code_unchanged(tmp_path):
         '    s = "# kept"\n'
         "    return y, s\n"
     )
-    script = _tree(tmp_path, {"a.py": source}, {"a.py": 3})
-    inventory = tmp_path / "inventory.jsonl"
-    assert _run(script, "--extract", str(inventory)).returncode == 0
-    ids = [json.loads(line)["id"] for line in inventory.read_text().splitlines()]
-    assert len(ids) == 2
+    script = _seeded(tmp_path, {"a.py": source})
+    ids = _extract_ids(script, tmp_path)
+    assert len(ids) == 3
     (tmp_path / "ids.txt").write_text("\n".join(ids))
 
     assert _run(script, "--delete", str(tmp_path / "ids.txt")).returncode == 0
 
     after = (tmp_path / "a.py").read_text()
+    assert after.startswith("def f(x):")
     assert "#" not in after.replace('"# kept"', "")
     assert ast.dump(ast.parse(after)) == ast.dump(ast.parse(source))
 
 
-def test_delete_with_a_stale_id_fails(tmp_path):
-    script = _tree(tmp_path, {"a.py": "x = 1  # c\n"}, {"a.py": 1})
+def test_delete_drops_the_continued_line_of_a_c_comment(tmp_path):
+    script = _seeded(tmp_path, {"b.c": "// note \\\nint b = 2;\nint c = 3;\n"})
+    (tmp_path / "ids.txt").write_text("\n".join(_extract_ids(script, tmp_path)))
+    assert _run(script, "--delete", str(tmp_path / "ids.txt")).returncode == 0
+    assert (tmp_path / "b.c").read_text() == "int c = 3;\n"
+
+
+def test_delete_with_a_stale_id_fails_and_writes_nothing(tmp_path):
+    script = _seeded(tmp_path, {"a.py": "x = 1  # c\n"})
     (tmp_path / "ids.txt").write_text("a.py:1:deadbeef\n")
     result = _run(script, "--delete", str(tmp_path / "ids.txt"))
     assert result.returncode == 1

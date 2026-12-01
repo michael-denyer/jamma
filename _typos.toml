@@ -22,6 +22,8 @@ extend-exclude = [
     "build/",
     "target/",
     "*.lock",
+    # Hex digests of comment lines; typos rewrites substrings such as "ede".
+    "scripts/comment_baseline.json",
     # Binary fixtures (PLINK, kinship matrices, eigen outputs).
     "tests/fixtures/**/*.bed",
     "tests/fixtures/**/*.bim",

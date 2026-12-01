@@ -10,10 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Code comments are banned. The `check-no-comments` pre-commit hook
-  (`scripts/check_no_comments.py`) compares comment lines in each tracked
-  Python, C, C++ and shell file against `scripts/comment_baseline.json`. It
-  fails on any new comment, and on any file below its baseline until the lower
-  count is committed. Tool directives such as `# type: ignore`, `# noqa` and the
+  (`scripts/check_no_comments.py`) checks every comment line in tracked
+  Python, C, C++ and shell files against `scripts/comment_baseline.json`, a
+  multiset of hashes of the comment lines still allowed. It fails on a new or
+  reworded comment, and on a deleted one until the lower baseline is
+  committed. Tool directives such as `# type: ignore`, `# noqa` and the
   repository's `allow-*` and `# justified:` lint markers are exempt. This
   release removes 1,645 comment blocks that restated the code, described code
   that no longer exists, or excused a shortcut now tracked as an issue. That

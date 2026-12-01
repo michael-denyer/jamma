@@ -12,15 +12,17 @@ Directive comments that a tool reads are exempt: ``# type: ignore``,
 (``allow-compile-flag-literal``, ``allow-home-path``, ``allow-patch``,
 ``allow-quiet``, and the ``# justified:`` marker on long test timeouts).
 
-``scripts/comment_baseline.json`` records the comment lines each file still
-carries. The check fails when a file has more comment lines than its baseline,
-and also when it has fewer, so every deletion is locked in by lowering the
-baseline in the same commit. ``--update-baseline`` lowers counts and refuses
-to raise one.
+``scripts/comment_baseline.json`` is a multiset of hashes, one per comment
+line still allowed, keyed by the line's stripped text and not by its file, so
+renaming or moving a file needs no baseline change. The check fails when a
+comment line's text is not in the baseline, which covers both a new comment
+and a reworded one. It also fails when the baseline lists lines the tree no
+longer has, so every deletion is locked in by lowering the baseline in the
+same commit. ``--update-baseline`` drops entries and refuses to add one.
 
 Modes:
     (none)              Ratchet check against the baseline.
-    --update-baseline   Rewrite the baseline from the tree. Never raises a count.
+    --update-baseline   Rewrite the baseline from the tree. Never adds an entry.
     --extract OUT       Write every comment block as JSON lines, with context.
     --delete IDS        Delete the blocks whose ids are listed in IDS.
 """
@@ -28,6 +30,7 @@ Modes:
 from __future__ import annotations
 
 import argparse
+import collections
 import hashlib
 import io
 import json
@@ -46,11 +49,13 @@ CONTEXT_LINES = 6
 DIRECTIVE = re.compile(
     r"#\s*(type:|noqa\b|pragma:|pyrefly:|fmt:|ruff:|nosec\b|pylint:|mypy:|pyright:"
     r"|isort:|justified\b)"
-    r"|^#!|coding[:=]|shellcheck\s"
+    r"|^#!|^#.*\bcoding[:=]|shellcheck\s"
     r"|allow-(compile-flag-literal|home-path|patch|quiet)\b"
 )
 REASONED = re.compile(r"allow-[a-z-]+\s*:|#\s*justified\b")
+MAX_REASON_LINES = 3
 HEREDOC = re.compile(r"<<-?\s*['\"]?([A-Za-z_][A-Za-z0-9_]*)['\"]?")
+SHELL_WORD_BREAK = " \t;|&()"
 
 
 @dataclass(frozen=True)
@@ -99,44 +104,70 @@ def _span_text(lines: list[str], c: Comment) -> str:
 def python_comments(source: str) -> list[Comment]:
     """Return every non-directive ``#`` comment in Python source.
 
-    A directive's reason may wrap onto the full-line comments directly below
-    it. Those continuation lines belong to the directive and are exempt too.
+    A lint marker's reason may wrap onto up to ``MAX_REASON_LINES`` full-line
+    comments directly below it. Those lines belong to the marker and are
+    exempt too.
     """
     found = []
     lines = source.split("\n")
-    directive_row = -1
+    directive_row, reason_lines = -1, 0
     for tok in tokenize.generate_tokens(io.StringIO(source).readline):
         if tok.type != tokenize.COMMENT:
             continue
         row, col = tok.start
         full_line = not lines[row - 1][:col].strip()
-        if full_line and row == directive_row + 1:
-            directive_row = row
+        if full_line and row == directive_row + 1 and reason_lines < MAX_REASON_LINES:
+            directive_row, reason_lines = row, reason_lines + 1
             continue
         if DIRECTIVE.search(tok.string):
-            directive_row = row if full_line and REASONED.search(tok.string) else -1
+            reasoned = full_line and REASONED.search(tok.string)
+            directive_row, reason_lines = (row if reasoned else -1), 0
             continue
         found.append(Comment(row, col, row, col + len(tok.string)))
     return found
 
 
 def shell_comments(source: str) -> list[Comment]:
-    """Return full-line ``#`` comments in shell source, skipping heredoc bodies."""
+    """Return every ``#`` comment in shell source.
+
+    Quoting carries across lines, so a ``#`` inside a multi-line string is
+    text. A ``#`` starts a comment only at the start of a word, so ``$#`` and
+    ``${#name}`` are code. Heredoc bodies are skipped.
+    """
     found = []
+    quote = None
     terminator = None
-    for row, line in enumerate(source.splitlines(), start=1):
+    for row, line in enumerate(source.split("\n"), start=1):
         if terminator is not None:
             if line.strip() == terminator:
                 terminator = None
             continue
-        stripped = line.lstrip()
-        if stripped.startswith("#") and not DIRECTIVE.search(stripped):
-            col = len(line) - len(stripped)
-            found.append(Comment(row, col, row, len(line)))
-            continue
-        match = HEREDOC.search(line)
-        if match and not stripped.startswith("#"):
-            terminator = match.group(1)
+        pending = None
+        i = 0
+        while i < len(line):
+            ch = line[i]
+            if quote == "'":
+                quote = None if ch == "'" else quote
+            elif quote == '"':
+                if ch == "\\":
+                    i += 1
+                elif ch == '"':
+                    quote = None
+            elif ch == "\\":
+                i += 1
+            elif ch in "'\"":
+                quote = ch
+            elif ch == "#" and (i == 0 or line[i - 1] in SHELL_WORD_BREAK):
+                if not DIRECTIVE.search(line[i:]):
+                    found.append(Comment(row, i, row, len(line)))
+                break
+            elif ch == "<" and pending is None and (match := HEREDOC.match(line, i)):
+                pending = match.group(1)
+                i = match.end()
+                continue
+            i += 1
+        if pending is not None and quote is None:
+            terminator = pending
     return found
 
 
@@ -144,7 +175,10 @@ def c_comments(source: str) -> list[Comment]:
     """Return every ``//`` and ``/* */`` comment in C or C++ source.
 
     String and character literals are skipped, so ``"//"`` and ``'/'`` are
-    code. Raw string literals are not recognised; the tree has none.
+    code, including a string continued onto the next line by a backslash. A
+    ``//`` comment ending in a backslash continues onto the next line, as the
+    preprocessor splices it. A quote after a digit is a C++ digit separator.
+    Raw string literals are not recognised; the tree has none.
     """
     found = []
     lines = source.split("\n")
@@ -158,11 +192,15 @@ def c_comments(source: str) -> list[Comment]:
         nxt = peek(row, col + 1) if ch != "\n" else ""
         if ch == "\n":
             row, col = row + 1, 0
+        elif ch == "'" and col > 0 and lines[row][col - 1].isdigit():
+            col += 1
         elif ch in "\"'":
             col += 1
             while row < len(lines):
                 cur = peek(row, col)
-                if cur == "\\":
+                if cur == "\\" and col + 1 >= len(lines[row]):
+                    row, col = row + 1, 0
+                elif cur == "\\":
                     col += 2
                 elif cur == ch:
                     col += 1
@@ -172,8 +210,11 @@ def c_comments(source: str) -> list[Comment]:
                 else:
                     col += 1
         elif ch == "/" and nxt == "/":
-            found.append(Comment(row + 1, col, row + 1, len(lines[row])))
-            row, col = row + 1, 0
+            end = row
+            while lines[end].endswith("\\") and end + 1 < len(lines):
+                end += 1
+            found.append(Comment(row + 1, col, end + 1, len(lines[end])))
+            row, col = end + 1, 0
         elif ch == "/" and nxt == "*":
             start = (row, col)
             col += 2
@@ -224,13 +265,36 @@ def blocks_for(rel: str, lines: list[str], comments: list[Comment]) -> list[Bloc
     return blocks
 
 
-def comment_line_count(comments: list[Comment]) -> int:
-    """Count the distinct source lines that carry a comment."""
-    return len({r for c in comments for r in range(c.start_line, c.end_line + 1)})
+def comment_lines(lines: list[str], comments: list[Comment]) -> list[tuple[int, str]]:
+    """Return ``(row, text)`` for each source line carrying a comment.
+
+    The text is the comment portion of that line, stripped, with several
+    comments on one line joined by a space.
+    """
+    pieces: dict[int, list[str]] = collections.defaultdict(list)
+    for c in comments:
+        for row in range(c.start_line, c.end_line + 1):
+            lo = c.start_col if row == c.start_line else 0
+            hi = c.end_col if row == c.end_line else len(lines[row - 1])
+            pieces[row].append(lines[row - 1][lo:hi].strip())
+    return [(row, " ".join(p)) for row, p in sorted(pieces.items())]
 
 
-def scan(root: Path) -> dict[str, tuple[list[str], list[Block], int]]:
-    """Map each tracked code file to its lines, blocks and comment-line count."""
+def line_key(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+@dataclass(frozen=True)
+class ScannedFile:
+    """One tracked code file: its lines, comment blocks, and comment lines."""
+
+    lines: list[str]
+    blocks: list[Block]
+    comment_lines: list[tuple[int, str]]
+
+
+def scan(root: Path) -> dict[str, ScannedFile]:
+    """Map each tracked code file to its lines, blocks and comment lines."""
     result = {}
     for path in tracked_files(*PATHSPECS, root=root):
         if not path.is_file():
@@ -239,12 +303,33 @@ def scan(root: Path) -> dict[str, tuple[list[str], list[Block], int]]:
         lines = source.split("\n")
         comments = comments_for(path, source)
         rel = display_path(path, root)
-        result[rel] = (
-            lines,
-            blocks_for(rel, lines, comments),
-            comment_line_count(comments),
+        result[rel] = ScannedFile(
+            lines, blocks_for(rel, lines, comments), comment_lines(lines, comments)
         )
     return result
+
+
+def tree_lines(scanned: dict[str, ScannedFile]) -> dict[str, list[str]]:
+    """Map each comment-line key to the ``path:row: text`` sites that carry it."""
+    sites: dict[str, list[str]] = collections.defaultdict(list)
+    for rel, f in scanned.items():
+        for row, text in f.comment_lines:
+            sites[line_key(text)].append(f"{rel}:{row}: {text}")
+    return sites
+
+
+def unbaselined(sites: dict[str, list[str]], baseline: dict[str, int]) -> list[str]:
+    """Return the sites of every comment line the baseline does not admit.
+
+    When a text occurs more often than the baseline allows, every site of
+    that text is listed, since any one of them may be the new copy.
+    """
+    return [
+        site
+        for key, found in sorted(sites.items(), key=lambda kv: kv[1][0])
+        if len(found) > baseline.get(key, 0)
+        for site in found
+    ]
 
 
 def delete_blocks(lines: list[str], blocks: list[Block]) -> list[str]:
@@ -278,6 +363,8 @@ def delete_blocks(lines: list[str], blocks: list[Block]) -> list[str]:
             and not out[first].strip()
         ):
             del out[first]
+        elif first == 0 and out and not out[0].strip():
+            del out[0]
     return out
 
 
@@ -286,49 +373,42 @@ def load_baseline(root: Path) -> dict[str, int]:
     return json.loads(path.read_text()) if path.exists() else {}
 
 
-def write_baseline(root: Path, counts: dict[str, int]) -> None:
-    payload = {k: v for k, v in sorted(counts.items()) if v}
-    (root / BASELINE).write_text(json.dumps(payload, indent=1) + "\n")
+def write_baseline(root: Path, sites: dict[str, list[str]]) -> None:
+    payload = {k: len(v) for k, v in sorted(sites.items())}
+    (root / BASELINE).write_text(json.dumps(payload, indent=0) + "\n")
 
 
 def check(root: Path) -> int:
     baseline = load_baseline(root)
-    counts = {rel: n for rel, (_, _, n) in scan(root).items()}
-    violations = []
-    for rel in sorted(set(counts) | set(baseline)):
-        have, allowed_n = counts.get(rel, 0), baseline.get(rel, 0)
-        if have > allowed_n:
-            violations.append(
-                f"{rel}: {have} comment lines, baseline allows {allowed_n}"
-            )
-        elif have < allowed_n:
-            violations.append(
-                f"{rel}: {have} comment lines, below its baseline of {allowed_n}"
-            )
+    sites = tree_lines(scan(root))
+    violations = [f"not in baseline: {s}" for s in unbaselined(sites, baseline)]
+    gone = sum(max(0, n - len(sites.get(k, []))) for k, n in baseline.items())
+    if gone:
+        violations.append(
+            f"{gone} baseline comment line(s) no longer in the tree; "
+            "lower the baseline to lock the deletion in"
+        )
     return report(
         "Comment ratchet failed:",
         violations,
-        "New comments are banned; move rationale to docs/adr/ and delete the "
-        "comment. A file below its baseline needs the lower count locked in: "
-        "run scripts/check_no_comments.py --update-baseline and commit the result.",
+        "New and reworded comments are banned. Put the content in a docstring, "
+        "a tracked doc, or an issue, and delete the comment. After deleting "
+        "comments, run scripts/check_no_comments.py --update-baseline and "
+        "commit the result.",
     )
 
 
 def update_baseline(root: Path) -> int:
-    baseline = load_baseline(root)
-    counts = {rel: n for rel, (_, _, n) in scan(root).items()}
-    raised = [
-        f"{rel}: {n} comment lines, baseline allows {baseline.get(rel, 0)}"
-        for rel, n in sorted(counts.items())
-        if n > baseline.get(rel, 0)
-    ]
-    if raised and (root / BASELINE).exists():
-        return report(
-            "Refusing to raise the comment baseline:",
-            raised,
-            "Delete the new comments instead.",
-        )
-    write_baseline(root, counts)
+    sites = tree_lines(scan(root))
+    if (root / BASELINE).exists():
+        added = unbaselined(sites, load_baseline(root))
+        if added:
+            return report(
+                "Refusing to raise the comment baseline:",
+                added,
+                "Delete the new comments instead.",
+            )
+    write_baseline(root, sites)
     return 0
 
 
@@ -338,8 +418,9 @@ def _marker(block: Block, row: int) -> str:
 
 def extract(root: Path, out: Path) -> int:
     with out.open("w") as fh:
-        for rel, (lines, blocks, _) in scan(root).items():
-            for b in blocks:
+        for rel, scanned in scan(root).items():
+            lines = scanned.lines
+            for b in scanned.blocks:
                 lo = max(0, b.start_line - 1 - CONTEXT_LINES)
                 hi = min(len(lines), b.end_line + CONTEXT_LINES)
                 record = {
@@ -362,21 +443,23 @@ def delete(root: Path, ids_file: Path) -> int:
     wanted = {
         line.strip() for line in ids_file.read_text().splitlines() if line.strip()
     }
+    edits = {}
     found = set()
-    for rel, (lines, blocks, _) in scan(root).items():
-        chosen = [b for b in blocks if b.block_id(lines) in wanted]
-        if not chosen:
-            continue
-        found.update(b.block_id(lines) for b in chosen)
-        (root / rel).write_text(
-            "\n".join(delete_blocks(lines, chosen)), encoding="utf-8"
-        )
+    for rel, scanned in scan(root).items():
+        chosen = [b for b in scanned.blocks if b.block_id(scanned.lines) in wanted]
+        if chosen:
+            found.update(b.block_id(scanned.lines) for b in chosen)
+            edits[rel] = delete_blocks(scanned.lines, chosen)
     missing = sorted(wanted - found)
-    return report(
-        "Ids not found in the tree (stale extract, or already deleted):",
-        missing,
-        "Re-run --extract against the current tree.",
-    )
+    if missing:
+        return report(
+            "Ids not found in the tree (stale extract, or already deleted):",
+            missing,
+            "Nothing was deleted. Re-run --extract against the current tree.",
+        )
+    for rel, lines in edits.items():
+        (root / rel).write_text("\n".join(lines), encoding="utf-8")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:

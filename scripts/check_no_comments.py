@@ -5,7 +5,8 @@ Code says what it does and docstrings say what it is for. A lasting decision
 belongs in a tracked doc and a known shortcut in an issue; see
 ``docs/DEVELOPMENT.md`` § Code Style. A comment is any ``#`` comment
 in Python or shell, or any ``//`` or ``/* */`` comment in C and C++. Docstrings
-are not comments.
+are not comments, and neither are C and C++ ``/** */`` doc comments, which are
+C's docstrings.
 
 Directive comments that a tool reads are exempt: ``# type: ignore``,
 ``# noqa``, ``# pragma:``, ``# pyrefly:``, ``# fmt:``, ``# ruff:``, shebangs,
@@ -179,6 +180,7 @@ def c_comments(source: str) -> list[Comment]:
     code, including a string continued onto the next line by a backslash. A
     ``//`` comment ending in a backslash continues onto the next line, as the
     preprocessor splices it. A quote after a digit is a C++ digit separator.
+    A ``/** ... */`` block is a doc comment, C's docstring, and is exempt.
     Raw string literals are not recognised; the tree has none.
     """
     found = []
@@ -218,6 +220,9 @@ def c_comments(source: str) -> list[Comment]:
             row, col = end + 1, 0
         elif ch == "/" and nxt == "*":
             start = (row, col)
+            doc = lines[row].startswith("/**", col) and not lines[row].startswith(
+                "/**/", col
+            )
             col += 2
             while row < len(lines):
                 at = lines[row].find("*/", col)
@@ -225,7 +230,8 @@ def c_comments(source: str) -> list[Comment]:
                     col = at + 2
                     break
                 row, col = row + 1, 0
-            found.append(Comment(start[0] + 1, start[1], row + 1, col))
+            if not doc:
+                found.append(Comment(start[0] + 1, start[1], row + 1, col))
         else:
             col += 1
     return found

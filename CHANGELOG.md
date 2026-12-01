@@ -14,7 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Python, C, C++ and shell files against `scripts/comment_baseline.json`, a
   multiset of hashes of the comment lines still allowed. It fails on a new or
   reworded comment, and on a deleted one until the lower baseline is
-  committed. Tool directives such as `# type: ignore`, `# noqa` and the
+  committed. C and C++ `/** */` doc comments count as docstrings. Tool
+  directives such as `# type: ignore`, `# noqa` and the
   repository's `allow-*` and `# justified:` lint markers are exempt. This
   release removes 1,645 comment blocks that restated the code, described code
   that no longer exists, or excused a shortcut now tracked as an issue. That

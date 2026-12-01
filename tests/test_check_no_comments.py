@@ -162,6 +162,19 @@ def test_c_block_and_line_comments_count_every_line(tmp_path):
     assert _count(tmp_path, {"b.c": "/* one\n   two */\nint x; // three\n"}) == 3
 
 
+def test_c_doc_comments_are_exempt_as_docstrings(tmp_path):
+    source = (
+        "/** Return the rank; never negative. */\n"
+        "int rank(void);\n"
+        "/**\n"
+        " * Multi-line contract.\n"
+        " */\n"
+        "int f(void);\n"
+        "/**/ int g; /* plain */\n"
+    )
+    assert _count(tmp_path, {"b.h": source}) == 1
+
+
 def test_c_line_comment_continued_by_backslash_spans_both_lines(tmp_path):
     assert _count(tmp_path, {"b.c": "// note \\\nint b = 2;\nint c = 3;\n"}) == 2
 

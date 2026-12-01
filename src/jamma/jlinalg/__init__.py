@@ -166,6 +166,8 @@ def eigh(
             one of the three accepted values.
         RuntimeError: If ``driver="dsyevr"`` is requested but vendor DSYEVR is
             not available.
+        numpy.linalg.LinAlgError: If the selected solver fails to converge.
+            The solver may already have overwritten K when it reports failure.
     """
     return _eigh_operation.run(
         _eigh_backend,

@@ -144,20 +144,27 @@ class ExecutableAssociationPlan:
         prepared_bytes = (group_size - 1) * rows * self.n_samples * 8
         return kernel_bytes + prepared_bytes
 
-    def price(self, *, eigen: EigenDriverPlan | None) -> MemoryPlan:
+    def price(
+        self, *, eigen: EigenDriverPlan | Literal["loco-cache"] | None
+    ) -> MemoryPlan:
         """Price every phase of the run this plan describes; the peak is their max.
 
         ``eigen=None`` means no decomposition runs: the eigenpairs are
         provided, or the caller is sizing the association phase alone.
+        A LOCO cache hit reads statistics before opening the first eigenpair.
         """
         chunks = self.conservative_chunks
-        kinship_gb = (
-            0.0 if self.kinship is None else self._kinship_phase_gb(self.kinship)
-        )
-        eigen_gb = 0.0 if eigen is None else eigen.required_gb
-        statistics_gb = (
-            self._statistics_phase_gb() if self.summary.mode == "streaming" else 0.0
-        )
+        if eigen == "loco-cache":
+            kinship_gb = eigen_gb = 0.0
+            statistics_gb = self._statistics_scratch_gb()
+        else:
+            kinship_gb = (
+                0.0 if self.kinship is None else self._kinship_phase_gb(self.kinship)
+            )
+            eigen_gb = 0.0 if eigen is None else eigen.required_gb
+            statistics_gb = (
+                self._statistics_phase_gb() if self.summary.mode == "streaming" else 0.0
+            )
         association_gb = self._association_phase_gb()
         return MemoryPlan(
             total_peak_gb=max(kinship_gb, eigen_gb, statistics_gb, association_gb),
@@ -204,10 +211,6 @@ class ExecutableAssociationPlan:
                 + array_gb(self.n_samples, self.n_samples),
             )
         return phase_gb
-
-    def cached_loco_peak_gb(self) -> float:
-        """Cache hits stream statistics before opening the first eigenvector matrix."""
-        return max(self._statistics_scratch_gb(), self._association_phase_gb())
 
     def _statistics_phase_gb(self) -> float:
         return array_gb(self.n_samples, self.n_samples) + self._statistics_scratch_gb()

@@ -44,20 +44,14 @@ class TestWriteKinshipFormat:
         content = output_path.read_text()
         lines = content.strip().split("\n")
 
-        # Check format: tab-separated
         assert "\t" in lines[0]
 
-        # Check 2 rows for 2x2 matrix
         assert len(lines) == 2
 
-        # Parse first row values
         values = lines[0].split("\t")
         assert len(values) == 2
 
-        # Check precision (10 significant figures, trailing zeros may be dropped)
-        # 0.123456789012345 rounds to 10 sig figs as 0.123456789
         assert values[0] == "0.123456789"
-        # Verify numeric equivalence to original
         assert np.isclose(float(values[0]), 0.123456789012345, rtol=1e-9)
 
     def test_write_kinship_creates_directory(self, tmp_path):
@@ -67,7 +61,6 @@ class TestWriteKinshipFormat:
 
         write_kinship_matrix(K, output_path)
 
-        # Binary default writes .npy, not .txt
         npy_path = output_path.with_suffix(".npy")
         assert npy_path.exists()
 
@@ -80,11 +73,9 @@ class TestWriteKinshipFormat:
 
         write_kinship_matrix(K, output_path, legacy_text=True)
 
-        # Read back and verify
         lines = output_path.read_text().strip().split("\n")
         assert len(lines) == 3
 
-        # Parse and verify symmetry
         K_read = np.array(
             [[float(v) for v in line.split("\t")] for line in lines], dtype=np.float64
         )
@@ -99,10 +90,9 @@ class TestWriteKinshipFormat:
         write_kinship_matrix(K, output_path, legacy_text=True)
 
         first_line = output_path.read_text().split("\n")[0]
-        # First line should be numeric values, not header
         values = first_line.split("\t")
         for v in values:
-            float(v)  # Should not raise
+            float(v)
 
     def test_write_kinship_large_values(self, tmp_path):
         """Large values should use scientific notation correctly (legacy text)."""
@@ -114,7 +104,6 @@ class TestWriteKinshipFormat:
         content = output_path.read_text()
         lines = content.strip().split("\n")
         values = lines[0].split("\t")
-        # Should be able to parse back
         assert np.isclose(float(values[0]), 1234567890.123, rtol=1e-9)
 
     def test_write_kinship_small_values(self, tmp_path):
@@ -127,7 +116,6 @@ class TestWriteKinshipFormat:
         content = output_path.read_text()
         lines = content.strip().split("\n")
         values = lines[0].split("\t")
-        # Should be able to parse back
         assert np.isclose(float(values[0]), 1e-10, rtol=1e-9)
 
     def test_savetxt_matches_python_loop(self, tmp_path):
@@ -138,13 +126,11 @@ class TestWriteKinshipFormat:
         """
         rng = np.random.default_rng(12345)
         K = rng.standard_normal((50, 50))
-        K = (K + K.T) / 2  # Make symmetric like a real kinship matrix
+        K = (K + K.T) / 2
 
-        # Write with np.savetxt (legacy text implementation)
         savetxt_path = tmp_path / "savetxt.cXX.txt"
         write_kinship_matrix(K, savetxt_path, legacy_text=True)
 
-        # Write with old Python loop
         loop_path = tmp_path / "loop.cXX.txt"
         with open(loop_path, "w") as f:
             for i in range(K.shape[0]):
@@ -161,41 +147,34 @@ class TestKinshipRoundtrip:
     def test_kinship_roundtrip(self, tmp_path):
         """Written kinship should load back correctly (binary default)."""
 
-        # Create a realistic kinship matrix
         rng = np.random.default_rng(42)
         n = 10
         X = rng.random((n, 50))
-        K = X @ X.T / 50  # Simple kinship-like matrix
+        K = X @ X.T / 50
 
         output_path = tmp_path / "test.cXX.txt"
         write_kinship_matrix(K, output_path)
 
-        # Binary default writes .npy
         npy_path = output_path.with_suffix(".npy")
         K_loaded = np.load(npy_path)
 
-        # Binary round-trip is lossless (exact equality)
         np.testing.assert_array_equal(K, K_loaded)
 
     def test_kinship_roundtrip_legacy_text(self, tmp_path):
         """Written kinship via legacy text round-trips within text precision."""
-        # Create a realistic kinship matrix
         rng = np.random.default_rng(42)
         n = 10
         X = rng.random((n, 50))
-        K = X @ X.T / 50  # Simple kinship-like matrix
+        K = X @ X.T / 50
 
         output_path = tmp_path / "test.cXX.txt"
         write_kinship_matrix(K, output_path, legacy_text=True)
 
-        # Read back
         lines = output_path.read_text().strip().split("\n")
         K_read = np.array(
             [[float(v) for v in line.split("\t")] for line in lines], dtype=np.float64
         )
 
-        # Should match original within precision limits
-        # 10 significant figures means about 1e-9 relative tolerance
         assert np.allclose(K, K_read, rtol=1e-9)
 
 
@@ -233,7 +212,7 @@ class TestReadKinshipValidation:
 
         n = 50
         K = np.eye(n, dtype=np.float64)
-        K[1, 2] = 0.5  # asymmetric: K[1,2] != K[2,1]
+        K[1, 2] = 0.5
         path = tmp_path / "sneaky_asymm.cXX.npy"
         np.save(path, K)
 
@@ -261,13 +240,11 @@ class TestReadKinshipValidation:
         rng = np.random.default_rng(42)
         A = rng.standard_normal((5, 5))
         K = (A @ A.T) / 5
-        K = (K + K.T) / 2  # Ensure exact symmetry
+        K = (K + K.T) / 2
 
-        # Binary default: write .npy, read via .txt path (auto-detect)
         path = tmp_path / "valid.cXX.txt"
         write_kinship_matrix(K, path)
 
-        # Pass the .txt path; auto-detect finds .npy sibling
         K_loaded = read_kinship_matrix(path, n_samples=5)
 
         assert K_loaded.shape == (5, 5)
@@ -431,20 +408,16 @@ class TestBinaryKinship:
         txt_path = tmp_path / "test.cXX.txt"
         npy_path = tmp_path / "test.cXX.npy"
 
-        # Write text first
         write_kinship_matrix(K, txt_path, legacy_text=True)
 
-        # Tamper with text to detect which format is loaded
         K_bad = K * 999.0
-        time.sleep(0.05)  # ensure distinct mtime
+        time.sleep(0.05)
         np.savetxt(txt_path, K_bad, fmt="%.10g", delimiter="\t")
 
-        # Write .npy AFTER tampering so it's newer
         time.sleep(0.05)
-        write_kinship_matrix(K, txt_path)  # writes .npy sibling
+        write_kinship_matrix(K, txt_path)
         assert npy_path.exists()
 
-        # .npy is newer → autodetect should prefer it
         K_read = read_kinship_matrix(txt_path)
         np.testing.assert_array_equal(K_read, K)
 
@@ -456,7 +429,6 @@ class TestBinaryKinship:
         txt_path = tmp_path / "test.cXX.txt"
         write_kinship_matrix(K, txt_path, legacy_text=True)
 
-        # Ensure no .npy exists
         npy_path = tmp_path / "test.cXX.npy"
         npy_path.unlink(missing_ok=True)
 
@@ -470,7 +442,6 @@ class TestBinaryKinship:
         write_kinship_matrix(K, txt_path, legacy_text=True)
 
         assert txt_path.exists(), ".txt file should be written with legacy_text=True"
-        # Should be tab-separated text
         content = txt_path.read_text()
         assert "\t" in content
 
@@ -492,7 +463,7 @@ class TestBinaryKinship:
 
         K = self._make_kinship(n=6)
         txt_path = tmp_path / "test.cXX.txt"
-        write_kinship_matrix(K, txt_path)  # writes .npy
+        write_kinship_matrix(K, txt_path)
 
         npy_path = tmp_path / "test.cXX.npy"
         K_loaded = read_kinship_matrix(npy_path)
@@ -501,13 +472,11 @@ class TestBinaryKinship:
     def test_write_kinship_c_contiguous_assertion(self, tmp_path):
         """write_kinship_matrix raises ValueError for non-C-contiguous binary writes."""
         K = self._make_kinship(n=5)
-        # Make Fortran-contiguous
         K_f = np.asfortranarray(K)
         assert K_f.flags["F_CONTIGUOUS"]
         assert not K_f.flags["C_CONTIGUOUS"]
 
         txt_path = tmp_path / "test.cXX.txt"
-        # Binary write with F-contiguous should raise ValueError
         with pytest.raises(ValueError, match="C-contiguous"):
             write_kinship_matrix(K_f, txt_path)
 
@@ -575,7 +544,6 @@ class TestCLIIntegration:
         assert result.exit_code == 0
         kinship_file = tmp_path / "test.cXX.npy"
 
-        # Check file exists and has correct shape
         assert kinship_file.exists(), "Binary kinship file not created"
         K = np.load(kinship_file)
         assert K.shape == (100, 100), f"Expected (100, 100) shape, got {K.shape}"
@@ -602,7 +570,6 @@ class TestCLIIntegration:
         log_file = tmp_path / "test.log.txt"
         log_content = log_file.read_text()
 
-        # Log should contain kinship file path
         assert "kinship_file" in log_content
 
     def test_cli_gk_invalid_bfile(self, runner, tmp_path):
@@ -814,7 +781,6 @@ def test_sidecar_paths_do_not_collide_for_custom_suffixes_or_repointed_symlinks(
     np.testing.assert_allclose(read_kinship_matrix(p2), K2)
     np.testing.assert_allclose(read_kinship_matrix(p1), K1)
 
-    # Repointing a symlink to an older target file must invalidate its sidecar
     old_target = tmp_path / "old_target.txt"
     new_target = tmp_path / "new_target.txt"
     write_kinship_matrix(K2, old_target, legacy_text=True)

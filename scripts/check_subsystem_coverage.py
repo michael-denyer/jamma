@@ -40,8 +40,6 @@ from typing import TypedDict
 #
 # Floors are set below the minimum of each pair. Bumping is deliberate.
 SUBSYSTEM_THRESHOLDS: tuple[tuple[str, float], ...] = (
-    # ``prefix`` is matched against file paths reported by slipcover
-    # (relative to the project root, forward slashes).
     ("src/jamma/lmm/", 80.0),
     ("src/jamma/jlinalg/", 18.0),
     ("src/jamma/kinship/", 50.0),

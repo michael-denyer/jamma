@@ -84,7 +84,6 @@ class TestCovariateErrorPaths:
 
     def test_encode_categorical_single_level_removed(self) -> None:
         """Single-level categorical column (no NaN) is removed entirely."""
-        # 2-column array: intercept + constant categorical (all 1.0)
         cov = np.array(
             [
                 [1.0, 1.0],
@@ -95,7 +94,6 @@ class TestCovariateErrorPaths:
 
         result = encode_categorical_covariates(cov, cat_columns=[2])
 
-        # Column 2 had only one level (1.0), no dummies created, column removed
         assert result.shape == (3, 1), (
             f"Expected shape (3, 1) after removing constant categorical column, "
             f"got {result.shape}"
@@ -104,25 +102,21 @@ class TestCovariateErrorPaths:
 
     def test_encode_categorical_single_level_with_nan_kept_as_marker(self) -> None:
         """Single-level categorical with NaN rows is kept as NaN marker column."""
-        # 2-column array: intercept + categorical with 1 level + NaN rows
         cov = np.array(
             [
                 [1.0, 2.0],
-                [1.0, np.nan],  # NaN row
+                [1.0, np.nan],
                 [1.0, 2.0],
-                [1.0, np.nan],  # NaN row
+                [1.0, np.nan],
             ]
         )
 
         result = encode_categorical_covariates(cov, cat_columns=[2])
 
-        # Column has 1 non-NaN level + NaN rows — kept as NaN marker
         assert result.shape == (4, 2), (
             f"Expected shape (4, 2) with NaN marker column kept, got {result.shape}"
         )
-        # Intercept preserved
         np.testing.assert_array_equal(result[:, 0], [1.0, 1.0, 1.0, 1.0])
-        # NaN rows remain NaN; valid rows become 0 (marker column)
         assert result[0, 1] == pytest.approx(0.0)
         assert np.isnan(result[1, 1])
         assert result[2, 1] == pytest.approx(0.0)
@@ -162,7 +156,7 @@ class TestPipelineErrorPaths:
     def test_covariate_dimension_mismatch_raises(self, tmp_path: Path) -> None:
         """load_covariates raises ValueError when covariate row count != n_samples."""
         cov_path = tmp_path / "cov.txt"
-        cov_path.write_text("1 2\n3 4\n")  # 2 rows
+        cov_path.write_text("1 2\n3 4\n")
 
         config = PipelineConfig(
             bfile=BFILE,
@@ -193,7 +187,6 @@ class TestPipelineErrorPaths:
         n_samples = len(fam_path.read_text().strip().splitlines())
 
         cov_path = tmp_path / "cov.txt"
-        # Two non-constant, non-collinear columns and no intercept column.
         lines = [f"{i} {i * i}" for i in range(n_samples)]
         cov_path.write_text("\n".join(lines) + "\n")
 

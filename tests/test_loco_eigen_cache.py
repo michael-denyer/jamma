@@ -36,9 +36,6 @@ from jamma.lmm.schema import LmmConfig
 from tests.fixture_paths import LOCO, MOUSE
 from tests.support import require_fixture
 
-# ---------------------------------------------------------------------------
-# Fixture paths
-# ---------------------------------------------------------------------------
 MOUSE_HS1940_DIR = MOUSE.dir
 MOUSE_HS1940_BFILE = MOUSE.bfile
 
@@ -68,10 +65,6 @@ def _dummy_components(maf_threshold: float = 0.01) -> EigenCacheComponents:
         "ksnps": "none",
     }
 
-
-# ---------------------------------------------------------------------------
-# _validated_eigen_cache tests
-# ---------------------------------------------------------------------------
 
 _TEST_KEY = "TESTKEY"
 
@@ -251,11 +244,6 @@ class TestValidatedEigenCache:
             np.testing.assert_array_equal(eigenvectors, np.eye(2))
 
 
-# ---------------------------------------------------------------------------
-# run_lmm_loco write_eigen tests
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.slow
 class TestLocoWriteEigen:
     """Tests for run_lmm_loco with write_eigen=True."""
@@ -285,7 +273,6 @@ class TestLocoWriteEigen:
 
         cache = _committed_cache(tmp_path, "result", unique_chrs)
         assert cache is not None
-        # Verify manifest-selected files contain complete eigendecompositions.
         for ch in unique_chrs:
             d_path, u_path = cache[ch]
             assert d_path.exists(), f"Missing eigenD for chr {ch}"
@@ -302,11 +289,6 @@ class TestLocoWriteEigen:
                 atol=1e-12,
             )
             assert abs(eigenvectors[:, 0] @ eigenvectors[:, -1]) < 1e-12
-
-
-# ---------------------------------------------------------------------------
-# Integration tests: write + read cache round-trip
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.slow
@@ -332,7 +314,6 @@ class TestLocoEigenCacheIntegration:
         eigen_dir = tmp_path / "eigen_cache"
         eigen_dir.mkdir()
 
-        # Run 1: compute + write eigen
         out1 = tmp_path / "run1.assoc.txt"
         run_lmm_loco(
             dataset=GenotypeDataset.open_plink(MOUSE_HS1940_BFILE),
@@ -342,8 +323,6 @@ class TestLocoEigenCacheIntegration:
             loco=LocoConfig(write_eigen=True, eigen_dir=eigen_dir, prefix="result"),
         )
 
-        # Run 2: read cache (no kinship/eigendecomp). Capture INFO so we can
-        # prove the cache was loaded rather than silently recomputed.
         out2 = tmp_path / "run2.assoc.txt"
         cache_messages: list[str] = []
         handler_id = logger.add(
@@ -366,16 +345,13 @@ class TestLocoEigenCacheIntegration:
             f"cache was not reused (no cache-found log line): {cache_messages!r}"
         )
 
-        # Compare results — both should produce non-empty output
         results1 = load_gemma_assoc(out1)
         results2 = load_gemma_assoc(out2)
         assert len(results1) > 0
         assert len(results2) > 0
 
-        # Build lookup by rs for the cached run
         r2_by_rs = {r.rs: r for r in results2}
 
-        # All common SNPs should have identical statistics
         common_count = 0
         for r1 in results1:
             r2 = r2_by_rs.get(r1.rs)
@@ -413,11 +389,6 @@ class TestLocoEigenCacheIntegration:
         )
 
 
-# ---------------------------------------------------------------------------
-# CLI integration test
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.slow
 class TestLocoEigenCacheFallback:
     """Integration tests for LOCO eigen cache fallback behavior."""
@@ -450,7 +421,6 @@ class TestLocoEigenCacheFallback:
         partitions = ds.partitions
         unique_chrs = sorted(partitions.keys())
 
-        # First run: write all eigen files
         eigen_dir = tmp_path / "partial_eigen"
         eigen_dir.mkdir()
         run_lmm_loco(
@@ -463,11 +433,9 @@ class TestLocoEigenCacheFallback:
 
         cache = _committed_cache(eigen_dir, "result", unique_chrs)
         assert cache is not None
-        # Delete one manifest-referenced member to simulate a partial generation.
         first_chr = unique_chrs[0]
         cache[first_chr][0].unlink()
 
-        # Run with partial cache: should fall back to full compute
         result = run_lmm_loco(
             dataset=GenotypeDataset.open_plink(MOUSE_HS1940_BFILE),
             phenotypes=phenotypes,
@@ -495,7 +463,6 @@ class TestLocoEigenCacheValidation:
 
     def test_dimension_mismatch_on_cached_eigen_raises(self, tmp_path: Path) -> None:
         """Cached eigen with wrong n_samples raises ValueError with chr context."""
-        # Write eigen files for n=10 samples
         n_written = 10
         chr_names = ["1", "2"]
         for ch in chr_names:
@@ -508,7 +475,6 @@ class TestLocoEigenCacheValidation:
                 prefix=f"result.loco.chr{ch}",
             )
 
-        # read_eigen_files with wrong n_samples should raise
         d_path = tmp_path / "result.loco.chr1.eigenD.npy"
         u_path = tmp_path / "result.loco.chr1.eigenU.npy"
         with pytest.raises(ValueError, match="have 10 samples but pipeline expects 20"):

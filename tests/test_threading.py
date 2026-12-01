@@ -46,11 +46,11 @@ class TestBlasThreads:
 
     def test_context_manager_with_explicit_count(self):
         with blas_threads(2):
-            pass  # enters and exits without error
+            pass
 
     def test_context_manager_default(self):
         with blas_threads():
-            pass  # enters and exits without error
+            pass
 
     def test_context_manager_returns_none(self):
         with blas_threads(2) as result:
@@ -93,14 +93,11 @@ class TestEigendecompThreading:
         Regression test for a bug where eigendecomp ran with a reduced thread
         count on Databricks (2 threads instead of 48).
         """
-        # Mock the thread-count source to report 48 (physical cores, no env
-        # override); the public eigen boundary owns its BLAS limit.
         monkeypatch.setattr("jamma.lmm.eigen.get_blas_thread_count", lambda: 48)
         # Force vendor path so blas_threads is actually called
         monkeypatch.setattr("jamma.lmm.eigen.jlinalg.blas_has_dsyevd", 1)
         monkeypatch.setattr("jamma.lmm.eigen.jlinalg.blas_has_dsyevr", 0)
 
-        # Track what thread count blas_threads() is called with
         captured_threads = []
         original_blas_threads = blas_threads
 
@@ -114,7 +111,6 @@ class TestEigendecompThreading:
 
         monkeypatch.setattr("jamma.lmm.eigen.blas_threads", capturing_blas_threads)
 
-        # Run eigendecomp on a small matrix
         from jamma.lmm.eigen import eigendecompose_kinship
 
         rng = np.random.default_rng(42)
@@ -132,13 +128,10 @@ class TestEigendecompThreading:
 
     def test_eigendecomp_falls_back_to_os_cpu_count(self, monkeypatch):
         """Falls back to os.cpu_count() when psutil returns None."""
-        # get_physical_core_count uses psutil then os.cpu_count as fallback.
-        # Mock at the threading module level where it's defined.
         monkeypatch.setattr(
             "jamma.core.threading.psutil.cpu_count", lambda logical=False: None
         )
         monkeypatch.setattr("jamma.core.threading.os.cpu_count", lambda: 64)
-        # Force vendor path so blas_threads is actually called
         monkeypatch.setattr("jamma.lmm.eigen.jlinalg.blas_has_dsyevd", 1)
         monkeypatch.setattr("jamma.lmm.eigen.jlinalg.blas_has_dsyevr", 0)
 
@@ -224,7 +217,6 @@ class TestThreadControl:
         original = get_n_threads()
         old = set_n_threads(1)
         assert old == original, f"set_n_threads returned {old}, expected {original}"
-        # Restore
         set_n_threads(original)
 
     @pytest.mark.skipif(
@@ -236,7 +228,6 @@ class TestThreadControl:
         original = get_n_threads()
         set_n_threads(9999)
         assert get_n_threads() == 9999
-        # Restore
         set_n_threads(original)
 
     def test_set_n_threads_rejects_zero(self) -> None:

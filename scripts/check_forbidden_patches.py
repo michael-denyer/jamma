@@ -61,8 +61,6 @@ from _lint_common import (
     report_unreadable,
 )
 
-# Canonical module prefixes a test may not patch, with the attributes that
-# are documented seams rather than numerical functions.
 FORBIDDEN: tuple[tuple[str, str], ...] = (
     ("numpy.linalg", "Patches a NumPy numerical function. Use real synthetic data."),
     ("numpy.matmul", "Patches a NumPy numerical function. Use real synthetic data."),
@@ -94,8 +92,6 @@ FORBIDDEN: tuple[tuple[str, str], ...] = (
     ("jamma.kinship.loco", "Patches LOCO kinship computation. Use synthetic data."),
 )
 
-# Canonical attribute names that select a dispatch path rather than compute
-# a number. Toggling them is how a test reaches the other path.
 SEAMS: frozenset[str] = frozenset(
     {
         "jamma.lmm.accel._accel",

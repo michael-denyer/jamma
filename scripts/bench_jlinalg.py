@@ -73,7 +73,6 @@ def _bench_dsyrk(sizes: list[tuple[int, int]], n_runs: int) -> list[dict]:
         rng = np.random.default_rng(42)
         X = rng.standard_normal((n, k))
 
-        # Reduce runs for large sizes
         actual_runs = min(n_runs, 3) if n >= 10000 else n_runs
 
         t_jlinalg = _best_time(lambda _x=X: dsyrk(_x), n_warmup=2, n_runs=actual_runs)
@@ -81,7 +80,6 @@ def _bench_dsyrk(sizes: list[tuple[int, int]], n_runs: int) -> list[dict]:
             lambda _x=X: np.dot(_x, _x.T), n_warmup=2, n_runs=actual_runs
         )
 
-        # GFLOPS: N*N*K for dsyrk (standard convention)
         flops = float(n) * n * k
         gf_jlinalg = flops / t_jlinalg / 1e9
         gf_numpy = flops / t_numpy / 1e9
@@ -106,14 +104,14 @@ def _bench_eigh(sizes: list[int], n_runs: int) -> list[dict]:
     for sz in sizes:
         rng = np.random.default_rng(42)
         A = rng.standard_normal((sz, sz))
-        K = A @ A.T  # symmetric positive definite
+        K = A @ A.T
 
         t_jlinalg = _best_time(lambda _k=K: eigh(_k.copy()), n_warmup=1, n_runs=n_runs)
         t_numpy = _best_time(
             lambda _k=K: np.linalg.eigh(_k.copy()), n_warmup=1, n_runs=n_runs
         )
 
-        ratio = t_numpy / t_jlinalg  # time ratio (higher = jlinalg faster)
+        ratio = t_numpy / t_jlinalg
 
         results.append(
             {
@@ -171,24 +169,19 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    # Import jlinalg info
     from jamma.jlinalg import blas_backend, jlinalg_isa
 
     print(f"jlinalg Benchmark (ISA: {jlinalg_isa}, Backend: {blas_backend})")
     print("=" * 60)
 
-    # dgemm sizes
     dgemm_sizes = [1000, 1410, 4000]
     if args.sizes:
         dgemm_sizes = [int(s.strip()) for s in args.sizes.split(",")]
 
-    # dsyrk sizes: (N, K)
     dsyrk_sizes = [(4000, 2000), (10000, 5000)]
 
-    # eigh sizes
     eigh_sizes = [200, 500, 1000, 1940]
 
-    # Run benchmarks
     dgemm_results = _bench_dgemm(dgemm_sizes, args.runs)
     _print_gflops_table("dgemm (C = A @ B)", dgemm_results)
 

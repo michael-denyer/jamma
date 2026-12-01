@@ -144,7 +144,6 @@ def test_eigendecompose_or_reuse_passthrough():
         label="test",
     )
 
-    # Should return the exact same objects (no copy, no computation)
     assert result_evals is eigenvalues
     assert result_evecs is eigenvectors
 
@@ -152,7 +151,6 @@ def test_eigendecompose_or_reuse_passthrough():
 def test_build_covariate_matrix_with_user_covariates():
     """_build_covariate_matrix passes through user covariates as-is."""
     rng = np.random.default_rng(99)
-    # Build covariates with intercept in first column (as expected by GEMMA convention)
     user_cov = np.column_stack([np.ones(50), rng.standard_normal((50, 2))])
     W, n_cvt = _build_covariate_matrix(user_cov, 50)
 
@@ -163,7 +161,6 @@ def test_build_covariate_matrix_with_user_covariates():
 
 def test_build_covariate_matrix_over_parameterized():
     """Over-parameterized model (n_samples <= n_cvt + 1) must raise ValueError."""
-    # 3 samples with 3 covariates → df = 3 - 3 - 1 = -1
     W = np.ones((3, 3))
     with pytest.raises(ValueError, match="Over-parameterized"):
         _build_covariate_matrix(W, 3)
@@ -171,7 +168,6 @@ def test_build_covariate_matrix_over_parameterized():
 
 def test_build_covariate_matrix_rank_deficient():
     """Rank-deficient covariate matrix must raise ValueError."""
-    # Two identical columns → rank 1, n_cvt 2
     W = np.ones((50, 2))
     with pytest.raises(ValueError, match="rank-deficient"):
         _build_covariate_matrix(W, 50)
@@ -235,12 +231,11 @@ def test_compute_null_model_common_accepts_near_zero_eigenvalues():
     rng = np.random.default_rng(42)
     n_samples = 50
     eigenvalues_np = np.sort(np.abs(rng.standard_normal(n_samples)) + 0.1)
-    eigenvalues_np[0] = 1e-15  # near-zero but non-negative
+    eigenvalues_np[0] = 1e-15
 
     UtW = np.ones((n_samples, 1))
     Uty = rng.standard_normal(n_samples)
 
-    # Should not raise — 1e-15 is positive so Hi_eval_null[0] > 0
     null_model = _compute_null_model_common(
         eigenvalues_np=eigenvalues_np,
         UtW=UtW,
@@ -410,12 +405,10 @@ def test_math_edge_cases_dev2_reml_score_golden_and_betainc(monkeypatch):
     )
     assert np.isfinite(dev2)
 
-    # 2. reml_log_likelihood returns NaN when d_pab <= 0
     evals = np.array([0.2, 0.5, 1.0, 2.0])
     zero_w_uab = compute_Uab(np.zeros((4, 1)), Uty, Utx=None)
     assert np.isnan(likelihood.reml_log_likelihood(1.0, evals, zero_w_uab, 1))
 
-    # 3. _batch_golden_section_bracket_numpy ignores NaN probes instead of losing peak
     log_grid = np.linspace(np.log(1e-5), np.log(1e5), 10)
     grid_logls = -((log_grid[:, None] - 0.0) ** 2)
 
@@ -428,16 +421,14 @@ def test_math_edge_cases_dev2_reml_score_golden_and_betainc(monkeypatch):
     )
     assert abs(float(log_opt[0]) - 0.0) < 0.25
 
-    # 4. _batch_reml_score_log_lambda_numpy returns NaN on zero/negative Schur pivot
     deg_uab = np.zeros((1, 4, 6), dtype=np.float64)
-    deg_uab[0, :, 0] = -1.0  # negative ww
+    deg_uab[0, :, 0] = -1.0
     deg_uab[0, :, 5] = 1.0
     score = reml_score._batch_reml_score_log_lambda_numpy(
         1, np.array([0.0]), evals, deg_uab
     )
     assert np.isnan(score[0])
 
-    # 5. betainc_batch returns NaN on non-convergence and uses complement_z near z=1
     f_small = 1e-20
     df = 100.0
     z_round_one = np.array([df / (df + f_small)])
@@ -446,7 +437,7 @@ def test_math_edge_cases_dev2_reml_score_golden_and_betainc(monkeypatch):
     val_cz = special.betainc_batch(
         np.array([df / 2.0]), np.array([0.5]), z_round_one, complement_z=cz_exact
     )
-    assert val_cz[0] < 1.0  # 1 - O(sqrt(cz)) ~ 1 - 1.1e-10 < 1.0 in float64
+    assert val_cz[0] < 1.0
 
     monkeypatch.setattr(special, "_CF_MAX_ITER", 0)
     non_conv = special.betainc_batch(np.array([5.0]), np.array([0.5]), np.array([0.3]))

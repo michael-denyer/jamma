@@ -53,8 +53,6 @@ def _run_with_targets(
     )
 
 
-# All targets must exist or the script reports missing-file violations,
-# so each test stubs every TARGETS entry.
 _STUB_EMPTY_TARGETS: dict[str, str] = {
     "hatch_build.py": "# stub\n",
     "src/jamma/jlinalg/_compile_jlinalg.py": "# stub\n",
@@ -116,9 +114,6 @@ def test_inline_comment_with_literal_on_code_line_still_flags(tmp_path):
         "-std=c11",
         "-shared",
         "-pthread",
-        # Sanitizer additions. Hardcoding any of these in an
-        # entry point bypasses resolve_flags() and breaks the
-        # single-source-of-truth invariant.
         "-fsanitize=address",
         "-fsanitize=undefined",
         "-fsanitize=address,undefined",
@@ -146,7 +141,6 @@ def test_sanitizer_flags_in_helper_file_are_not_lint_targets(tmp_path):
     ignored. This regression-guards against someone widening TARGETS to cover
     the helper, which would create a chicken-and-egg lint failure."""
     files = dict(_STUB_EMPTY_TARGETS)
-    # Drop a sanitizer literal in a path that is NOT in TARGETS — must pass.
     files["src/jamma/_build_support/build_models.py"] = (
         'san = ["-fsanitize=address", "-fno-omit-frame-pointer", "-O1"]\n'
     )
@@ -185,11 +179,7 @@ def test_allow_marker_only_applies_to_next_line(tmp_path):
     """The preceding-line hatch covers exactly one line — a literal two
     lines below the marker is still flagged."""
     files = dict(_STUB_EMPTY_TARGETS)
-    files["hatch_build.py"] = (
-        "# allow-compile-flag-literal\n"
-        "x = 1\n"
-        'cflags = ["-O3"]\n'  # two lines after marker — NOT suppressed
-    )
+    files["hatch_build.py"] = '# allow-compile-flag-literal\nx = 1\ncflags = ["-O3"]\n'
     result = _run_with_targets(tmp_path, files)
     assert result.returncode == 1
     assert "-O3" in result.stderr

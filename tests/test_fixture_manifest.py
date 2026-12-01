@@ -108,14 +108,12 @@ def test_drift_is_detected(tmp_path: Path) -> None:
         f'[file."{rel}"]\nsha256 = "0" * 64\n'.replace('"0" * 64', '"' + "0" * 64 + '"')
     )
 
-    # Patch MANIFEST_PATH to point at the bogus file for one call.
     real_path = checker.MANIFEST_PATH
     checker.MANIFEST_PATH = bogus_manifest
     try:
         rc = checker.main([])
     finally:
         checker.MANIFEST_PATH = real_path
-        # Restore stderr — checker writes to it on failure.
         sys.stderr.flush()
 
     assert rc != 0, "Drifted manifest should make the gate fail (returncode 0 = bug)"

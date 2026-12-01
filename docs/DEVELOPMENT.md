@@ -90,6 +90,14 @@ prek run --all-files       # Every hook, over every file
 
 **C code style:** prek runs clang-format (v19.1.7) over `.c` files under `src/jamma/jlinalg/src/`, and cppcheck over both C trees, `src/jamma/jlinalg/src/` and `src/jamma/lmm/`.
 
+**Code comments are banned.** A function's purpose and contract go in its docstring. A lasting design decision goes in a tracked doc, and numerical and GEMMA-parity decisions go in `docs/GEMMA_DIVERGENCES.md` or `docs/GEMMA_EQUIVALENCE.md`. A known shortcut goes in a GitHub issue. A test's intent goes in its name, docstring and assertion messages. The `check-no-comments` pre-commit hook (`scripts/check_no_comments.py`) counts comment lines per tracked Python, C, C++ and shell file against `scripts/comment_baseline.json`. It fails when a file rises above its baseline, and also when a file falls below it, until you commit the lower count:
+
+```bash
+python3 scripts/check_no_comments.py --update-baseline
+```
+
+`--update-baseline` never raises a count. Comments that a tool reads are exempt: `# type: ignore`, `# noqa`, `# pragma:`, `# pyrefly:`, `# fmt:`, `# ruff:`, shebangs, `shellcheck` directives, and the lint markers `allow-compile-flag-literal`, `allow-home-path`, `allow-patch`, `allow-quiet` and `# justified:`. A marker's reason may continue on the comment lines directly below it. `--extract OUT` writes every remaining comment block, with its context, as JSON lines, and `--delete IDS` removes blocks by id.
+
 **Conventions:**
 
 - Docstrings: Google style, required on all public functions

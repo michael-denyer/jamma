@@ -313,14 +313,12 @@ def _build_covariate_matrix(
                 "through with_intercept() after computing the valid mask"
             )
     n_cvt = W.shape[1]
-    # df = n_samples - n_cvt - 1 must be positive for valid REML
     if n_samples <= n_cvt + 1:
         raise ValueError(
             f"Over-parameterized model: {n_samples} samples with {n_cvt} "
             f"covariates leaves df={n_samples - n_cvt - 1} "
             f"(need at least {n_cvt + 2} samples)"
         )
-    # Rank-deficient covariates cause singular Pab → cryptic LAPACK errors
     rank = np.linalg.matrix_rank(W)
     if rank < n_cvt:
         raise ValueError(
@@ -405,7 +403,6 @@ def _eigendecompose_or_reuse(
         mem_budget=mem_budget,
         show_progress=show_progress,
     )
-    # Release LAPACK DSYEVD workspace before LMM phase
     gc.collect()
     if show_progress:
         log_memory_snapshot(f"{label}:after_eigendecomp")
@@ -619,7 +616,6 @@ def compute_and_log_pve(
     if dev2 < 0:
         se_lambda = np.sqrt(-1.0 / dev2)
         trace_G = trace_K / n
-        # d(PVE)/d(lambda) = trace_G / (trace_G * lambda + 1)^2
         denom = trace_G * lambda_remle + 1.0
         pve_se = float(trace_G / (denom * denom) * se_lambda)
         logger.info(f"se(pve) in the null model = {pve_se:.6g}")

@@ -26,16 +26,14 @@ from jamma.utils.atomic_publish import AtomicOutput
 if TYPE_CHECKING:
     from jamma.lmm.genotype_source import PreparedGenotypes
 
-# Retry backoff schedule (seconds) for transient write failures
 _RETRY_BACKOFF = (0.1, 0.5, 2.0)
 
-# Errno values worth retrying (transient I/O conditions)
 _RETRYABLE_ERRNOS = frozenset(
     {
-        errno.ENOSPC,  # No space left on device (may free up)
-        errno.EIO,  # I/O error (transient on network filesystems)
-        errno.EAGAIN,  # Resource temporarily unavailable
-        errno.EBUSY,  # Device or resource busy
+        errno.ENOSPC,
+        errno.EIO,
+        errno.EAGAIN,
+        errno.EBUSY,
     }
 )
 
@@ -53,19 +51,19 @@ class AssocResult:
 
     chr: str
     rs: str
-    ps: int  # base position
-    n_miss: int  # missing count for this SNP
-    allele1: str  # minor allele
-    allele0: str  # major allele
-    af: float  # allele frequency
+    ps: int
+    n_miss: int
+    allele1: str
+    allele0: str
+    af: float
     beta: float = float("nan")  # NaN in LRT mode, which reports no effect size
     se: float = float("nan")
     logl_H1: float | None = None  # REML in mode 1, MLE in modes 2 and 4
-    l_remle: float | None = None  # Not present for Score-only
-    p_wald: float | None = None  # Only for Wald/-lmm 1
-    p_score: float | None = None  # Only for Score/-lmm 3
-    l_mle: float | None = None  # MLE lambda (for LRT/-lmm 2)
-    p_lrt: float | None = None  # LRT p-value (for LRT/-lmm 2)
+    l_remle: float | None = None
+    p_wald: float | None = None
+    p_score: float | None = None
+    l_mle: float | None = None
+    p_lrt: float | None = None
 
 
 class IncrementalAssocWriter:
@@ -324,7 +322,7 @@ class IncrementalAssocWriter:
                     f"({self._failure!r})"
                 ) from self._failure
             try:
-                self._file.close()  # close() flushes, so a bad flush raises here
+                self._file.close()
                 self._file = None
             except BaseException as error:
                 self._close_file()
@@ -357,8 +355,6 @@ class IncrementalAssocWriter:
         return self._count
 
 
-# Per-chunk result sink handed to the shared NumPy LMM chunk runner:
-# (chunk_arrays, filtered_start, filtered_end) -> None.
 ChunkSink = Callable[[dict[str, np.ndarray], int, int], None]
 
 

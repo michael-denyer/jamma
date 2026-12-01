@@ -286,7 +286,6 @@ def _find_libiomp5(report: BuildReport) -> Path | None:
             report.detail(f"Intel OpenMP found (sys.prefix): {lib}")
             return lib
 
-    # Check well-known system paths for libiomp5
     for search_dir in (Path("/usr/lib"), Path("/usr/lib64"), Path("/usr/local/lib")):
         if not search_dir.is_dir():
             continue

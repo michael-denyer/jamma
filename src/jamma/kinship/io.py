@@ -79,7 +79,6 @@ def read_kinship_matrix(path: Path, n_samples: int | None = None) -> np.ndarray:
                 f"This may be slow (~{n_samples**2 * 24 / 1e9:.0f}GB parse memory). "
                 "Consider binary kinship format for large cohorts."
             )
-        # Load matrix - handles tab and space separated
         return np.loadtxt(txt_path, dtype=np.float64, ndmin=2)
 
     def check(K: np.ndarray, source: Path) -> np.ndarray:

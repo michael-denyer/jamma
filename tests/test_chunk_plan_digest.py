@@ -91,13 +91,9 @@ def test_chunk_plan_digest_is_unchanged() -> None:
 @pytest.mark.parametrize(
     "n_samples, n_snps, dispatch, budget, blas, expected",
     [
-        # The 16-chunk cut: one chunk by budget, cut to 16 and pipelined.
         (1_410, 12_226, DispatchPath.FUSED, int(2e9), False, (765, 16, 2, True)),
-        # Same shape, controllable BLAS: no cut, one sequential chunk.
         (1_410, 12_226, DispatchPath.FUSED, int(2e9), True, (12_226, 1, 1, False)),
-        # Past the 10,000-sample bound: no cut.
         (30_000, 5_000, DispatchPath.FUSED, int(2e9), False, (5_000, 1, 1, False)),
-        # The NumPy fallback never pipelines.
         (
             1_410,
             12_226,
@@ -106,8 +102,6 @@ def test_chunk_plan_digest_is_unchanged() -> None:
             False,
             (12_226, 1, 1, False),
         ),
-        # A tight budget splits past the threshold on its own; the pipelined
-        # re-size halves the budget across two live buffers.
         (100_000, 500_000, DispatchPath.FUSED, int(2e9), True, (1_250, 400, 2, True)),
         (1_410, 100, DispatchPath.FUSED, int(1e6), False, (100, 1, 1, False)),
     ],

@@ -34,7 +34,6 @@ def test_pipeline_multi_chunk_correctness(monkeypatch):
 
     rng = np.random.default_rng(42)
     n_samples = 100
-    # Use enough SNPs that we get at least 3 chunks
     chunk_size = compute_chunk_size_numpy(
         n_samples,
         1000,
@@ -45,7 +44,6 @@ def test_pipeline_multi_chunk_correctness(monkeypatch):
     n_snps = chunk_size * 3 + 17  # non-aligned to catch last-chunk bugs
     eigenvalues = np.sort(rng.uniform(0.1, 2.0, n_samples))
 
-    # Build realistic data: genotype matrix + covariates + phenotype
     genotypes = rng.choice([0.0, 1.0, 2.0], size=(n_samples, n_snps), p=[0.4, 0.4, 0.2])
     phenotypes = rng.standard_normal(n_samples)
     snp_info = [
@@ -53,12 +51,10 @@ def test_pipeline_multi_chunk_correctness(monkeypatch):
         for i in range(n_snps)
     ]
 
-    # Stub out kinship — use pre-computed eigendecomposition
     U = np.linalg.qr(rng.standard_normal((n_samples, n_samples)))[0]
 
     from jamma.lmm.runner_numpy import run_lmm_association_numpy
 
-    # Run with pipeline enabled (multi-chunk, split C extension)
     run_result = run_lmm_association_numpy(
         genotypes=genotypes,
         phenotypes=phenotypes,
@@ -77,14 +73,10 @@ def test_pipeline_multi_chunk_correctness(monkeypatch):
     )
     results_pipeline = run_result.associations
 
-    # Verify we got results for all SNPs (none filtered at maf=0)
-    # Some may be filtered by the internal variance check, but most should pass
     assert len(results_pipeline) > n_snps * 0.8, (
         f"Too many SNPs filtered: got {len(results_pipeline)} of {n_snps}"
     )
 
-    # Run with pipeline disabled: force single chunk by using sequential path
-    # We do this by monkeypatching the canonical dispatch flag to False.
     monkeypatch.setattr(accel, "_accel", None)
     run_result = run_lmm_association_numpy(
         genotypes=genotypes,
@@ -104,12 +96,10 @@ def test_pipeline_multi_chunk_correctness(monkeypatch):
     )
     results_sequential = run_result.associations
 
-    # Same number of results
     assert len(results_pipeline) == len(results_sequential), (
         f"Pipeline: {len(results_pipeline)}, Sequential: {len(results_sequential)}"
     )
 
-    # Compare numerical outputs
     for r_pipe, r_seq in zip(results_pipeline, results_sequential, strict=True):
         assert r_pipe.rs == r_seq.rs, f"SNP order mismatch: {r_pipe.rs} vs {r_seq.rs}"
         if r_pipe.p_wald is not None and r_seq.p_wald is not None:
@@ -142,7 +132,6 @@ def test_workspace_alignment():
     """Verify alloc_aligned_doubles returns 32-byte-aligned addresses."""
     from jamma.lmm._lmm_accel import _get_aligned_alloc_test_ptr
 
-    # Test boundary sizes (n=1 minimum, n=4 exact 32-byte boundary) and larger
     for n in [1, 4, 100, 101, 200, 1400, 50001]:
         ptr = _get_aligned_alloc_test_ptr(n)
         assert ptr % 32 == 0, (

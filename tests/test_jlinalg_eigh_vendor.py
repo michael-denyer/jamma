@@ -24,10 +24,6 @@ pytestmark = pytest.mark.tier0
 
 _HAS_VENDOR_LAPACK = HAS_C_EXTENSION and (blas_has_dsyevd or blas_has_dsyevr)
 
-# ---------------------------------------------------------------------------
-# ctypes helpers for direct C function access
-# ---------------------------------------------------------------------------
-
 
 def _find_jlinalg_so() -> str:
     """Find the _jlinalg shared library path."""
@@ -57,14 +53,14 @@ def _load_jlinalg_eigh_c():
     fn = lib.jlinalg_eigh_c
     fn.restype = ctypes.c_int
     fn.argtypes = [
-        ctypes.c_longlong,  # npy_intp N
-        ctypes.c_void_p,  # double *K
-        ctypes.c_longlong,  # npy_intp ldk
-        ctypes.c_void_p,  # double *eigenvalues
-        ctypes.c_void_p,  # double *eigenvectors
-        ctypes.c_longlong,  # npy_intp ldz
-        ctypes.c_int,  # int require_dsyevr
-        ctypes.POINTER(_EighStatus),  # jlinalg_eigh_status_t *status
+        ctypes.c_longlong,
+        ctypes.c_void_p,
+        ctypes.c_longlong,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        ctypes.c_longlong,
+        ctypes.c_int,
+        ctypes.POINTER(_EighStatus),
     ]
     return fn
 
@@ -104,11 +100,6 @@ def _call_eigh_with_status(
     )
     assert ret == 0, f"jlinalg_eigh_c returned {ret}"
     return eigenvalues, eigenvectors, status
-
-
-# ---------------------------------------------------------------------------
-# The same contract, asserted through the raw C entry point
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.skipif(
@@ -176,11 +167,11 @@ class TestEighPaddedStrideRejected:
         ret = fn(
             n,
             _ptr(K),
-            n + 1,  # ldk != N
+            n + 1,
             _ptr(eigenvalues),
             _ptr(eigenvectors),
             n,
-            0,  # require_dsyevr
+            0,
             ctypes.byref(status),
         )
         assert ret == _JLINALG_EXT_BAD_STRIDE
@@ -201,16 +192,11 @@ class TestEighPaddedStrideRejected:
             n,
             _ptr(eigenvalues),
             _ptr(eigenvectors),
-            n + 1,  # ldz != N
-            0,  # require_dsyevr
+            n + 1,
+            0,
             ctypes.byref(status),
         )
         assert ret == _JLINALG_EXT_BAD_STRIDE
-
-
-# ---------------------------------------------------------------------------
-# Numerically awkward inputs
-# ---------------------------------------------------------------------------
 
 
 class TestEighDifficultInputs:
@@ -230,10 +216,10 @@ class TestEighDifficultInputs:
     @pytest.mark.parametrize(
         "K",
         [
-            np.array([[3.0, 1.0], [1.0, 5.0]]),  # well-separated
-            np.array([[1.0, 0.5], [0.5, 1.0]]),  # close eigenvalues
-            np.array([[1e-10, 1e-11], [1e-11, 2e-10]]),  # tiny scale
-            np.array([[1e10, 1e9], [1e9, 2e10]]),  # huge scale
+            np.array([[3.0, 1.0], [1.0, 5.0]]),
+            np.array([[1.0, 0.5], [0.5, 1.0]]),
+            np.array([[1e-10, 1e-11], [1e-11, 2e-10]]),
+            np.array([[1e10, 1e9], [1e9, 2e10]]),
         ],
         ids=["well-separated", "close", "tiny-scale", "huge-scale"],
     )
@@ -249,7 +235,6 @@ class TestEighDifficultInputs:
         w, v, _ = eigh(K_copy)
         _assert_reconstruction(K, w, v, 1e-12, "N=2")
         _assert_orthogonality(v, 1e-12, "N=2")
-        # Eigenvalues ascending
         assert w[0] <= w[1] + 1e-14, f"Eigenvalues not ascending: {w}"
 
     def test_clustered_eigenvalues(self) -> None:
@@ -260,8 +245,6 @@ class TestEighDifficultInputs:
         separate are nearly parallel.
         """
         N = 50
-        # Construct a tridiagonal matrix with clustered eigenvalues
-        # Use near-constant diagonal with small off-diagonal perturbation
         d = np.ones(N) + np.arange(N) * 1e-10
         e = np.full(N - 1, 1e-12)
         K = np.diag(d) + np.diag(e, 1) + np.diag(e, -1)
@@ -312,7 +295,6 @@ class TestEighDifficultInputs:
         N = 130
         d = np.linspace(1.0, 10.0, N)
         e = np.full(N - 1, 0.5)
-        # Flip the sign of one off-diagonal entry, halfway along.
         mid = N // 2
         e[mid - 1] = -0.5
         K = np.diag(d) + np.diag(e, 1) + np.diag(e, -1)
@@ -341,11 +323,6 @@ class TestEighDifficultInputs:
 
             orth = np.linalg.norm(V.T @ V - np.eye(N))
             assert orth < 1e-8, f"Orthogonality {orth:.2e} at N={N} (threshold 1e-8)"
-
-
-# ---------------------------------------------------------------------------
-# Vendor dsyevd dispatch tests
-# ---------------------------------------------------------------------------
 
 
 class TestEighVendorDispatch:
@@ -403,7 +380,6 @@ class TestEighVendorDispatch:
         numpy handles the same matrix — proving the input itself is valid.
         """
         N = 100
-        # 5 blocks of 20 with identical eigenvalues within each block
         blocks = []
         for i in range(5):
             rng = np.random.default_rng(i)
@@ -424,8 +400,6 @@ class TestEighVendorDispatch:
             w, v, _ = eigh(K)
         except (RuntimeError, np.linalg.LinAlgError) as e:
             if "convergence failure" in str(e):
-                # Vendor dsyevd failed on degenerate matrix (OpenBLAS).
-                # Verify numpy handles it — the matrix itself is valid.
                 w_np, v_np = np.linalg.eigh(K_orig)
                 recon = v_np @ np.diag(w_np) @ v_np.T
                 rel_err = np.linalg.norm(K_orig - recon) / np.linalg.norm(K_orig)
@@ -452,11 +426,6 @@ class TestEighVendorDispatch:
         assert abs(v[0, 0] - 1.0) < 1e-15
 
 
-# ---------------------------------------------------------------------------
-# LinAlgError contract — convergence failure raises LinAlgError
-# ---------------------------------------------------------------------------
-
-
 class TestEighLinAlgError:
     """Verify eigh raises numpy.linalg.LinAlgError on convergence failure."""
 
@@ -473,14 +442,9 @@ class TestEighLinAlgError:
             eigh(K)
             pytest.fail("eigh should have raised on NaN input")  # pragma: no cover
         except np.linalg.LinAlgError:
-            pass  # correct
+            pass
         except RuntimeError:
             pytest.fail("eigh raised RuntimeError instead of numpy.linalg.LinAlgError")
-
-
-# ---------------------------------------------------------------------------
-# DSYEVR fallback path tests
-# ---------------------------------------------------------------------------
 
 
 class TestEighDsyevrFallback:
@@ -500,13 +464,7 @@ class TestEighDsyevrFallback:
         rel_err = np.linalg.norm(K_orig - recon) / np.linalg.norm(K_orig)
         assert rel_err < 1e-8, f"Reconstruction error {rel_err:.2e}"
 
-        # Eigenvalues ascending
         assert np.all(np.diff(w) >= 0), "Eigenvalues not ascending"
-
-
-# ---------------------------------------------------------------------------
-# driver= plumbing: the memory plan's DSYEVR choice must reach jlinalg_eigh_c
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.skipif(

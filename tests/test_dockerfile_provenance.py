@@ -156,12 +156,12 @@ def test_every_installed_package_is_pinned_or_this_checkout():
     on the command line (which cannot carry a hash) all fail here.
     """
     allowed = re.compile(
-        r"\."  # this checkout
-        r"|/tmp/dist/\*\.whl"  # the wheel built from this checkout
-        r"|-r|/tmp/requirements-(?:container|numpy-mkl|build)\.txt"  # hashed files
-        r"|--[a-z-]+(?:=\S+)?"  # pip flags
-        r"|https://\S+"  # --index-url value
-        r"|/tmp/build-backend|/tmp/dist"  # --target and --wheel-dir values
+        r"\."
+        r"|/tmp/dist/\*\.whl"
+        r"|-r|/tmp/requirements-(?:container|numpy-mkl|build)\.txt"
+        r"|--[a-z-]+(?:=\S+)?"
+        r"|https://\S+"
+        r"|/tmp/build-backend|/tmp/dist"
         r"|PYTHONPATH=/tmp/build-backend"
         r"|RUN|python|-m|pip|install|wheel"
     )
@@ -259,7 +259,7 @@ def test_runtime_stage_sets_writable_workdir_and_hatch_uses_project_root(
     hb = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(hb)
 
-    monkeypatch.chdir(tmp_path)  # outside any git repo
+    monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("SOURCE_DATE_EPOCH", "1700000000")
     assert hb._resolve_build_date(str(ROOT)) == "2023-11-14"
     monkeypatch.delenv("SOURCE_DATE_EPOCH", raising=False)

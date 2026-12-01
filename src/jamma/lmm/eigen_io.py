@@ -46,10 +46,6 @@ EIGEN_MANIFEST_SCHEMA_VERSION = 1
 
 _GENERATION_MARK = ".generation."
 
-# ---------------------------------------------------------------------------
-# .npy sidecar cache helpers (used for text-format files only)
-# ---------------------------------------------------------------------------
-
 
 def _npy_cache_path(txt_path: Path) -> Path:
     """Derive .npy sidecar path from a text file path.

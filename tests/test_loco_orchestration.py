@@ -54,7 +54,6 @@ class TestChromosomeSortKey:
         """'M' is an alias for 'MT' (both are mitochondrial)."""
         chrs = ["1", "M", "MT"]
         result = sorted(chrs, key=chr_sort_key)
-        # M and MT have same sort position; stable sort preserves input order
         assert result == ["1", "M", "MT"]
 
     def test_full_human_karyotype(self):
@@ -115,12 +114,11 @@ class TestYieldLocoMatricesBufferReuse:
         """Each yielded matrix is correct when copied before advancing."""
         S_full, _, n_chr_filtered, K_loco_buf = _loco_fixtures()
 
-        # Reference: copy each matrix as it is yielded (consume-before-advance).
         reference = {
             chr_name: K.copy()
             for chr_name, K in _yield_loco_matrices(
                 S_full,
-                _loco_fixtures()[1],  # fresh S_chr (consumed by iterator)
+                _loco_fixtures()[1],
                 ["1", "2", "3"],
                 n_chr_filtered,
                 n_filtered=30,
@@ -131,7 +129,7 @@ class TestYieldLocoMatricesBufferReuse:
         sequential_results = {}
         for chr_name, K_loco in _yield_loco_matrices(
             S_full,
-            _loco_fixtures()[1],  # fresh S_chr
+            _loco_fixtures()[1],
             ["1", "2", "3"],
             n_chr_filtered,
             n_filtered=30,

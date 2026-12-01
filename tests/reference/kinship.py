@@ -71,7 +71,7 @@ def _filter_snps(
     n_filtered = int(np.sum(snp_mask))
 
     if n_filtered == 0:
-        return genotypes[:, :0], 0, n_snps  # Empty array
+        return genotypes[:, :0], 0, n_snps
 
     return genotypes[:, snp_mask], n_filtered, n_snps
 

@@ -113,11 +113,6 @@ def _dense_projected(case: _Case, snp: int, lam: float) -> tuple[float, float, f
     return float(level[c, c]), float(level[c, c + 1]), float(level[c + 1, c + 1])
 
 
-# ---------------------------------------------------------------------------
-# 1. AbIndex.abIndex_image, abIndex_comm, n_index_eq
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize("n_cvt", range(1, 21))
 def test_ab_index_is_a_symmetric_bijection_onto_n_index(n_cvt: int) -> None:
     cols = n_cvt + 2
@@ -130,11 +125,6 @@ def test_ab_index_is_a_symmetric_bijection_onto_n_index(n_cvt: int) -> None:
     for a in range(1, cols + 1):
         for b in range(1, cols + 1):
             assert get_ab_index(a, b, n_cvt) == get_ab_index(b, a, n_cvt)
-
-
-# ---------------------------------------------------------------------------
-# 2. Pab.pab_succ + resid_spec + Rotation.pab_row0_eq_dense
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("seed", SEEDS)
@@ -175,10 +165,6 @@ def test_calc_pab_equals_dense_projector_at_every_level(
                         expected, rel=RTOL, abs=floor
                     ), f"{name} level {p} pair ({a}, {b})"
 
-
-# ---------------------------------------------------------------------------
-# 3. Rotation.logdet_hMat (NumPy) and Logdet.logdetKernel_eq_sum_log (C)
-# ---------------------------------------------------------------------------
 
 # n > 64 so the C kernel's `(i & 60) == 60` renormalisation runs, and
 # n % 4 != 0 so its scalar tail loop runs too.
@@ -271,11 +257,6 @@ def test_native_likelihoods_match_dense_logdet_and_projector(
         assert reml["ses"][snp] == pytest.approx(oracle["se"], rel=RTOL)
 
 
-# ---------------------------------------------------------------------------
-# 4. Profile.gaussLogL_at_argmax, gaussLogL_le_profiled
-# ---------------------------------------------------------------------------
-
-
 def _gauss_logl(m: int, q: float, sigma2: float) -> float:
     """Gaussian log-likelihood of m residuals with sum of squares q."""
     return -0.5 * m * np.log(2.0 * np.pi * sigma2) - q / (2.0 * sigma2)
@@ -292,11 +273,6 @@ def test_profiled_logl_is_the_gaussian_maximum_over_sigma2(m: int, q: float) -> 
     assert profiled == pytest.approx(_gauss_logl(m, q, argmax), abs=1e-12 * scale)
     for factor in (0.5, 0.9, 1.1, 2.0, 10.0):
         assert _gauss_logl(m, q, argmax * factor) < profiled
-
-
-# ---------------------------------------------------------------------------
-# 5. Stats.px_yy_eq, waldF_eq_beta_sq_div_var, waldF_eq_r2
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("seed", SEEDS)
@@ -318,21 +294,14 @@ def test_wald_statistics_satisfy_the_r2_identities(
     px_yy = pab[:, n_cvt + 1, table.idx_yy]
     r2 = p_xy**2 / (p_xx * p_yy)
 
-    # r² stays well below 1 here, so P_YY - P_XY²/P_XX has no cancellation.
     np.testing.assert_allclose(px_yy, p_yy - p_xy**2 / p_xx, rtol=RTOL)
     # safe_sqrt only takes |var| for |var| < 1e-3, which is the identity on a
     # positive variance, so SE is sqrt(Px_YY / (df P_XX)) on every SNP.
     np.testing.assert_allclose((betas / ses) ** 2, df * r2 / (1.0 - r2), rtol=RTOL)
-    # And the Pab the function reads matches the dense projector.
     for snp in range(case.G.shape[1]):
         dense_xx, dense_xy, dense_yy = _dense_projected(case, snp, lam)
         dense_r2 = dense_xy**2 / (dense_xx * dense_yy)
         assert r2[snp] == pytest.approx(dense_r2, rel=RTOL, abs=1e-14)
-
-
-# ---------------------------------------------------------------------------
-# 6. Stats.scoreF_eq_r2, scoreF_le_n
-# ---------------------------------------------------------------------------
 
 
 def _score_case(seed: int, n_cvt: int) -> _Case:
@@ -359,12 +328,11 @@ def test_score_f_is_n_r2_and_at_most_n(seed: int, n_cvt: int) -> None:
         p_xx, p_xy, p_yy = _dense_projected(case, snp, lam)
         f_dense[snp] = case.n * p_xy**2 / (p_xx * p_yy)
     assert np.all(f_dense <= case.n)
-    assert f_dense[-1] > 0.99 * case.n  # the near-collinear SNP is at the bound
+    assert f_dense[-1] > 0.99 * case.n
 
     # Cephes betainc against scipy's F survival function: 1e-8 is the
     # documented p-value agreement (tests/test_likelihood_numpy.py header).
     np.testing.assert_allclose(p_score, f_dist.sf(f_dense, 1, df), rtol=1e-8)
-    # F ≤ n, so no p-value can drop below the one at F = n.
     assert np.all(p_score >= f_dist.sf(case.n, 1, df) * (1 - 1e-8))
 
 
@@ -388,11 +356,6 @@ def test_native_score_f_is_n_r2(n_cvt: int) -> None:
     np.testing.assert_allclose(result["p_scores"], f_dist.sf(f_dense, 1, df), rtol=1e-8)
 
 
-# ---------------------------------------------------------------------------
-# 7. LRT: logl_H1 - logl_H0 = -½ n log(1 - r²) ≥ 0 at a shared λ
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize("seed", SEEDS)
 @pytest.mark.parametrize("n_cvt", N_CVTS)
 @pytest.mark.parametrize("lam", LAMBDAS)
@@ -414,13 +377,7 @@ def test_mle_with_genotype_never_below_null_at_shared_lambda(
     p_xy = pab[:, n_cvt, table.idx_xy]
     p_yy = pab[:, n_cvt, table.idx_yy]
     gain = -0.5 * case.n * np.log1p(-(p_xy**2) / (p_xx * p_yy))
-    # The difference of two O(n) log-likelihoods: absolute rounding floor.
     np.testing.assert_allclose(logl_h1 - logl_h0, gain, rtol=RTOL, atol=1e-11)
-
-
-# ---------------------------------------------------------------------------
-# 8. Centred (-gk 1) kinship: symmetric PSD Gram matrix with K·1 = 0
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("seed", SEEDS)
@@ -441,14 +398,7 @@ def test_centered_kinship_is_psd_with_zero_row_sums(seed: int, tmp_path: Path) -
     np.testing.assert_allclose(K, K.T, rtol=0, atol=1e-15 * scale)
     eigenvalues = np.linalg.eigvalsh(K)
     assert eigenvalues.min() >= -1e-12 * eigenvalues.max()
-    # Each centred, mean-imputed column sums to zero, so K·1 = X_c(X_cᵀ1)/p = 0
-    # up to n additions of O(scale) terms.
     np.testing.assert_allclose(K @ np.ones(n_samples), 0.0, atol=1e-12 * scale)
-
-
-# ---------------------------------------------------------------------------
-# 9. REML is invariant to centring K when W holds an intercept; MLE is not
-# ---------------------------------------------------------------------------
 
 
 def _logls_through_jamma(
@@ -484,7 +434,6 @@ def test_reml_is_invariant_to_centring_kinship_and_mle_is_not(
     reml_raw, mle_raw = _logls_through_jamma(case, case.kinship, lambdas)
     reml_centred, mle_centred = _logls_through_jamma(case, centred, lambdas)
 
-    # Two different eigenbases: each side carries ~n·eps·cond rounding.
     np.testing.assert_allclose(reml_centred, reml_raw, rtol=RTOL)
     # MLE has no log det(WᵀH⁻¹W) term to absorb the change in log det H, so the
     # same inputs must separate it by far more than the REML tolerance; this is

@@ -97,11 +97,6 @@ def _kinship(dataset: GenotypeDataset, rows: np.ndarray, **kwargs) -> np.ndarray
     )
 
 
-# --------------------------------------------------------------------------
-# Dataset statistics
-# --------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize("bit_depth", [1, 8, 16])
 def test_dataset_stats_info_equals_oracle(tmp_path: Path, bit_depth: int):
     files = _write(tmp_path, bit_depth)
@@ -142,11 +137,6 @@ def test_plink_info_is_one(asymmetric_plink: Path):
         np.testing.assert_array_equal(block.info(), np.ones(len(block.columns)))
         np.testing.assert_array_equal(block.stats().info, np.ones(len(block.columns)))
         block.dosages()
-
-
-# --------------------------------------------------------------------------
-# Kinship pass
-# --------------------------------------------------------------------------
 
 
 def test_kinship_info_filter_keeps_exactly_oracle_survivors(tmp_path: Path):
@@ -232,11 +222,6 @@ def test_plink_loco_stats_info_is_one(asymmetric_plink: Path):
     )
     next(iter(stream))
     np.testing.assert_array_equal(stream.snp_stats.info, np.ones(dataset.n_variants))
-
-
-# --------------------------------------------------------------------------
-# Association selection
-# --------------------------------------------------------------------------
 
 
 def test_association_selection_keeps_exactly_oracle_survivors(tmp_path: Path):

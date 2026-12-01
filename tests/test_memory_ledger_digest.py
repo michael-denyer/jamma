@@ -192,7 +192,7 @@ def _price_rows() -> list[list]:
     )
     for dispatch, mode, n, extra, n_snps, (chunk, buffers), n_cvt, group, kin in grid:
         if buffers > 1 and not dispatch.is_native:
-            continue  # LmmChunkPlan pipelines native dispatch paths only
+            continue
         plan = _price_plan(
             dispatch, mode, n, extra, n_snps, chunk, buffers, n_cvt, group, kin
         )

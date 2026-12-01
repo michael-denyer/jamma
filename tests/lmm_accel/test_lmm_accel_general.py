@@ -53,7 +53,6 @@ def test_general_ncvt_workspace_lifecycle(synthetic_covariate_data_ncvt2):
     r1 = accel.require().compute_lmm_chunk_c(ws, utg_t[:mid], 1)
     assert r1["lambdas"].shape == (mid,)
 
-    # Reuse the same workspace for the second chunk.
     r2 = accel.require().compute_lmm_chunk_c(ws, utg_t[mid:], 1)
     assert r2["lambdas"].shape == (n_snps - mid,)
 

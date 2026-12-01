@@ -2,7 +2,7 @@
 
 | Target | Source and integer domain | Property | Verdict |
 |---|---|---|---|
-| Chunk buffer slot | `chunk_runner_numpy.py:304-305`, Python unbounded nonnegative counter and positive buffer count | Modulo slot is in bounds; adjacent counters use different slots when buffers >= 2 | Proved |
+| Chunk buffer slot | `chunk_runner_numpy.py:302-303`, Python unbounded nonnegative counter and positive buffer count | Modulo slot is in bounds; adjacent counters use different slots when buffers >= 2 | Proved |
 | Matrix blocks | `_native_matrix_writer.py:48-52`, Python unbounded rows >= 0, columns > 0 and requested workers > 0 | Positive row block, contiguous clipped slices, strictly decreasing remainder, byte capacity bound, worker and buffer caps | Proved |
 
 ## Assumptions

@@ -161,7 +161,6 @@ def tiny_reml_peak():
     eigenvalues[np.abs(eigenvalues) < 1e-10] = 0.0
     UtW = np.ascontiguousarray(eigenvectors.T @ np.ones((50, 1)))
     Uty = np.ascontiguousarray(eigenvectors.T @ read_fam_phenotypes(SYNTHETIC.fam)[:50])
-    # This is association row 120 after filtering, the smallest interior peak.
     genotype = analysed[:, keep][:, 120]
     genotype = np.where(np.isnan(genotype), np.nanmean(genotype), genotype)
     Utg = np.ascontiguousarray(eigenvectors.T @ genotype)

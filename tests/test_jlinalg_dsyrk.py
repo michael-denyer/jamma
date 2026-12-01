@@ -32,20 +32,10 @@ def _dsyrk_numpy(
     return _dsyrk.numpy_impl(X, out=out, beta=beta)
 
 
-# ---------------------------------------------------------------------------
-# Helper: reference implementations
-# ---------------------------------------------------------------------------
-
-
 def _reference_dsyrk(X: np.ndarray) -> np.ndarray:
     """Reference dsyrk: compute X @ X.T via np.dot."""
     X64 = X.astype(np.float64, copy=False)
     return np.dot(X64, X64.T)
-
-
-# ---------------------------------------------------------------------------
-# TestDsyrkCorrectness — BL3-05
-# ---------------------------------------------------------------------------
 
 
 class TestDsyrkCorrectness:
@@ -100,7 +90,6 @@ class TestDsyrkCorrectness:
         result = dsyrk(X)
         expected = _reference_dsyrk(X)
         assert result.dtype == np.float64
-        # Use rtol=1e-5 for float32 → float64 promotion (float32 precision ~7 digits)
         npt.assert_allclose(result, expected, rtol=1e-5)
 
     def test_identity_input(self) -> None:
@@ -122,11 +111,6 @@ class TestDsyrkCorrectness:
         result = dsyrk(X)
         expected = np.sum(X**2).reshape(1, 1)
         npt.assert_allclose(result, expected, rtol=1e-12)
-
-
-# ---------------------------------------------------------------------------
-# TestDsyrkSymmetry — BL3-06
-# ---------------------------------------------------------------------------
 
 
 class TestDsyrkSymmetry:
@@ -165,11 +149,6 @@ class TestDsyrkSymmetry:
                 result.T,
                 err_msg=f"dsyrk not symmetric for N={N}, K={K}",
             )
-
-
-# ---------------------------------------------------------------------------
-# TestDsyrkBoundary — packing buffer boundary sizes
-# ---------------------------------------------------------------------------
 
 
 class TestDsyrkBoundary:
@@ -258,11 +237,6 @@ class TestDsyrkBoundary:
         npt.assert_allclose(result, expected, rtol=1e-10)
 
 
-# ---------------------------------------------------------------------------
-# TestDsyrkZero — zero-dimension edge cases
-# ---------------------------------------------------------------------------
-
-
 class TestDsyrkZero:
     """Zero-dimension edge cases for dsyrk."""
 
@@ -300,11 +274,6 @@ class TestDsyrkZero:
             result = _jlinalg.dsyrk(X)
             npt.assert_array_equal(result, expected)
             del result
-
-
-# ---------------------------------------------------------------------------
-# TestDsyrkValidation — input validation
-# ---------------------------------------------------------------------------
 
 
 class TestDsyrkValidation:
@@ -465,11 +434,6 @@ class TestDsyrkOutput:
             _jlinalg.dsyrk(np.ones((4, 2)), beta=2.0)
 
 
-# ---------------------------------------------------------------------------
-# TestDsyrkFallback — explicit fallback path tests
-# ---------------------------------------------------------------------------
-
-
 class TestDsyrkFallback:
     """Test the NumPy fallback dsyrk (``_dsyrk_numpy``) directly.
 
@@ -512,7 +476,7 @@ class TestDsyrkFallback:
         rng = np.random.default_rng(1234 + n)
         X = np.ascontiguousarray(rng.standard_normal((n, 7)))
         initial = rng.standard_normal((n, n))
-        initial = initial + initial.T  # dsyrk's out contract assumes symmetry
+        initial = initial + initial.T
 
         out = initial.copy()
         result = _dsyrk_numpy(X, out=out, beta=1.0)
@@ -547,11 +511,6 @@ class TestDsyrkFallback:
         """Fallback reports dimensionality before shape mismatch."""
         with pytest.raises(ValueError, match="2-D"):
             _dsyrk_numpy(np.ones((3, 2)), out=np.empty(3, dtype=np.float64))
-
-
-# ---------------------------------------------------------------------------
-# TestDsyrkThreadSafety — OMP_NUM_THREADS=1 vs 4 bitwise identity
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.skipif(
@@ -618,11 +577,6 @@ class TestDsyrkThreadSafety:
                 "This indicates a thread-safety bug in the dsyrk implementation."
             ),
         )
-
-
-# ---------------------------------------------------------------------------
-# TestDsyrkThroughput — benchmark scaffold (skipped without C extension)
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.skipif(

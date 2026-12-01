@@ -99,14 +99,12 @@ class TestSnpStatsC:
     def test_hwe_counts(self, genotypes_f32):
         ref = _python_reference(genotypes_f32, compute_hwe=True)
         _, _, _, naa, nab, nbb = self._call(genotypes_f32, compute_hwe=True)
-        # compute_hwe=True must populate all three count arrays.
         assert naa is not None
         assert nab is not None
         assert nbb is not None
         np.testing.assert_array_equal(naa, ref["n_aa"])
         np.testing.assert_array_equal(nab, ref["n_ab"])
         np.testing.assert_array_equal(nbb, ref["n_bb"])
-        # HWE counts sum to n_valid
         n_valid = genotypes_f32.shape[0] - np.sum(np.isnan(genotypes_f32), axis=0)
         np.testing.assert_array_equal(naa + nab + nbb, n_valid)
 
@@ -231,7 +229,7 @@ class TestSnpStatsErrorPaths:
         import sys
 
         data = np.zeros((4, 5), dtype=np.float64)
-        means, miss, vari, _, _, _ = self._outs(2)  # undersized -> always rejects
+        means, miss, vari, _, _, _ = self._outs(2)
 
         def counts():
             return (
@@ -328,7 +326,7 @@ def test_hard_call_mean_is_correctly_rounded_whatever_the_first_genotype():
 
     rng = np.random.default_rng(11)
     data = rng.integers(0, 3, size=(1940, 40)).astype(np.float64)
-    data[0] = rng.integers(1, 3, size=40)  # a nonzero first genotype
+    data[0] = rng.integers(1, 3, size=40)
     data[::17, 3] = np.nan
     boundary = np.zeros(100)
     boundary[:10] = 1.0  # MAF exactly 0.05, first sample a het

@@ -43,7 +43,7 @@ def compile_extension(verbose: bool = False) -> bool:
     """
     return _compile(
         JLINALG_SPEC,
-        Path(__file__).parents[1],  # the installed jamma/ package directory
+        Path(__file__).parents[1],
         BuildReport.to_stream(sys.stderr, verbose=verbose),
         dev_mode=True,
     )

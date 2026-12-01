@@ -80,7 +80,7 @@ def _parse_chunk_to_memmap(task: MatrixReadTask) -> None:
 
         mm = task.matrix.open("r+")
         mm[task.start_row : task.start_row + chunk.shape[0], :] = chunk
-        del mm  # release memmap reference
+        del mm
     except MemoryError:
         raise  # Let parent process handle OOM directly
     except Exception as e:
@@ -159,7 +159,7 @@ def _scan_chunk_boundaries(
             if target >= file_size:
                 break
             f.seek(target)
-            f.readline()  # advance past next newline boundary
+            f.readline()
             chunk_end = f.tell()
 
             rows_in_chunk = _count_data_lines_between(f, chunk_start, chunk_end)
@@ -234,7 +234,7 @@ def read_matrix_parallel(
 
     with temp_dir_beside(path, prefix=".jamma_mread_") as tmp_dir:
         memmap = MemmapRef(str(tmp_dir / "matrix.dat"), (n_rows, n_cols), "float64")
-        memmap.open("w+")  # create the zero-filled file workers reopen r+
+        memmap.open("w+")
 
         run_spawn_pool(
             _parse_chunk_to_memmap,

@@ -192,7 +192,6 @@ def test_build_warnings_reach_the_log_as_warnings(monkeypatch, capsys):
     _patch_compile_extension(monkeypatch, _compile)
     monkeypatch.delitem(sys.modules, sys_key, raising=False)
 
-    # Route loguru to stderr so capsys can observe it.
     sink_id = _logger.add(sys.stderr, level="WARNING")
     try:
         result = _recompile(
@@ -226,14 +225,12 @@ def test_concurrent_recompiles_serialize(monkeypatch, tmp_path):
 
     import jamma._native as recompile_mod
 
-    # All threads share one lock file — the invariant under test.
     shared_lock = tmp_path / "shared.lock"
     monkeypatch.setattr(recompile_mod, "_lock_path_for", lambda key: shared_lock)
 
     n_workers = 8
     critical_sleep_s = 0.1
 
-    # Record (enter_ns, exit_ns) per call.
     intervals: list[tuple[int, int]] = []
     intervals_lock = threading.Lock()
 
@@ -279,8 +276,6 @@ def test_concurrent_recompiles_serialize(monkeypatch, tmp_path):
         f"compile_extension must run {n_workers} times, got {len(intervals)}"
     )
 
-    # Observable invariant: no two intervals overlap. Sort by enter time
-    # and check each subsequent enter is >= previous exit.
     intervals.sort()
     for i in range(1, len(intervals)):
         prev_exit = intervals[i - 1][1]
@@ -306,8 +301,6 @@ def test_concurrent_recompiles_fail_without_lock(monkeypatch, tmp_path):
     shared_lock = tmp_path / "shared.lock"
     monkeypatch.setattr(recompile_mod, "_lock_path_for", lambda key: shared_lock)
 
-    # Replace _file_lock with a no-op context manager — simulates a broken
-    # lock implementation.
     @contextlib.contextmanager
     def _no_op_lock(_path):
         yield
@@ -374,7 +367,7 @@ def test_lock_path_for_installed_package_lives_in_package_dir(monkeypatch):
 
     Uses the ``jamma.core`` package — always present in-tree and packaged.
     """
-    monkeypatch.undo()  # drop the autouse _lock_path_for patch
+    monkeypatch.undo()
 
     from jamma._native import _lock_path_for
 
@@ -488,9 +481,6 @@ def test_lock_skipped_when_sibling_recompiled(monkeypatch, tmp_path):
         "compile_extension must be skipped when sibling process already "
         f"rebuilt the .so, but it was called {compile_calls[0]} time(s)"
     )
-
-
-# --- WARNING-level logging on load failure (surface reason, not silence it) ---
 
 
 def _fake_build_spec(*, output_stem, sys_module_key, fallback_label, required_attrs=()):
@@ -621,7 +611,6 @@ def test_recompile_builds_from_the_directory_holding_the_sources(
         return False
 
     _patch_compile_extension(monkeypatch, _record)
-    # A loaded entry skips the post-lock sibling probe, so the build always runs.
     monkeypatch.setitem(sys.modules, spec.sys_module_key, type(sys)("stale"))
 
     auto_recompile_c_extension(spec)
@@ -664,7 +653,6 @@ def test_rebuild_after_stale_abi_load_falls_back_and_asks_for_restart(
         def exec_module(self, module):
             pass
 
-    # The forced fallback returns before the import this test drives.
     monkeypatch.delenv("JAMMA_FORCE_NUMPY_FALLBACK", raising=False)
     monkeypatch.setattr(sys, "meta_path", [_ExtensionCache(), *sys.meta_path])
     monkeypatch.delitem(sys.modules, sys_key, raising=False)
@@ -718,7 +706,6 @@ def test_runtime_rebuild_never_targets_the_build_host(monkeypatch, tmp_path):
         ),
     )
     monkeypatch.delenv("CFLAGS", raising=False)
-    # A loaded module skips the post-lock probe for a sibling's rebuild.
     monkeypatch.setitem(
         sys.modules, LMM_ACCEL_SPEC.sys_module_key, type(sys)("stale_accel")
     )

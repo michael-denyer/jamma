@@ -104,13 +104,10 @@ def calc_wald_test(
     index_xx = get_ab_index(n_cvt + 1, n_cvt + 1, n_cvt)
     index_xy = get_ab_index(n_cvt + 2, n_cvt + 1, n_cvt)
 
-    # Extract Pab values at the appropriate projection level
-    # After projecting out n_cvt covariates (row index = n_cvt, 0-based)
     P_yy = Pab[n_cvt, index_yy]
     P_xx = Pab[n_cvt, index_xx]
     P_xy = Pab[n_cvt, index_xy]
 
-    # After projecting out covariates AND genotype (row index = n_cvt+1, 0-based)
     Px_yy = Pab[n_cvt + 1, index_yy]
 
     # Guard against degenerate cases (matches GEMMA behavior)
@@ -122,16 +119,10 @@ def calc_wald_test(
     if Px_yy >= 0.0 and Px_yy < P_YY_FLOOR:
         Px_yy = P_YY_FLOOR
 
-    # Compute effect size and standard error
-    # Use safe_sqrt to handle edge cases where 1/(tau*P_xx) could be slightly negative
-    # due to numerical issues (matches GEMMA's safe_sqrt behavior)
     beta = P_xy / P_xx
     tau = float(df) / Px_yy
     se = safe_sqrt(1.0 / (tau * P_xx))
 
-    # Compute F-statistic and p-value
-    # F = (SSR_reduced - SSR_full) / (df_reduced - df_full) / (SSR_full / df_full)
-    # For single SNP: F = (P_yy - Px_yy) * tau
     f_stat = (P_yy - Px_yy) * tau
     p_wald = f_sf(f_stat, 1.0, float(df))
 
@@ -156,11 +147,9 @@ def calc_lrt_test(
     """
     lrt_stat = 2.0 * (logl_H1 - logl_H0)
 
-    # Guard against negative statistic (numerical artifact)
     if lrt_stat < 0:
         return 1.0
 
-    # Chi-squared survival function with df=1
     p_lrt = chi2_sf(lrt_stat)
 
     return float(p_lrt)
@@ -201,29 +190,22 @@ def calc_score_test(
     # KEY DIFFERENCE FROM WALD: Extract at projection level n_cvt (NOT n_cvt+1)
     # Score test extracts values BEFORE projecting out genotype
     # This is the fundamental difference between Score and Wald tests
-    P_yy = Pab[n_cvt, index_yy]  # y'Py after projecting out covariates only
-    P_xx = Pab[n_cvt, index_xx]  # x'Px after projecting out covariates only
-    P_xy = Pab[n_cvt, index_xy]  # x'Py after projecting out covariates only
+    P_yy = Pab[n_cvt, index_yy]
+    P_xx = Pab[n_cvt, index_xx]
+    P_xy = Pab[n_cvt, index_xy]
 
-    # Px_yy for beta/se computation (after projecting out covariates AND genotype)
     Px_yy = Pab[n_cvt + 1, index_yy]
 
-    # Guard against degenerate cases
-    # P_xx <= 0 means SNP has no variance after projection (constant genotype)
     if P_xx <= 0.0:
         return float("nan"), float("nan"), float("nan")
 
     if Px_yy >= 0.0 and Px_yy < P_YY_FLOOR:
         Px_yy = P_YY_FLOOR
 
-    # Compute beta and se (informational only for Score test)
     beta = P_xy / P_xx
     tau = float(df) / Px_yy
     se = safe_sqrt(1.0 / (tau * P_xx))
 
-    # Score test statistic: F = n * P_xy^2 / (P_yy * P_xx)
-    # This is derived from the Score statistic: U^2 / Var(U)
-    # where U = x'(y - Xb_0) is the score under null hypothesis
     f_stat = float(ni_test) * (P_xy * P_xy) / (P_yy * P_xx)
     p_score = f_sf(f_stat, 1.0, float(df))
 

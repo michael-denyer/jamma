@@ -62,11 +62,6 @@ def _reference_dgemm(
     )
 
 
-# ---------------------------------------------------------------------------
-# TestDgemmCorrectness
-# ---------------------------------------------------------------------------
-
-
 class TestDgemmCorrectness:
     """Basic correctness tests for dgemm vs NumPy matmul reference."""
 
@@ -132,21 +127,11 @@ class TestDgemmCorrectness:
 
     def test_known_result(self) -> None:
         """Hand-computed 2x3 @ 3x2 product."""
-        # A = [[1, 2, 3], [4, 5, 6]]
-        # B = [[7, 8], [9, 10], [11, 12]]
-        # C = [[1*7+2*9+3*11, 1*8+2*10+3*12],
-        #      [4*7+5*9+6*11, 4*8+5*10+6*12]]
-        #   = [[58, 64], [139, 154]]
         A = np.array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
         B = np.array([[7.0, 8.0], [9.0, 10.0], [11.0, 12.0]])
         result = dgemm(A, B)
         expected = np.array([[58.0, 64.0], [139.0, 154.0]])
         npt.assert_array_equal(result, expected)
-
-
-# ---------------------------------------------------------------------------
-# TestDgemmContract — properties any dgemm implementation must uphold
-# ---------------------------------------------------------------------------
 
 
 class TestDgemmContract:
@@ -236,11 +221,6 @@ class TestDgemmContract:
         assert len(messages) == 1, f"backends disagree on message: {messages}"
 
 
-# ---------------------------------------------------------------------------
-# TestDgemmZeroDimension — empty matrix edge cases
-# ---------------------------------------------------------------------------
-
-
 class TestDgemmZeroDimension:
     """Zero-dimension edge cases: M=0, N=0, K=0.
 
@@ -272,11 +252,6 @@ class TestDgemmZeroDimension:
         assert result.shape == (3, 5)
         assert result.dtype == np.float64
         npt.assert_array_equal(result, np.zeros((3, 5)))
-
-
-# ---------------------------------------------------------------------------
-# TestDgemmBoundary (BL3-08 — packing buffer overrun pitfall)
-# ---------------------------------------------------------------------------
 
 
 class TestDgemmBoundary:
@@ -367,11 +342,6 @@ class TestDgemmBoundary:
         npt.assert_allclose(result, expected, rtol=1e-10)
 
 
-# ---------------------------------------------------------------------------
-# TestDgemmTranspose (BL3-04)
-# ---------------------------------------------------------------------------
-
-
 class TestDgemmTranspose:
     """Transpose variant tests: NN, TN, NT, TT.
 
@@ -398,9 +368,7 @@ class TestDgemmTranspose:
     def test_tn(self, m: int, n: int, k: int) -> None:
         """TN: op(A)=A.T @ B where A is (k x m), so op(A) is (m x k)."""
         rng = np.random.default_rng(800 + m * 1000 + n * 10 + k)
-        A_T_shape = rng.standard_normal(
-            (k, m)
-        )  # shape (k, m) — will be transposed by dgemm
+        A_T_shape = rng.standard_normal((k, m))
         B = rng.standard_normal((k, n))
         result = dgemm(A_T_shape, B, transa="T", transb="N")
         expected = _reference_dgemm(A_T_shape, B, transa="T", transb="N")
@@ -411,9 +379,7 @@ class TestDgemmTranspose:
         """NT: A @ op(B)=B.T where B is (n x k), so op(B) is (k x n)."""
         rng = np.random.default_rng(900 + m * 1000 + n * 10 + k)
         A = rng.standard_normal((m, k))
-        B_T_shape = rng.standard_normal(
-            (n, k)
-        )  # shape (n, k) — will be transposed by dgemm
+        B_T_shape = rng.standard_normal((n, k))
         result = dgemm(A, B_T_shape, transa="N", transb="T")
         expected = _reference_dgemm(A, B_T_shape, transa="N", transb="T")
         npt.assert_allclose(result, expected, rtol=1e-10)
@@ -427,11 +393,6 @@ class TestDgemmTranspose:
         result = dgemm(A_T_shape, B_T_shape, transa="T", transb="T")
         expected = _reference_dgemm(A_T_shape, B_T_shape, transa="T", transb="T")
         npt.assert_allclose(result, expected, rtol=1e-10)
-
-
-# ---------------------------------------------------------------------------
-# Throughput benchmark (skipped if no C extension)
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.skipif(
@@ -494,11 +455,6 @@ def test_dgemm_throughput() -> None:
         f"{blas_backend}: ratio={ratio:.3f}, jlinalg={gflops_jlinalg:.1f} GFLOPS, "
         f"numpy={gflops_numpy:.1f} GFLOPS"
     )
-
-
-# ---------------------------------------------------------------------------
-# TestDgemmValidation — input validation edge cases
-# ---------------------------------------------------------------------------
 
 
 class TestDgemmValidation:
@@ -583,15 +539,10 @@ class TestDgemmValidation:
         rng = np.random.default_rng(88)
         A_full = rng.standard_normal((100, 30))
         B = rng.standard_normal((30, 40))
-        A_strided = A_full[::2, :]  # non-contiguous
+        A_strided = A_full[::2, :]
         result = dgemm(A_strided, B)
         expected = A_strided @ B
         npt.assert_allclose(result, expected, rtol=1e-12)
-
-
-# ---------------------------------------------------------------------------
-# TestDgemmFallback — explicit fallback path tests
-# ---------------------------------------------------------------------------
 
 
 class TestDgemmFallback:
@@ -610,7 +561,7 @@ class TestDgemmFallback:
     def test_fallback_transpose_tn(self) -> None:
         """Fallback TN matches reference."""
         rng = np.random.default_rng(77)
-        A = rng.standard_normal((20, 30))  # physical (K, M), op(A) = (M, K)
+        A = rng.standard_normal((20, 30))
         B = rng.standard_normal((20, 25))
         npt.assert_allclose(
             _dgemm_numpy(A, B, transa="T"),
@@ -622,7 +573,7 @@ class TestDgemmFallback:
         """Fallback NT matches reference."""
         rng = np.random.default_rng(77)
         A = rng.standard_normal((30, 20))
-        B = rng.standard_normal((25, 20))  # physical (N, K), op(B) = (K, N)
+        B = rng.standard_normal((25, 20))
         npt.assert_allclose(
             _dgemm_numpy(A, B, transb="T"),
             _reference_dgemm(A, B, transb="T"),
@@ -691,11 +642,6 @@ class TestDgemmFallback:
             _dgemm_numpy(A, B, out=out_1d)
 
 
-# ---------------------------------------------------------------------------
-# TestDgemmOutParameter — out= preallocated buffer support
-# ---------------------------------------------------------------------------
-
-
 class TestDgemmOutParameter:
     """Tests for dgemm out= parameter: write into caller-provided buffer."""
 
@@ -736,14 +682,12 @@ class TestDgemmOutParameter:
         big_buf = np.full((100, 80), 999.0, dtype=np.float64)
         result = dgemm(A_sub, B, out=big_buf[:30, :])
         npt.assert_allclose(result, A_sub @ B, rtol=1e-12)
-        # Data beyond the slice must be untouched
         npt.assert_array_equal(big_buf[30:, :], 999.0)
 
     def test_dgemm_out_transpose_variants(self) -> None:
         """out= works for all 4 transpose combos (NN, TN, NT, TT)."""
         rng = np.random.default_rng(1005)
 
-        # NN: A(50,100) @ B(100,80) -> (50,80)
         A_nn = rng.standard_normal((50, 100))
         B_nn = rng.standard_normal((100, 80))
         out_nn = np.empty((50, 80), dtype=np.float64)
@@ -751,7 +695,6 @@ class TestDgemmOutParameter:
         assert r is out_nn
         npt.assert_allclose(r, A_nn @ B_nn, rtol=1e-12)
 
-        # TN: A(100,50).T @ B(100,80) -> (50,80)
         A_tn = rng.standard_normal((100, 50))
         B_tn = rng.standard_normal((100, 80))
         out_tn = np.empty((50, 80), dtype=np.float64)
@@ -759,7 +702,6 @@ class TestDgemmOutParameter:
         assert r is out_tn
         npt.assert_allclose(r, A_tn.T @ B_tn, rtol=1e-12)
 
-        # NT: A(50,100) @ B(80,100).T -> (50,80)
         A_nt = rng.standard_normal((50, 100))
         B_nt = rng.standard_normal((80, 100))
         out_nt = np.empty((50, 80), dtype=np.float64)
@@ -767,7 +709,6 @@ class TestDgemmOutParameter:
         assert r is out_nt
         npt.assert_allclose(r, A_nt @ B_nt.T, rtol=1e-12)
 
-        # TT: A(100,50).T @ B(80,100).T -> (50,80)
         A_tt = rng.standard_normal((100, 50))
         B_tt = rng.standard_normal((80, 100))
         out_tt = np.empty((50, 80), dtype=np.float64)

@@ -255,11 +255,8 @@ def calc_pab(
     table = build_index_table(n_cvt)
     Pab = np.zeros((n_cvt + 2, table.n_index), dtype=np.float64)
 
-    # Row 0: Vectorized weighted dot products
     Pab[0, :] = Hi_eval @ Uab
 
-    # Rows 1 to n_cvt+1: Recursive projection, the same walk as
-    # uab._fill_pab_recursion
     for p in range(1, n_cvt + 2):
         for _a, _b, index_ab, index_aw, index_bw, index_ww in table.pab_recursion[p]:
             ps_ab = Pab[p - 1, index_ab]

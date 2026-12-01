@@ -74,11 +74,10 @@ class TestSearchsortedChunkFilter:
         """SNPs partially overlap with chunk range."""
         snp_indices = np.array([2, 5, 8, 12, 15])
         _assert_filters_equal(snp_indices, file_start=4, file_end=10)
-        # Expected: SNPs 5, 8 are in [4, 10)
 
         fast_local, fast_col = searchsorted_chunk_filter(snp_indices, 4, 10)
-        np.testing.assert_array_equal(fast_local, [1, 2])  # positions of 5, 8
-        np.testing.assert_array_equal(fast_col, [1, 4])  # 5-4=1, 8-4=4
+        np.testing.assert_array_equal(fast_local, [1, 2])
+        np.testing.assert_array_equal(fast_col, [1, 4])
 
     def test_no_overlap(self):
         """No SNPs fall within the chunk range."""
@@ -113,7 +112,7 @@ class TestSearchsortedChunkFilter:
         _assert_filters_equal(snp_indices, file_start=5, file_end=10)
 
         fast_local, fast_col = searchsorted_chunk_filter(snp_indices, 5, 10)
-        np.testing.assert_array_equal(fast_local, [0])  # only SNP 5
+        np.testing.assert_array_equal(fast_local, [0])
         np.testing.assert_array_equal(fast_col, [0])
 
     def test_empty_snp_indices(self):
@@ -141,10 +140,8 @@ class TestSearchsortedChunkFilter:
     def test_large_sorted_array(self):
         """10,000 random sorted indices with random chunk ranges."""
         rng = np.random.default_rng(42)
-        # Generate 10,000 unique sorted indices from range [0, 100_000)
         snp_indices = np.sort(rng.choice(100_000, size=10_000, replace=False))
 
-        # Test with 20 random chunk ranges
         for _ in range(20):
             start = rng.integers(0, 90_000)
             end = start + rng.integers(1_000, 20_000)
@@ -154,13 +151,13 @@ class TestSearchsortedChunkFilter:
 @pytest.mark.parametrize(
     "file_start,file_end",
     [
-        (0, 1000),  # First chunk
-        (1000, 2000),  # Middle chunk
-        (9000, 10000),  # Last chunk
-        (0, 10000),  # Single chunk covering all
-        (4999, 5001),  # Straddling a single SNP
-        (500, 500),  # Zero-width range (empty)
-        (10000, 20000),  # Beyond all SNPs
+        (0, 1000),
+        (1000, 2000),
+        (9000, 10000),
+        (0, 10000),
+        (4999, 5001),
+        (500, 500),
+        (10000, 20000),
     ],
     ids=[
         "first_chunk",
@@ -174,6 +171,5 @@ class TestSearchsortedChunkFilter:
 )
 def test_boundary_parametrized(file_start: int, file_end: int):
     """Parametrized boundary test across a large snp_indices array."""
-    # Dense sorted indices: every 2nd index from 0 to 9999
     snp_indices = np.arange(0, 10000, 2)
     _assert_filters_equal(snp_indices, file_start=file_start, file_end=file_end)

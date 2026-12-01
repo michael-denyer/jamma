@@ -58,8 +58,6 @@ def _load_kinship(
 BFILE = SYNTHETIC.bfile
 _MOUSE_BFILE = MOUSE.bfile
 
-# A bfile that does not exist: every case below must fail on the guard, not on
-# the missing .bed, which is what proves the guard runs first.
 MISSING = Path("/nonexistent/p15/study")
 
 
@@ -135,13 +133,11 @@ def _copy_plink_genotypes(dest: Path) -> Path:
 @pytest.mark.tier1
 def test_weight_file_applied_to_kinship(tmp_path: Path) -> None:
     """Pipeline applies weights to kinship matrix when weight_file is set."""
-    # Create a weight file with non-trivial weights
     weight_file = tmp_path / "weights.txt"
     with open(weight_file, "w") as f:
         for _ in range(100):
-            f.write("4.0\n")  # All weights = 4.0
+            f.write("4.0\n")
 
-    # Run pipeline with weights
     config_weighted = PipelineConfig(
         bfile=BFILE,
         lmm_mode=1,
@@ -153,7 +149,6 @@ def test_weight_file_applied_to_kinship(tmp_path: Path) -> None:
         weight_file=weight_file,
     )
 
-    # Run pipeline without weights for comparison
     config_unweighted = PipelineConfig(
         bfile=BFILE,
         lmm_mode=1,
@@ -167,11 +162,9 @@ def test_weight_file_applied_to_kinship(tmp_path: Path) -> None:
     runner_w = PipelineRunner(config_weighted)
     runner_u = PipelineRunner(config_unweighted)
 
-    # Load kinship with and without weights
     K_weighted = _load_kinship(runner_w, 100, weights=np.full(100, 4.0))
     K_unweighted = _load_kinship(runner_u, 100)
 
-    # With uniform weights=4.0, K_weighted[i,j] = K[i,j] / sqrt(4*4) = K[i,j] / 4
     np.testing.assert_allclose(K_weighted, K_unweighted / 4.0, rtol=1e-10)
 
 
@@ -211,7 +204,6 @@ def test_lmm_kinship_applies_config_maf_miss() -> None:
         show_progress=False,
     )
 
-    # The filter must actually change the kinship, or the test proves nothing.
     assert not np.allclose(K_filtered, K_unfiltered, rtol=1e-8)
     np.testing.assert_allclose(
         K_load,
@@ -516,7 +508,6 @@ class TestEarlySampleFiltering:
         assert result_save.n_samples == result_no_save.n_samples == n_valid
         assert result_save.n_snps_tested == result_no_save.n_snps_tested
 
-        # Saved kinship should be full (n_samples, n_samples) for reuse
         K_saved = np.load(out_save / "result.cXX.npy")
         assert K_saved.shape == (_N_SAMPLES, _N_SAMPLES), (
             f"save_kinship must write full ({_N_SAMPLES}, {_N_SAMPLES}) "

@@ -63,8 +63,6 @@ class _TerminalStream(io.StringIO):
 
 
 def _run_past_estimate() -> None:
-    # The work takes six times the estimate, so the bar spends most of its
-    # eight polls holding at 99%.
     timed_progress(lambda: time.sleep(0.6), estimated_seconds=0.1, poll_interval=0.07)
 
 

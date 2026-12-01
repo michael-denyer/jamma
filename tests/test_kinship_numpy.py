@@ -51,7 +51,6 @@ class TestMonomorphismMaskBasis:
         np.testing.assert_array_equal(self._nanvar_mask(chunk), self._stats_mask(chunk))
 
     def test_masks_agree_on_edge_columns(self) -> None:
-        # Columns crafted to hit every monomorphism edge case.
         chunk = np.array(
             [
                 [np.nan, 1.0, 1.0, 2.0, 0.0],
@@ -60,8 +59,6 @@ class TestMonomorphismMaskBasis:
                 [np.nan, 1.0, np.nan, 2.0, 2.0],
             ]
         )
-        # col 0 all-NaN, col 1 constant, col 2 single value, col 3 constant+NaN,
-        # col 4 polymorphic.
         expected = np.array([False, False, False, False, True])
         np.testing.assert_array_equal(self._nanvar_mask(chunk), expected)
         np.testing.assert_array_equal(self._stats_mask(chunk), expected)
@@ -81,8 +78,6 @@ class TestImputeAndCenterInPlace:
         """Numerical output matches expected values after in-place imputation."""
         X = np.array([[0.0, 1.0], [np.nan, 2.0], [2.0, 1.0]])
         result = impute_and_center(X)
-        # Column 0: mean = (0+2)/2 = 1.0, NaN->1.0, centered: [-1, 0, 1]
-        # Column 1: mean = (1+2+1)/3 = 4/3, centered: [1-4/3, 2-4/3, 1-4/3]
         expected_col0 = np.array([-1.0, 0.0, 1.0])
         expected_col1 = np.array([1.0, 2.0, 1.0]) - 4.0 / 3.0
         np.testing.assert_allclose(result[:, 0], expected_col0, atol=1e-14)
@@ -113,11 +108,8 @@ class TestImputeAndCenterInPlace:
 
         result = impute_and_center(X)
 
-        # Must return a new object (not the read-only input)
         assert result is not X
-        # Original must be unmodified
         np.testing.assert_array_equal(X_ref[~np.isnan(X_ref)], X[~np.isnan(X)])
-        # Numerical output must match the writable path
         expected = impute_and_center(X_ref)
         np.testing.assert_allclose(result, expected, atol=1e-14)
 
@@ -130,14 +122,12 @@ class TestImputeCenterStandardizeEinsum:
         """einsum variance produces identical output to np.mean(X**2, axis=0)."""
         rng = np.random.default_rng(42)
         X = rng.choice([0.0, 1.0, 2.0], size=(100, 50))
-        # Inject some NaN
         X[0, 3] = np.nan
         X[10, 20] = np.nan
         X[50, 0] = np.nan
 
         result = impute_center_and_standardize(X.copy())
 
-        # Compute reference using the old method (inline)
         X_ref = X.copy()
         snp_means = np.nanmean(X_ref, axis=0, keepdims=True)
         snp_means = np.nan_to_num(snp_means, nan=0.0)
@@ -153,9 +143,7 @@ class TestImputeCenterStandardizeEinsum:
         """Monomorphic SNP (zero variance) produces zero column."""
         X = np.array([[1.0, 0.0], [1.0, 1.0], [1.0, 2.0]], dtype=np.float64)
         result = impute_center_and_standardize(X)
-        # Column 0 is constant (variance=0) -> should be all zeros
         np.testing.assert_array_equal(result[:, 0], 0.0)
-        # Column 1 has variance -> should be non-zero
         assert np.any(result[:, 1] != 0.0)
 
 
@@ -190,7 +178,6 @@ class TestKinshipNoCopy:
         K_from_f64 = compute_centered_kinship(X_f64, check_memory=False)
         K_from_f32 = compute_centered_kinship(X_f32, check_memory=False)
 
-        # float32 input should produce identical result (both converted to float64)
         np.testing.assert_allclose(K_from_f32, K_from_f64, rtol=1e-10, atol=1e-12)
 
 
@@ -226,13 +213,10 @@ class TestImputationGemmaEquivalence:
         X = genotypes.astype(np.float64)
         X_std = impute_center_and_standardize(X.copy())
         K_std = X_std @ X_std.T / X_std.shape[1]
-        # Shape and symmetry
         n = X_std.shape[0]
         assert K_std.shape == (n, n)
         np.testing.assert_allclose(K_std, K_std.T, atol=1e-14)
-        # Diagonal positive (each sample has non-zero self-similarity)
         assert np.all(K_std.diagonal() > 0)
-        # Standardized kinship differs from centered kinship
         X2 = genotypes.astype(np.float64)
         X_centered = impute_and_center(X2)
         K_centered = X_centered @ X_centered.T / X_centered.shape[1]
@@ -245,7 +229,6 @@ class TestImputationGemmaEquivalence:
         require_fixture(SYNTHETIC.bed)
         genotypes = read_plink_genotypes(SYNTHETIC.bfile)
         X = genotypes.astype(np.float64)
-        # Inject missing values if fixture has none, ensuring imputation is exercised
         if not np.isnan(X).any():
             rng = np.random.default_rng(42)
             mask = rng.random(X.shape) < 0.05
@@ -272,25 +255,20 @@ class TestFilteringProperties:
 
         rng = np.random.default_rng(seed)
 
-        # Create genotypes with some monomorphic SNPs
         genotypes = rng.choice([0.0, 1.0, 2.0], size=(n_samples, 10))
-        # Make first 3 SNPs monomorphic
         genotypes[:, 0] = 0.0
         genotypes[:, 1] = 1.0
         genotypes[:, 2] = 2.0
 
-        # Even with maf=0.0 (no MAF filtering), monomorphic should be filtered
         filtered, n_filtered, n_original = _filter_snps(
             genotypes, maf_threshold=0.0, miss_threshold=1.0
         )
 
-        # Verify monomorphic SNPs are excluded
         assert n_filtered <= n_original - 3, (
             f"Expected at least 3 monomorphic SNPs filtered, "
             f"got {n_original - n_filtered}"
         )
 
-        # Check that all remaining columns have variance > 0
         if n_filtered > 0:
             col_vars = np.var(filtered, axis=0)
             assert np.all(col_vars > 0), "Filtered genotypes contain monomorphic SNPs"
@@ -308,7 +286,6 @@ class TestFilteringProperties:
 
         rng = np.random.default_rng(42)
 
-        # Generate genotypes with varying MAF
         genotypes = np.zeros((n_samples, 20), dtype=np.float64)
         for j in range(20):
             maf = rng.uniform(0.01, 0.5)
@@ -321,12 +298,10 @@ class TestFilteringProperties:
         )
 
         if n_filtered > 0:
-            # Compute MAF of filtered SNPs
             col_means = np.nanmean(filtered, axis=0)
             allele_freqs = col_means / 2.0
             mafs = np.minimum(allele_freqs, 1.0 - allele_freqs)
 
-            # All should be >= threshold (with small tolerance for numerical error)
             assert np.all(mafs >= maf_threshold - 1e-10), (
                 f"SNP with MAF {mafs.min():.4f} passed threshold {maf_threshold}"
             )
@@ -344,10 +319,8 @@ class TestFilteringProperties:
 
         rng = np.random.default_rng(42)
 
-        # Generate genotypes with varying missing rates
         genotypes = rng.choice([0.0, 1.0, 2.0], size=(n_samples, 20)).astype(np.float64)
 
-        # Add random missing values
         for j in range(20):
             miss_rate = rng.uniform(0.0, 0.3)
             n_miss = int(n_samples * miss_rate)
@@ -360,11 +333,9 @@ class TestFilteringProperties:
         )
 
         if n_filtered > 0:
-            # Compute missing rate of filtered SNPs
             miss_counts = np.sum(np.isnan(filtered), axis=0)
             miss_rates = miss_counts / n_samples
 
-            # All should be <= threshold
             assert np.all(miss_rates <= miss_threshold + 1e-10), (
                 f"SNP with missing rate {miss_rates.max():.4f} "
                 f"passed threshold {miss_threshold}"
@@ -384,11 +355,9 @@ class TestFilteringProperties:
         rng = np.random.default_rng(seed)
         genotypes = rng.choice([0.0, 1.0, 2.0], size=(n_samples, 20)).astype(np.float64)
 
-        # Add some missing
         miss_mask = rng.random(genotypes.shape) < 0.05
         genotypes[miss_mask] = np.nan
 
-        # Run twice
         filtered1, n1, _ = _filter_snps(genotypes, 0.01, 0.1)
         filtered2, n2, _ = _filter_snps(genotypes, 0.01, 0.1)
 
@@ -422,7 +391,6 @@ class TestFilteringEquivalence:
 
         rng = np.random.default_rng(42)
 
-        # Generate genotypes with varying MAF
         genotypes = np.zeros((n_samples, n_snps), dtype=np.float64)
         for j in range(n_snps):
             maf = rng.uniform(0.02, 0.5)
@@ -430,15 +398,12 @@ class TestFilteringEquivalence:
             probs = [(1 - p) ** 2, 2 * p * (1 - p), p**2]
             genotypes[:, j] = rng.choice([0.0, 1.0, 2.0], size=n_samples, p=probs)
 
-        # Add some missing
         miss_mask = rng.random(genotypes.shape) < 0.03
         genotypes[miss_mask] = np.nan
 
-        # Get filter result
         _, n_filtered, _ = _filter_snps(genotypes, maf_threshold, miss_threshold)
 
         if n_filtered == 0:
-            # Should raise ValueError
             with pytest.raises(ValueError, match="No SNPs passed filtering"):
                 compute_centered_kinship(
                     genotypes,
@@ -447,7 +412,6 @@ class TestFilteringEquivalence:
                     check_memory=False,
                 )
         else:
-            # Should succeed and produce valid kinship
             K = compute_centered_kinship(
                 genotypes,
                 maf_threshold=maf_threshold,
@@ -516,7 +480,6 @@ class TestStandardizedKinshipProperties:
         n_samples = genotypes.shape[0]
         trace = np.trace(K)
 
-        # Trace should be approximately n_samples (within ~30% for small samples)
         assert trace > 0, f"Trace should be positive, got {trace}"
         assert abs(trace - n_samples) / n_samples < 0.5, (
             f"Trace {trace:.2f} too far from n_samples {n_samples}"
@@ -541,7 +504,6 @@ class TestStandardizedKinshipProperties:
         K_standardized = compute_standardized_kinship(genotypes, check_memory=False)
 
         assert K_centered.shape == K_standardized.shape
-        # Both should be symmetric
         np.testing.assert_allclose(K_centered, K_centered.T, rtol=1e-10, atol=1e-14)
         np.testing.assert_allclose(
             K_standardized, K_standardized.T, rtol=1e-10, atol=1e-14

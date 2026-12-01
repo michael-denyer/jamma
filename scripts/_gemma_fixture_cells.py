@@ -71,7 +71,7 @@ def cells_from_manifest(manifest_path: Path) -> list[str]:
             continue
 
         outdir = fixture_path.rsplit("/", 1)[0]
-        tokens = shlex.split(cmd)[1:]  # drop the leading "gemma"
+        tokens = shlex.split(cmd)[1:]
         prefix = tokens[tokens.index("-o") + 1]
         workdir = "." if any("/" in tok for tok in tokens) else outdir
 

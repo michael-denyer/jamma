@@ -72,8 +72,6 @@ def test_sentinel_heap_oob_under_asan() -> None:
         file=sys.stderr,
         flush=True,
     )
-    # Deliberate one-byte heap-OOB read. Under ASAN the process aborts
-    # here with a heap-buffer-overflow trace pointing at _lmm_accel.c.
     result = _lmm_accel.jamma_sentinel_oob()
 
     print(

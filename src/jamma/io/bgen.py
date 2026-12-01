@@ -343,7 +343,7 @@ def _parse_variant_header(blob: memoryview) -> _VariantHeader:
     """
     p = 0
     identifiers = []
-    for _ in range(3):  # variant id, rsid, chromosome
+    for _ in range(3):
         (length,) = struct.unpack_from("<H", blob, p)
         identifiers.append(bytes(blob[p + 2 : p + 2 + length]).decode())
         p += 2 + length

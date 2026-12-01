@@ -87,7 +87,7 @@ def _estimate_text_size(n_rows: int, n_cols: int) -> int:
 
     Each float averages ~12 chars, plus one delimiter per column and a newline.
     """
-    bytes_per_row = n_cols * 12 + n_cols  # values + delimiters/newline
+    bytes_per_row = n_cols * 12 + n_cols
     return n_rows * bytes_per_row
 
 
@@ -158,7 +158,7 @@ def write_matrix_parallel(
     # Peak during worker phase: memmap + ALL chunks (workers run concurrently)
     memmap_bytes = matrix.nbytes
     text_bytes = _estimate_text_size(n_rows, n_cols)
-    peak_bytes = memmap_bytes + text_bytes  # memmap + all chunks ≈ full output
+    peak_bytes = memmap_bytes + text_bytes
     try:
         usage = shutil.disk_usage(path.parent)
         if usage.free < peak_bytes:

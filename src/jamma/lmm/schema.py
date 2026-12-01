@@ -118,8 +118,6 @@ class ModeSpec:
         return "\t".join((*_META_HEADERS, *(c.field_name for c in self.stat_columns)))
 
 
-# ── Column definitions ──────────────────────────────────────────────
-
 _BETA = StatColumn("betas", "beta")
 _SE = StatColumn("ses", "se")
 _LOGL = StatColumn("logls", "logl_H1")
@@ -129,8 +127,6 @@ _L_MLE = StatColumn("lambdas_mle", "l_mle")
 _P_LRT = StatColumn("p_lrts", "p_lrt")
 _P_SCORE = StatColumn("p_scores", "p_score")
 
-
-# ── The single source of truth ──────────────────────────────────────
 
 MODE_SPECS: Mapping[LmmMode, ModeSpec] = MappingProxyType(
     {

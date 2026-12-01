@@ -56,11 +56,9 @@ class TestEighInplaceCorrectness:
         scale = float(np.abs(w_ref).max())
         np.testing.assert_allclose(w_inplace, w_ref, rtol=0, atol=1e-12 * scale)
 
-        # Eigenvector orthogonality: V.T @ V = I
         eye_check = v_inplace.T @ v_inplace
         np.testing.assert_allclose(eye_check, np.eye(n), atol=1e-12, rtol=0)
 
-        # Reconstruction: K_ref @ V ~= V @ diag(w)
         lhs = K_ref @ v_inplace
         rhs = v_inplace * w_inplace[np.newaxis, :]
         np.testing.assert_allclose(
@@ -118,7 +116,6 @@ class TestMemoryEstimateInplaceVsDefault:
         """At 125k samples, in-place saves ~125GB (one 125k x 125k matrix)."""
         n = 125_000
         diff = _dsyevd_peak_gb(n) - _dsyevd_inplace_peak_gb(n)
-        # 125k x 125k x 8 bytes / 1e9 = 125 GB
         assert 124 < diff < 126
 
     def test_inplace_negative_raises(self):

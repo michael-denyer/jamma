@@ -171,9 +171,6 @@ def _refine_reml_optima(
             & (np.abs(corrected_score) < np.abs(score))
         )
         result[indices] = np.where(safe, candidate, x)
-        # A small score alone is misleading when curvature is nearly zero.
-        # Revisit only peaks whose estimated remaining relative lambda error
-        # exceeds 1e-10; cap work at three safeguarded steps.
         with np.errstate(divide="ignore", invalid="ignore"):
             remaining = np.abs(corrected_score / curvature)
         indices = indices[safe & (remaining > 1e-10)]

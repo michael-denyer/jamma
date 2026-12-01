@@ -8,8 +8,6 @@ from jamma.lmm import accel
 
 pytestmark = pytest.mark.tier0
 
-# Stands in for a loaded extension. Only `is not None` is read on
-# the paths under test, so the object's identity is all that matters.
 _EXTENSION_LOADED = object()
 
 

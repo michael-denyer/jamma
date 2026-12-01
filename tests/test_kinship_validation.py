@@ -72,7 +72,6 @@ class TestKinshipValidation:
 
         result = compare_kinship_matrices(jamma_kinship, reference_kinship)
 
-        # Report for visibility
         print("\n=== KINSHIP VALIDATION REPORT ===")
         print("Dataset: gemma_synthetic (100 samples, 500 SNPs)")
         print(f"Passed: {result.passed}")
@@ -133,7 +132,6 @@ class TestKinshipWithMissingData:
         """Genotype data with 5% missing values."""
         rng = np.random.default_rng(42)
         X = rng.integers(0, 3, size=(100, 1000)).astype(np.float64)
-        # Set 5% to NaN
         mask = rng.random(X.shape) < 0.05
         X[mask] = np.nan
         return X
@@ -142,13 +140,10 @@ class TestKinshipWithMissingData:
         """Kinship with missing data produces valid output."""
         K = compute_centered_kinship(genotypes_with_missing)
 
-        # No NaN in output
         assert not np.any(np.isnan(K)), "Kinship should not contain NaN"
 
-        # Symmetric
         assert np.allclose(K, K.T), "Kinship should be symmetric"
 
-        # Correct shape
         n_samples = genotypes_with_missing.shape[0]
         assert K.shape == (n_samples, n_samples)
 
@@ -183,7 +178,6 @@ def _numpy_standardized_kinship(genotypes: np.ndarray) -> np.ndarray:
         if var_val > 0:
             Z[:, k] = (col - mean_val) / np.sqrt(var_val)
             p_used += 1
-        # else: Z[:, k] stays zero
     if p_used == 0:
         return np.zeros((n_samples, n_samples), dtype=np.float64)
     return Z @ Z.T / p_used
@@ -221,19 +215,15 @@ class TestStandardizedKinshipValidation:
         """Standardized kinship has expected mathematical properties."""
         K = compute_standardized_kinship(mouse_genotypes)
 
-        # Symmetric
         assert np.allclose(K, K.T), "Standardized kinship should be symmetric"
 
-        # No NaN
         assert not np.any(np.isnan(K)), "Should not contain NaN"
 
-        # Positive semi-definite (eigenvalues >= 0)
         eigenvalues = np.linalg.eigvalsh(K)
         assert np.all(eigenvalues >= -1e-8), (
             f"Should be PSD, min eigenvalue: {eigenvalues.min():.2e}"
         )
 
-        # Positive diagonal
         assert np.all(np.diag(K) > 0), "Diagonal should be positive"
 
     def test_standardized_kinship_with_maf_filter(self, mouse_genotypes):
@@ -247,7 +237,6 @@ class TestStandardizedKinshipValidation:
         """Standardized kinship matches reference with missing data."""
         rng = np.random.default_rng(42)
         X = rng.integers(0, 3, size=(100, 1000)).astype(np.float64)
-        # Set 5% to NaN
         mask = rng.random(X.shape) < 0.05
         X[mask] = np.nan
 

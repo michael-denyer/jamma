@@ -153,7 +153,6 @@ def test_bgen_statistics_are_gated_before_the_read(tmp_path):
     n, m = 1000, 12000
     one = np.zeros((n, 3))
     one[np.arange(n), np.arange(n) % 3] = 1
-    # Every variant shares one row of memory; write_bgen only reads it.
     probabilities = np.broadcast_to(one, (m, n, 3))
     probabilities.flags.writeable = True
     bgen = write_bgen(tmp_path / "source.bgen", probabilities)

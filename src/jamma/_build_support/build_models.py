@@ -15,7 +15,6 @@ from typing import Literal, TextIO
 # scripts/check_compile_flag_literals.py enforces against the entry points.
 # ---------------------------------------------------------------------------
 
-# Default source names — callers supply their own source directory.
 BASELINE_SOURCES: tuple[str, ...] = (
     "platform.c",
     "pymodule.c",
@@ -84,8 +83,6 @@ LAPACK_CFLAGS: tuple[str, ...] = (
 # with user-supplied -Ofast. These flags follow the user extras.
 CXX_CFLAGS: tuple[str, ...] = ("-fno-fast-math", "-fPIC", "-std=c++17")
 
-# Every target in this tree is a Python extension module, so every link is a
-# shared-library link. Both entry points build one; nothing links an executable.
 SHARED_LINK_FLAGS: tuple[str, ...] = ("-shared", "-fPIC")
 
 # Platform-default link flags, placed before the OpenMP runtime on the link line.
@@ -96,11 +93,6 @@ LINK_FLAGS_BY_PLATFORM: dict[str, tuple[str, ...]] = {
 
 # Libraries every extension links, placed after the OpenMP runtime.
 LINK_LIBS: tuple[str, ...] = ("-lm",)
-
-
-# ---------------------------------------------------------------------------
-# BuildSpec — per-target description of one C extension build
-# ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -127,28 +119,22 @@ class BuildSpec:
     path does not read this field. Wheels stay portable by construction.
     """
 
-    # Location, relative to the package directory.
-    package_parts: tuple[str, ...]  # ("lmm",) / ("jlinalg",)
-    source_parts: tuple[str, ...]  # () / ("src",) — subdir holding the .c files
-    include_parts: tuple[tuple[str, ...], ...]  # extra -I dirs, e.g. (("include",),)
-    # Sources, by bare filename; ``lapack_sources`` is the strict-IEEE subset.
+    package_parts: tuple[str, ...]
+    source_parts: tuple[str, ...]
+    include_parts: tuple[tuple[str, ...], ...]
     sources: tuple[str, ...]
     lapack_sources: tuple[str, ...]
-    output_stem: str  # "_lmm_accel" / "_jlinalg" — EXT_SUFFIX appended at build
-    # Runtime load identity — used by _native._load_c_module and
-    # auto_recompile_c_extension when a stale/missing .so must be reimported or
-    # rebuilt. Stored rather than derived so tests can inject synthetic keys.
+    output_stem: str
     sys_module_key: str
     fallback_label: str
     # Dev-mode-only base cflags. The wheel path never applies these.
-    dev_extra_cflags: tuple[str, ...] = ()  # ("-march=native",) / ()
-    reads_sentinel_env: bool = False  # honour JAMMA_SENTINEL_UB (accel only)
+    dev_extra_cflags: tuple[str, ...] = ()
+    reads_sentinel_env: bool = False
     # Symbols a valid, ABI-matched build always exports. Their absence means a
     # corrupt build rather than a stale one, so _load_c_module treats it as an
     # import failure and rebuilds. ABI equality is the real completeness check;
     # this is the belt-and-braces list the caller used to import by name.
     required_attrs: tuple[str, ...] = ()
-    # Libraries this target links beyond LINK_LIBS (the BGEN decoder's zlib).
     link_libs: tuple[str, ...] = ()
     language: Literal["c", "c++"] = "c"
     uses_openmp: bool = True
@@ -240,11 +226,6 @@ def _env_on(env: Mapping[str, str], name: str) -> bool:
     return env.get(name, "").strip() not in ("", "0")
 
 
-# ---------------------------------------------------------------------------
-# BuildReport, BuildResult — the output channel and outcome of one build
-# ---------------------------------------------------------------------------
-
-
 @dataclass(frozen=True)
 class BuildReport:
     """Where build output goes.
@@ -290,11 +271,6 @@ class BuildResult:
     @property
     def ok(self) -> bool:
         return self.phase == "ok"
-
-
-# ---------------------------------------------------------------------------
-# ResolvedFlags — every spec- and environment-dependent flag, resolved once
-# ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)

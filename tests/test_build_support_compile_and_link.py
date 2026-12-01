@@ -33,12 +33,6 @@ from jamma._build_support.compile_and_link import compile_extension, run_build
 
 pytestmark = pytest.mark.tier0
 
-# ---------------------------------------------------------------------------
-# Constants: exhaustive value checks — any drift breaks the three entry
-# points (hatch_build.py, _execute_build.py, _compile_accel.py) that
-# import these constants.
-# ---------------------------------------------------------------------------
-
 
 def test_base_cflags_exact_sequence():
     assert BASE_CFLAGS == (
@@ -117,11 +111,6 @@ def test_link_flags_darwin():
     assert LINK_FLAGS_BY_PLATFORM["Darwin"] == ("-undefined", "dynamic_lookup")
 
 
-# ---------------------------------------------------------------------------
-# resolve_cflags_for — dispatch behavior
-# ---------------------------------------------------------------------------
-
-
 def _flags(*, base_extra: tuple[str, ...] = ()) -> ResolvedFlags:
     return ResolvedFlags(
         base_extra=base_extra, lapack_extra=(), platform_link=(), link_libs=("-lm",)
@@ -131,7 +120,6 @@ def _flags(*, base_extra: tuple[str, ...] = ()) -> ResolvedFlags:
 def test_resolve_cflags_lapack_source_gets_strict_ieee_flags():
     flags = resolve_cflags_for(_flags(), ["/foo", "/bar"], lapack=True)
     assert flags == [*LAPACK_CFLAGS, "-I/foo", "-I/bar"]
-    # LAPACK sources must NOT receive baseline optimizations.
     assert "-O3" not in flags
     assert "-funroll-loops" not in flags
 
@@ -139,7 +127,6 @@ def test_resolve_cflags_lapack_source_gets_strict_ieee_flags():
 def test_resolve_cflags_baseline_source_gets_fast_flags():
     flags = resolve_cflags_for(_flags(), ["/foo"], lapack=False)
     assert flags == [*BASE_CFLAGS, "-I/foo"]
-    # Baseline sources must NOT get the LAPACK -O2 regime.
     assert "-O2" not in flags
 
 
@@ -162,11 +149,6 @@ def test_lapack_path_ignores_extra_cflags_for_ieee_safety():
     flags = resolve_cflags_for(_flags(base_extra=("-Ofast",)), [], lapack=True)
     assert "-Ofast" not in flags
     assert "-O2" in flags
-
-
-# ---------------------------------------------------------------------------
-# execute_build — subprocess.run monkeypatched; no real compilation runs.
-# ---------------------------------------------------------------------------
 
 
 class _FakeCompleted:
@@ -252,11 +234,9 @@ def test_execute_build_smoke_success(monkeypatch, tmp_path):
         used_openmp=True,
         used_openmp_link=True,
     )
-    # One subprocess call per source + one link call = exactly 3.
     assert len(calls) == 3, f"expected 3 subprocess calls, got {len(calls)}: {calls}"
     assert "-fopenmp" in calls[0]
     assert "-fopenmp" in calls[1]
-    # eigh.c is a LAPACK source — strict IEEE 754 path must NOT get -O3.
     assert "-O2" in calls[1]
     assert "-O3" not in calls[1]
     assert "-O3" in calls[0]
@@ -388,11 +368,6 @@ def test_atomic_replace_failure_preserves_used_openmp_link(monkeypatch, tmp_path
     )
 
 
-# ---------------------------------------------------------------------------
-# run_build and compile_extension
-# ---------------------------------------------------------------------------
-
-
 def test_run_build_preflight_returns_the_reason_without_printing(tmp_path):
     """Missing sources stop the build before the compiler runs; run_build
     returns the reason and leaves the wording to its caller.
@@ -483,6 +458,5 @@ def test_toolchain_detected_once_across_run_build_of_both_specs(monkeypatch, tmp
     ]
 
     assert all(r.ok for r in results), [r.error for r in results]
-    # Both builds used the one Toolchain detected above — no second probe.
     assert len(find_calls) == 1
     assert len(omp_calls) == 1

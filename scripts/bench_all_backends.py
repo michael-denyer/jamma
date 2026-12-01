@@ -93,7 +93,6 @@ def commands_for(
     options = operation_args(op)
     if backend is not None:
         options += ["--backend", backend, "--no-telemetry"]
-        # Only the text row matches GEMMA's output; kinship_npy times the default.
         if op == "kinship":
             options += ["--legacy-text"]
     if op == "gwas_wald":
@@ -144,7 +143,6 @@ def run_benchmarks(
             for name, executable, backend, pure in ordered:
                 if op in KINSHIP_OPS and name == "numpy_streaming":
                     continue
-                # GEMMA writes only the text matrix, so it has no .npy row.
                 if op == "kinship_npy" and backend is None:
                     continue
                 print(f"{op}: {name}, run {repetition + 1}/{runs}", flush=True)
@@ -269,9 +267,6 @@ def print_results_table(timing: Timing, covariates_4: bool) -> None:
     print()
 
 
-# ---------------------------------------------------------------------------
-# Main
-# ---------------------------------------------------------------------------
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     add_gemma_args(parser)

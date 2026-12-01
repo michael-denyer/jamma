@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Code comments are banned. The `check-no-comments` pre-commit hook
+  (`scripts/check_no_comments.py`) compares comment lines in each tracked
+  Python, C, C++ and shell file against `scripts/comment_baseline.json`. It
+  fails on any new comment, and on any file below its baseline until the lower
+  count is committed. Tool directives such as `# type: ignore`, `# noqa` and the
+  repository's `allow-*` and `# justified:` lint markers are exempt. This
+  release removes 1,645 comment blocks that restated the code, described code
+  that no longer exists, or excused a shortcut now tracked as an issue. That
+  takes the baseline from 4,968 comment lines to 2,726. See
+  `docs/DEVELOPMENT.md` § Code Style.
+
 - Every memory gate and memory planner asks one predicate,
   `jamma.core.memory.admits`. It bounds the whole peak by `--mem-budget` and
   checks only the part not already resident against free RAM. The NumPy batch

@@ -23,11 +23,9 @@ from jamma.lmm.dispatch import DispatchPath
 # Allow large chunks — no int32 buffer constraint.
 _MAX_CHUNK = 200_000
 
-# Memory budget bounds for auto-scaling
-_MIN_BUDGET = 2_000_000_000  # 2 GB floor (original default)
-_MAX_BUDGET = 40_000_000_000  # 40 GB ceiling
+_MIN_BUDGET = 2_000_000_000
+_MAX_BUDGET = 40_000_000_000
 
-# Minimum number of chunks before pipelined execution is worthwhile.
 _MIN_PIPELINE_CHUNKS = 8
 
 # Chunk count a native run is cut to when the memory budget alone would
@@ -46,7 +44,6 @@ _PIPELINE_TARGET_CHUNKS = 16
 # 30,000 +5.6%.
 _PIPELINE_CUT_MAX_SAMPLES = 10_000
 
-# Chunk floor, so tiny inputs never pay per-chunk overhead for a handful of SNPs.
 _MIN_CHUNK = 100
 
 

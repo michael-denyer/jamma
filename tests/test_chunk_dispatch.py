@@ -34,7 +34,7 @@ def test_all_lmm_modes_end_to_end(lmm_mode):
     genotypes = rng.choice([0.0, 1.0, 2.0], size=(n_samples, n_snps))
     phenotypes = rng.standard_normal(n_samples)
     kinship = np.corrcoef(genotypes) + np.eye(n_samples) * 0.1
-    kinship = (kinship + kinship.T) / 2  # ensure symmetry
+    kinship = (kinship + kinship.T) / 2
     snp_info = [
         {"chr": "1", "rs": f"rs{i}", "pos": i * 1000, "a1": "A", "a0": "T"}
         for i in range(n_snps)
@@ -57,29 +57,23 @@ def test_all_lmm_modes_end_to_end(lmm_mode):
 
     assert len(results) > 0, f"Mode {lmm_mode} produced no results"
 
-    # Mode-specific output checks
-    if lmm_mode in (1, 4):  # Wald or All
+    if lmm_mode in (1, 4):
         for r in results[:5]:
             assert hasattr(r, "beta"), f"Wald result missing beta: {r}"
             assert np.isfinite(r.beta), f"Wald beta not finite: {r}"
             assert hasattr(r, "p_wald"), f"Wald result missing p_wald: {r}"
             assert r.p_wald is not None
             assert np.isfinite(r.p_wald), f"Wald p not finite: {r}"
-    if lmm_mode in (2, 4):  # LRT or All
+    if lmm_mode in (2, 4):
         for r in results[:5]:
             assert hasattr(r, "p_lrt"), f"LRT result missing p_lrt: {r}"
             assert r.p_lrt is not None
             assert np.isfinite(r.p_lrt), f"LRT p not finite: {r}"
-    if lmm_mode in (3, 4):  # Score or All
+    if lmm_mode in (3, 4):
         for r in results[:5]:
             assert hasattr(r, "p_score"), f"Score result missing p_score: {r}"
             assert r.p_score is not None
             assert np.isfinite(r.p_score), f"Score p not finite: {r}"
-
-
-# ---------------------------------------------------------------------------
-# Adaptive core split tests (RUN-05)
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.tier1
@@ -89,30 +83,21 @@ def test_adaptive_core_split():
 
     total_cores = 8
 
-    # Large samples (>10k): rotation-heavy, gets 50% of cores
     rot, omp = compute_pipeline_core_split(50_000, total_cores)
     assert rot == 4, f"Large: rot={rot}, omp={omp}"
     assert omp == 4, f"Large: rot={rot}, omp={omp}"
 
-    # Medium samples (1k-10k): balanced, rotation gets 33%
     rot, omp = compute_pipeline_core_split(5_000, total_cores)
     assert rot == 2, f"Medium: rot={rot}, omp={omp}"
     assert omp == 6, f"Medium: rot={rot}, omp={omp}"
 
-    # Small samples (<1k): compute-heavy, rotation gets 25%
     rot, omp = compute_pipeline_core_split(500, total_cores)
     assert rot == 2, f"Small: rot={rot}, omp={omp}"
     assert omp == 6, f"Small: rot={rot}, omp={omp}"
 
-    # Edge: 1 core — both get 1
     rot, omp = compute_pipeline_core_split(50_000, 1)
     assert rot >= 1, f"Single core: rot={rot}, omp={omp}"
     assert omp >= 1, f"Single core: rot={rot}, omp={omp}"
-
-
-# ---------------------------------------------------------------------------
-# End-to-end runner tests for LRT/Score/All modes with C extension (RUN-07)
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.tier1
@@ -138,10 +123,8 @@ def test_runner_lrt_mode_c_vs_python():
         ),
     }
 
-    # Run with C extension
     result_c = run_lmm_association_numpy(**kwargs)
 
-    # Run with C disabled (drop the loaded extension)
     with patch.object(accel, "_accel", None):
         kwargs["kinship"] = kinship.copy()
         result_py = run_lmm_association_numpy(**kwargs)
@@ -182,10 +165,8 @@ def test_runner_score_mode_c_vs_python():
         ),
     }
 
-    # Run with C extension
     result_c = run_lmm_association_numpy(**kwargs)
 
-    # Run with C disabled
     with patch.object(accel, "_accel", None):
         kwargs["kinship"] = kinship.copy()
         result_py = run_lmm_association_numpy(**kwargs)
@@ -224,7 +205,6 @@ def test_runner_all_mode_c_path():
 
     assert len(result.associations) > 0
     for r in result.associations[:10]:
-        # Wald fields
         assert np.isfinite(r.beta), f"beta not finite: {r}"
         assert np.isfinite(r.se), f"se not finite: {r}"
         assert r.p_wald is not None
@@ -233,12 +213,10 @@ def test_runner_all_mode_c_path():
         assert np.isfinite(r.logl_H1), f"logl_H1 not finite: {r}"
         assert r.l_remle is not None
         assert np.isfinite(r.l_remle), f"l_remle not finite: {r}"
-        # LRT fields
         assert r.p_lrt is not None
         assert np.isfinite(r.p_lrt), f"p_lrt not finite: {r}"
         assert r.l_mle is not None
         assert np.isfinite(r.l_mle), f"l_mle not finite: {r}"
-        # Score field
         assert r.p_score is not None
         assert np.isfinite(r.p_score), f"p_score not finite: {r}"
 
@@ -301,11 +279,6 @@ def test_runner_pipeline_enabled_for_non_wald_modes(monkeypatch):
     assert all(n >= 8 for n in drove), drove
 
 
-# ---------------------------------------------------------------------------
-# n_cvt>1 C general path integration tests (Plan 70-02)
-# ---------------------------------------------------------------------------
-
-
 @requires_c
 @pytest.mark.tier0
 def test_runner_numpy_ncvt2_mode2_c_dispatch(synthetic_data_with_covariates):
@@ -329,14 +302,12 @@ def test_runner_numpy_ncvt2_mode2_c_dispatch(synthetic_data_with_covariates):
     results = run_result.associations
     assert len(results) > 0, "Expected at least one LRT result with n_cvt=2"
 
-    # Verify LRT fields are populated
     for r in results:
         assert r.p_lrt is not None, "p_lrt should be populated for mode 2"
         assert np.isfinite(r.p_lrt) or np.isnan(r.p_lrt), (
             f"p_lrt should be finite or NaN, got {r.p_lrt}"
         )
 
-    # Compare against GEMMA reference
     reference = load_gemma_assoc(SYNTHETIC.ref("covar_lrt"))
     tolerances = ToleranceConfig(lambda_rtol=5e-5)
     comparison = compare_assoc_results(results, reference, tolerances)
@@ -368,14 +339,12 @@ def test_runner_numpy_ncvt2_mode3_c_dispatch(synthetic_data_with_covariates):
     results = run_result.associations
     assert len(results) > 0, "Expected at least one Score result with n_cvt=2"
 
-    # Verify Score fields are populated
     for r in results:
         assert r.p_score is not None, "p_score should be populated for mode 3"
         assert np.isfinite(r.p_score) or np.isnan(r.p_score), (
             f"p_score should be finite or NaN, got {r.p_score}"
         )
 
-    # Compare against GEMMA reference
     reference = load_gemma_assoc(SYNTHETIC.ref("covar_score"))
     tolerances = ToleranceConfig(lambda_rtol=5e-5)
     comparison = compare_assoc_results(results, reference, tolerances)

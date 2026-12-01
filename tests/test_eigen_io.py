@@ -30,10 +30,6 @@ from jamma.lmm.eigen_io import (
 )
 from jamma.utils.npy_cache import load_npy_cache, write_npy_cache
 
-# =============================================================================
-# File format tests
-# =============================================================================
-
 
 @pytest.mark.tier0
 class TestEigenvalueFormat:
@@ -48,7 +44,6 @@ class TestEigenvalueFormat:
         lines = path.read_text().strip().splitlines()
         assert len(lines) == 5
 
-        # Each line should be the .10g formatted value
         for i, line in enumerate(lines):
             expected = f"{values[i]:.10g}"
             assert line == expected, f"Line {i}: got {line!r}, expected {expected!r}"
@@ -82,21 +77,14 @@ class TestEigenvalueFormat:
         sym = A + A.T
         eigenvalues, _ = np.linalg.eigh(sym)
 
-        # eigh returns ascending order
         assert np.all(eigenvalues[:-1] <= eigenvalues[1:])
 
         path = tmp_path / "test.eigenD.npy"
         _write_eigenvalues(eigenvalues, path)
         loaded = _read_eigenvalues(path)
 
-        # Order is preserved
         assert np.all(loaded[:-1] <= loaded[1:])
         np.testing.assert_array_equal(loaded, eigenvalues)
-
-
-# =============================================================================
-# Round-trip precision tests
-# =============================================================================
 
 
 @pytest.mark.tier0
@@ -106,7 +94,6 @@ class TestRoundTripPrecision:
     def test_eigenvalue_round_trip_precision(self, tmp_path: Path) -> None:
         """100 random eigenvalues survive binary write/read with exact equality."""
         rng = np.random.default_rng(123)
-        # Generate eigenvalues spanning several orders of magnitude
         original = np.sort(rng.uniform(0.001, 1000.0, size=100))
 
         path = tmp_path / "eigenD.npy"
@@ -122,7 +109,6 @@ class TestRoundTripPrecision:
         sym = A + A.T
         _, eigenvectors = np.linalg.eigh(sym)
 
-        # Eigenvectors from eigh are orthonormal
         path = tmp_path / "eigenU.npy"
         _write_eigenvectors(eigenvectors, path)
         loaded = _read_eigenvectors(path)
@@ -133,7 +119,7 @@ class TestRoundTripPrecision:
         """write_eigen_files + read_eigen_files round-trip both arrays exactly."""
         rng = np.random.default_rng(789)
         A = rng.standard_normal((30, 30))
-        psd = A @ A.T  # PSD → non-negative eigenvalues
+        psd = A @ A.T
         eigenvalues, eigenvectors = np.linalg.eigh(psd)
 
         d_path, u_path = write_eigen_files(
@@ -318,11 +304,6 @@ class TestRoundTripPrecision:
             resolve_eigen_generation(tmp_path, "result")
 
 
-# =============================================================================
-# Dimension validation tests
-# =============================================================================
-
-
 @pytest.mark.tier0
 class TestDimensionValidation:
     """Verify read_eigen_files catches dimension mismatches."""
@@ -374,11 +355,6 @@ class TestDimensionValidation:
         assert eigenvectors.shape == (10, 10)
 
 
-# =============================================================================
-# Edge cases
-# =============================================================================
-
-
 @pytest.mark.tier0
 class TestEdgeCases:
     """Edge case handling for eigen I/O."""
@@ -413,17 +389,11 @@ class TestEdgeCases:
         loaded_d = _read_eigenvalues(d_path)
         loaded_u = _read_eigenvectors(u_path)
 
-        # Readers guarantee correct shapes
         assert loaded_d.shape == (1,)
         np.testing.assert_array_equal(loaded_d, [3.14])
 
         assert loaded_u.shape == (1, 1)
         np.testing.assert_array_equal(loaded_u, [[1.0]])
-
-
-# =============================================================================
-# Reader validation tests
-# =============================================================================
 
 
 @pytest.mark.tier0
@@ -449,7 +419,6 @@ class TestReaderValidation:
     def test_read_eigenvectors_non_square_raises(self, tmp_path: Path) -> None:
         """Non-square eigenvector matrix raises ValueError at reader level."""
         path = tmp_path / "nonsquare.eigenU.txt"
-        # 2 rows x 3 columns
         np.savetxt(path, np.ones((2, 3)), fmt="%.10g", delimiter="\t")
 
         with pytest.raises(ValueError, match="square"):
@@ -474,7 +443,6 @@ class TestReaderValidation:
         d_path = tmp_path / "test.eigenD.npy"
         u_path = tmp_path / "test.eigenU.npy"
 
-        # One negative eigenvalue
         _write_eigenvalues(np.array([-0.5, 1.0, 2.0]), d_path)
         _write_eigenvectors(np.eye(3), u_path)
 
@@ -495,7 +463,7 @@ class TestReaderValidation:
     def test_read_eigenvalues_npy_wrong_shape(self, tmp_path: Path) -> None:
         """2D .npy file raises ValueError when loaded as eigenvalues."""
         path = tmp_path / "bad.eigenD.npy"
-        np.save(path, np.eye(3))  # 2D, not 1D
+        np.save(path, np.eye(3))
         with pytest.raises(ValueError, match="wrong shape"):
             _read_eigenvalues(path)
 
@@ -507,11 +475,6 @@ class TestReaderValidation:
             _read_eigenvectors(path)
 
 
-# =============================================================================
-# .npy sidecar cache tests
-# =============================================================================
-
-
 @pytest.mark.tier0
 class TestNpyCache:
     """Verify .npy sidecar cache behavior."""
@@ -520,11 +483,9 @@ class TestNpyCache:
         """Reading legacy text eigenvalues/eigenvectors creates .npy sidecar."""
         d_path = tmp_path / "test.eigenD.txt"
         u_path = tmp_path / "test.eigenU.txt"
-        # Use legacy_text=True to write actual .txt files for sidecar test
         _write_eigenvalues(np.ones(5), d_path, legacy_text=True)
         _write_eigenvectors(np.eye(5), u_path, legacy_text=True)
 
-        # Delete .npy files that write_* creates
         d_path.with_suffix(".npy").unlink(missing_ok=True)
         u_path.with_suffix(".npy").unlink(missing_ok=True)
 
@@ -541,15 +502,12 @@ class TestNpyCache:
 
         eigenvalues = np.array([1.0, 2.0, 3.0])
         eigenvectors = np.eye(3) * 2.0
-        # Use legacy_text=True to write actual .txt files + sidecar
         _write_eigenvalues(eigenvalues, d_path, legacy_text=True)
         _write_eigenvectors(eigenvectors, u_path, legacy_text=True)
 
-        # First read (uses cache written by write_*)
         d1 = _read_eigenvalues(d_path)
         u1 = _read_eigenvectors(u_path)
 
-        # Second read (uses cache)
         d2 = _read_eigenvalues(d_path)
         u2 = _read_eigenvectors(u_path)
 
@@ -567,7 +525,6 @@ class TestNpyCache:
         # Overwrite text file with different data (wait for mtime granularity)
         time.sleep(0.05)
         np.savetxt(path, np.array([10.0, 20.0]), fmt="%.10g")
-        # Touch to ensure mtime is newer
         path.touch()
 
         second = _read_eigenvalues(path)
@@ -577,14 +534,11 @@ class TestNpyCache:
     def test_corrupt_npy_falls_back_to_text(self, tmp_path: Path) -> None:
         """Corrupted .npy cache triggers text re-parse for legacy text files."""
         path = tmp_path / "test.eigenD.txt"
-        # Write text file with sidecar
         _write_eigenvalues(np.array([1.0, 2.0, 3.0]), path, legacy_text=True)
 
-        # Corrupt the .npy cache
         npy_path = path.with_suffix(".npy")
         npy_path.write_bytes(b"garbage data not a valid npy file")
 
-        # Should still work by falling back to text
         data = _read_eigenvalues(path)
         np.testing.assert_allclose(data, [1.0, 2.0, 3.0])
 
@@ -599,7 +553,6 @@ class TestNpyCache:
         assert d_path.with_suffix(".npy").exists()
         assert u_path.with_suffix(".npy").exists()
 
-        # Verify .npy content matches
         d_cached = np.load(d_path.with_suffix(".npy"))
         u_cached = np.load(u_path.with_suffix(".npy"))
         np.testing.assert_array_equal(d_cached, np.ones(3))
@@ -609,14 +562,13 @@ class TestNpyCache:
         """Full write → read → cache-read round trip preserves data."""
         rng = np.random.default_rng(42)
         A = rng.standard_normal((20, 20))
-        psd = A @ A.T  # PSD → non-negative eigenvalues
+        psd = A @ A.T
         eigenvalues, eigenvectors = np.linalg.eigh(psd)
 
         d_path, u_path = write_eigen_files(
             eigenvalues, eigenvectors, tmp_path, prefix="cache_rt"
         )
 
-        # Read from cache (write_* already created .npy)
         loaded_d, loaded_u = read_eigen_files(d_path, u_path)
 
         np.testing.assert_allclose(loaded_d, eigenvalues, rtol=1e-9)
@@ -633,7 +585,6 @@ class TestNpyCache:
         d_path = tmp_path / "test.eigenD.txt"
         _write_eigenvalues(np.array([1.0, 2.0, 3.0]), d_path, legacy_text=True)
 
-        # _read_eigenvalues will use the .npy sidecar via load_npy_cache
         result = _read_eigenvalues(d_path)
 
         assert not result.flags.writeable, (
@@ -653,11 +604,6 @@ class TestNpyCache:
             f"Expected np.memmap from load_npy_cache, got {type(result).__name__}"
         )
         np.testing.assert_array_equal(result, arr)
-
-
-# =============================================================================
-# Atomic .npy cache write tests
-# =============================================================================
 
 
 @pytest.mark.tier0
@@ -772,21 +718,6 @@ class TestAtomicCacheWrite:
         self._assert_dir_contents(tmp_path, {txt_path})
 
 
-# =============================================================================
-# LMM equivalence tests
-# =============================================================================
-
-# Fixture paths for mouse_hs1940 dataset
-
-
-# =============================================================================
-
-
-# =============================================================================
-# Binary .npy eigen I/O tests (new default format)
-# =============================================================================
-
-
 @pytest.mark.tier0
 class TestBinaryEigenIO:
     """Tests for binary .npy eigen I/O (new default format)."""
@@ -847,7 +778,6 @@ class TestBinaryEigenIO:
         assert d_path.exists()
         assert u_path.exists()
 
-        # Content should be numeric text
         content = d_path.read_text()
         lines = [line for line in content.strip().splitlines() if line]
         assert len(lines) == len(eigenvalues)
@@ -856,13 +786,11 @@ class TestBinaryEigenIO:
         """Text-only GEMMA eigen files (no .npy) are still readable."""
         eigenvalues, eigenvectors = self._make_eigen(n=7)
 
-        # Write only text files directly (no sidecar creation)
         d_path = tmp_path / "old.eigenD.txt"
         u_path = tmp_path / "old.eigenU.txt"
         np.savetxt(d_path, eigenvalues, fmt="%.10g")
         np.savetxt(u_path, eigenvectors, fmt="%.10g", delimiter="\t")
 
-        # Ensure no .npy exists
         d_path.with_suffix(".npy").unlink(missing_ok=True)
         u_path.with_suffix(".npy").unlink(missing_ok=True)
 

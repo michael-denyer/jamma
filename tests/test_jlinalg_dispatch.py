@@ -50,10 +50,10 @@ class TestDgemmDispatchCorrectness:
         "m,n,k",
         [
             (1, 1, 1),
-            (7, 11, 5),  # Non-square, non-MR-aligned
-            (100, 100, 100),  # Medium square
-            (1, 1000, 1),  # Degenerate row vector
-            (1000, 1, 1000),  # Degenerate column output
+            (7, 11, 5),
+            (100, 100, 100),
+            (1, 1000, 1),
+            (1000, 1, 1000),
         ],
     )
     def test_dgemm_matches_numpy(self, m, n, k):
@@ -73,20 +73,16 @@ class TestDgemmDispatchCorrectness:
         from jamma.jlinalg import dgemm
 
         rng = np.random.default_rng(123)
-        # Build compatible shapes for each transpose combination:
-        #   N,N: A(50,30) @ B(30,40)         -> C(50,40)
-        #   T,N: A_in(30,50).T @ B(50,40)    -> C(50,40)  [A_in is 30x50]
-        #   N,T: A(50,30) @ B_in(40,30).T    -> C(50,40)  [B_in is 40x30]
         m, k, n = 50, 30, 40
         if transa == "T":
             A_in = np.ascontiguousarray(rng.standard_normal((k, m)), dtype=np.float64)
-            opA = A_in.T  # (m, k)
+            opA = A_in.T
         else:
             A_in = np.ascontiguousarray(rng.standard_normal((m, k)), dtype=np.float64)
             opA = A_in
         if transb == "T":
             B_in = np.ascontiguousarray(rng.standard_normal((n, k)), dtype=np.float64)
-            opB = B_in.T  # (k, n)
+            opB = B_in.T
         else:
             B_in = np.ascontiguousarray(rng.standard_normal((k, n)), dtype=np.float64)
             opB = B_in
@@ -124,7 +120,6 @@ class TestIlp64FlagConsistency:
                 f"blas_is_ilp64=1 but backend={blas_backend} does not contain ILP64"
             )
         else:
-            # LP64 or no external BLAS — backend should NOT contain ILP64
             if blas_backend != "numpy-fallback":
                 assert "ILP64" not in blas_backend, (
                     f"blas_is_ilp64=0 but backend={blas_backend} contains ILP64"
@@ -148,7 +143,6 @@ class TestDgemmDebugEnvVar:
             timeout=30,
         )
         assert result.returncode == 0
-        # Debug output goes to stderr and mentions the dispatch steps
         assert (
             "jlinalg_dispatch" in result.stderr
             or "RTLD_DEFAULT" in result.stderr
@@ -200,18 +194,12 @@ class TestILP64Awareness:
             assert blas_is_ilp64 == 0, (
                 f"backend={blas_backend!r} but blas_is_ilp64={blas_is_ilp64}"
             )
-        # Accelerate / numpy-fallback: no LP64/ILP64 suffix to cross-check.
 
     def test_blas_is_ilp64_accessible_from_module(self):
         """blas_is_ilp64 is accessible via jamma.jlinalg (public API)."""
         from jamma.jlinalg import blas_is_ilp64 as ilp64
 
         assert ilp64 == blas_is_ilp64
-
-
-# ---------------------------------------------------------------------------
-# dsyrk correctness tests
-# ---------------------------------------------------------------------------
 
 
 class TestDsyrk:
@@ -255,11 +243,6 @@ class TestDsyrk:
         np.testing.assert_allclose(result, expected, atol=1e-14)
 
 
-# ---------------------------------------------------------------------------
-# dgemm shape validation tests
-# ---------------------------------------------------------------------------
-
-
 class TestDgemmShapeValidation:
     """Verify dgemm raises on incompatible shapes."""
 
@@ -268,7 +251,7 @@ class TestDgemmShapeValidation:
         from jamma.jlinalg import dgemm
 
         A = np.ones((3, 4), dtype=np.float64)
-        B = np.ones((5, 6), dtype=np.float64)  # 4 != 5
+        B = np.ones((5, 6), dtype=np.float64)
         with pytest.raises(ValueError, match="must match"):
             dgemm(A, B)
 
@@ -278,16 +261,8 @@ class TestDgemmShapeValidation:
 
         A = np.ones((3, 4), dtype=np.float64)
         B = np.ones((3, 4), dtype=np.float64)
-        # op(A) = A.T (4x3), op(B) = B (3x4) → 3 != 3 → should work
-        # But: op(A) = A (3x4), op(B) = B.T (4x3) → 4 != 4 → should work
-        # Test: op(A) = A.T (4x3), op(B) = B.T (4x3) → 3 != 4 → error
         with pytest.raises(ValueError):
             dgemm(A, B, transa="T", transb="T")
-
-
-# ---------------------------------------------------------------------------
-# Capability-based selection tests
-# ---------------------------------------------------------------------------
 
 
 class TestCapabilityBasedSelection:
@@ -309,24 +284,17 @@ class TestCapabilityBasedSelection:
 
         rng = np.random.default_rng(777)
         A = rng.standard_normal((50, 50))
-        K = A @ A.T  # SPD matrix
-        K_copy = K.copy()  # eigh overwrites input
+        K = A @ A.T
+        K_copy = K.copy()
 
         w, v, _ = eigh(K_copy)
 
-        # Verify reconstruction: ||K - v @ diag(w) @ v.T|| / ||K|| < 1e-13
         reconstructed = v @ np.diag(w) @ v.T
         rel_err = np.linalg.norm(K - reconstructed) / np.linalg.norm(K)
         assert rel_err < 1e-13, f"Reconstruction error {rel_err:.2e} too large"
 
-        # Verify orthogonality: ||v.T @ v - I|| < 1e-13
         orth_err = np.linalg.norm(v.T @ v - np.eye(50))
         assert orth_err < 1e-13, f"Orthogonality error {orth_err:.2e} too large"
-
-
-# ---------------------------------------------------------------------------
-# TestCapabilityFlags — blas_has_dsyrk / blas_has_dsyevd
-# ---------------------------------------------------------------------------
 
 
 class TestCapabilityFlags:
@@ -372,11 +340,6 @@ class TestCapabilityFlags:
             assert blas_has_lapacke_dsyevd == 0, (
                 f"Backend {blas_backend} should not have LAPACKE"
             )
-
-
-# ---------------------------------------------------------------------------
-# The dgemm vendor gate
-# ---------------------------------------------------------------------------
 
 
 def _run_in_fresh_interpreter(

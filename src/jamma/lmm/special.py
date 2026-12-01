@@ -27,15 +27,9 @@ from collections.abc import Callable
 
 import numpy as np
 
-# Lentz continued fraction constants
-_CF_TINY = 1.0e-30  # underflow guard: replaces values < TINY with TINY
+_CF_TINY = 1.0e-30
 _CF_STOP = 1.0e-14  # convergence threshold (tighter than codeplea 1e-8 for accuracy)
-_CF_MAX_ITER = 200  # sufficient for JAMMA's parameter range; converges in < 200
-
-
-# ---------------------------------------------------------------------------
-# Vectorized batch functions (numpy, no scipy)
-# ---------------------------------------------------------------------------
+_CF_MAX_ITER = 200
 
 
 def _libm_vectorized(
@@ -134,7 +128,6 @@ def _betainc_cf_batch(a: np.ndarray, b: np.ndarray, x: np.ndarray) -> np.ndarray
         c = np.where(np.abs(c) < _CF_TINY, _CF_TINY, c)
 
         cd = c * d
-        # Freeze converged elements by replacing cd with 1.0 (no-op multiply)
         cd = np.where(converged, 1.0, cd)
         f *= cd
 
@@ -198,9 +191,7 @@ def betainc_batch(
 
     threshold = (a_int + 1.0) / (a_int + b_int + 2.0)
 
-    # Direct CF path: z <= threshold
     direct = z_int <= threshold
-    # Symmetry path: z > threshold
     sym = ~direct
 
     values = np.empty_like(z_int)

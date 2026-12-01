@@ -59,7 +59,6 @@ class TestPlanEigenDriver:
 
     def test_dsyevr_fallback_when_inplace_wont_fit(self):
         """Memory below the in-place peak but above DSYEVR -> DSYEVR fallback."""
-        # available sits between DSYEVR peak (+margin) and in-place peak (+margin).
         available = (dsyevr_peak_gb(self.N) + _dsyevd_inplace_peak_gb(self.N)) / 2
         plan = plan_eigen_driver(
             self.N,
@@ -79,7 +78,7 @@ class TestPlanEigenDriver:
 
     def test_no_dsyevr_stays_on_dsyevd_when_tight(self):
         """Tight memory, no DSYEVR available -> stay on DSYEVD (no fallback)."""
-        available = dsyevr_peak_gb(self.N)  # below in-place peak
+        available = dsyevr_peak_gb(self.N)
         plan = plan_eigen_driver(
             self.N,
             available_gb=available,
@@ -213,7 +212,6 @@ class TestDsyevdWorkspaceFormula:
     def test_liwork_uses_8_bytes(self):
         """LIWORK uses 8-byte integers (ILP64 upper bound), not 4-byte."""
         n = 100_000
-        # Compute with 4-byte integers (LP64) and 8-byte (ILP64)
         lwork_bytes = (1 + 6 * n + 2 * n * n) * 8
         liwork_4 = (3 + 5 * n) * 4
         liwork_8 = (3 + 5 * n) * 8
@@ -221,12 +219,11 @@ class TestDsyevdWorkspaceFormula:
         ws_ilp64 = (lwork_bytes + liwork_8) / 1e9
         actual = _dsyevd_workspace_gb(n)
         assert actual == pytest.approx(ws_ilp64, rel=1e-12)
-        assert actual > ws_lp64  # Must use the larger ILP64 estimate
+        assert actual > ws_lp64
 
     def test_zero_samples(self):
         """n=0 should return near-zero workspace."""
         ws = _dsyevd_workspace_gb(0)
-        # (1+0+0)*8 + (3+0)*8 = 32 bytes
         assert ws == pytest.approx(32 / 1e9, rel=1e-12)
 
 
@@ -236,7 +233,6 @@ class TestDsyevrWorkspaceFormula:
     def test_known_value_125k(self):
         """125k samples: DSYEVR workspace should be ~0.036 GB."""
         ws = _dsyevr_workspace_gb(125_000)
-        # (26*125000 + 10*125000) * 8 / 1e9 = 0.036 GB
         assert 0.034 < ws < 0.038
 
     def test_scales_linearly(self):
@@ -249,7 +245,6 @@ class TestDsyevrWorkspaceFormula:
     def test_zero_samples(self):
         """n=0 should return minimal workspace (max(1, 0) = 1 for both terms)."""
         ws = _dsyevr_workspace_gb(0)
-        # max(1, 0) * 8 + max(1, 0) * 8 = 16 bytes = 1.6e-08 GB
         assert ws == pytest.approx(16 / 1e9, rel=1e-12)
 
 
@@ -260,22 +255,18 @@ class TestEigendecompMemoryEstimate:
         """100k samples: K + U + DSYEVD workspace ~320GB."""
         n_samples = 100_000
         estimate = _dsyevd_peak_gb(n_samples)
-        # K (80GB) + U (80GB) + DSYEVD workspace (~160GB) = ~320GB
         assert 315 < estimate < 325
 
     def test_per_driver_peaks(self):
         """Per-driver peak helpers return correct values."""
         n = 200_000
-        # DSYEVD: K (320GB) + U (320GB) + workspace (~640GB) = ~1280GB
         assert 1275 < _dsyevd_peak_gb(n) < 1285
-        # DSYEVR: K (320GB) + U (320GB) + workspace (~0.06GB) = ~640GB
         assert 639 < dsyevr_peak_gb(n) < 641
 
     def test_estimate_scales_quadratically(self):
         """Memory scales quadratically (kinship term dominates workspace)."""
         est_10k = _dsyevd_peak_gb(10_000)
         est_20k = _dsyevd_peak_gb(20_000)
-        # 2x samples -> 4x memory (quadratic kinship dominates linear workspace)
         ratio = est_20k / est_10k
         assert 3.9 < ratio < 4.1
 
@@ -285,27 +276,21 @@ class TestEigendecompPreflightCheck:
 
     def test_raises_memory_error_when_insufficient(self, monkeypatch):
         """Should raise MemoryError before LAPACK call when memory insufficient."""
-        # Create small matrix (won't actually be decomposed if check fails)
         K = np.eye(100, dtype=np.float64)
 
-        # 100x100 matrix needs ~0.0002GB, mock available memory well below that
-        # With 10% safety margin, need < required_gb * 1.1 = 0.0002 * 1.1 = 0.00022GB
         use_fake_psutil(monkeypatch, available=100, total=100, rss=10, vms=20)
 
         with pytest.raises(MemoryError) as exc_info:
             eigendecompose_kinship(K)
 
-        # Verify error message is informative
         error_msg = str(exc_info.value)
         assert "Insufficient memory" in error_msg
         assert "100" in error_msg or "100x100" in error_msg
 
     def test_succeeds_when_memory_sufficient(self, monkeypatch):
         """Should proceed when sufficient memory available."""
-        # Create small matrix
         K = np.eye(100, dtype=np.float64)
 
-        # Pin psutil to report ample memory (1TB)
         use_fake_psutil(monkeypatch, available=1e12, total=1e12, rss=1e9, vms=2e9)
 
         eigenvalues, eigenvectors = eigendecompose_kinship(K)
@@ -323,7 +308,7 @@ class TestEigendecompPreflightCheck:
             eigendecompose_kinship(K)
 
         error_msg = str(exc_info.value)
-        assert "GB" in error_msg  # Should mention GB
+        assert "GB" in error_msg
         has_need = "Need" in error_msg or "required" in error_msg.lower()
         assert has_need
 
@@ -358,7 +343,6 @@ class TestSymmetryThreshold:
         rng = np.random.default_rng(42)
         A = rng.standard_normal((n, n))
         K = (A @ A.T) / n
-        # Inject small asymmetry: 5e-12 < 1e-11 threshold
         K[0, 1] += 5e-12
 
         use_fake_psutil(monkeypatch, available=1e12, total=1e12, rss=1e9, vms=2e9)
@@ -368,7 +352,6 @@ class TestSymmetryThreshold:
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
             eigendecompose_kinship(K.copy(), check_memory=False)
-        # No symmetry warning (negative eigenvalue warnings are fine)
         sym_warnings = [x for x in w if "not symmetric" in str(x.message)]
         assert len(sym_warnings) == 0
 
@@ -380,7 +363,6 @@ class TestSymmetryThreshold:
         rng = np.random.default_rng(42)
         A = rng.standard_normal((n, n))
         K = (A @ A.T) / n
-        # Inject asymmetry: 5e-11 > 1e-11 threshold
         K[0, 1] += 5e-11
 
         # Capture loguru messages directly (compatible with pytest-xdist workers)
@@ -427,7 +409,6 @@ class TestDsyevdWorkspaceAccuracy:
         n = 10_000
         kinship_gb = n**2 * 8 / 1e9
         workspace_gb = _dsyevd_workspace_gb(n)
-        # jlinalg.eigh: K + U + workspace
         peak = _dsyevd_peak_gb(n)
         assert peak == pytest.approx(2 * kinship_gb + workspace_gb, rel=0.01)
 
@@ -584,7 +565,6 @@ def test_eigendecompose_does_not_double_count_resident_kinship(monkeypatch):
     k_gb = K.nbytes / 1e9
     plan = plan_eigen_driver_for_machine(n, 64.0, budget_gb=None, inplace_blocker=None)
     incremental_gb = plan.required_gb - k_gb
-    # Free RAM covers incremental_gb + margin, NOT plan.required_gb + margin
     free_bytes = int((incremental_gb * 1.15) * 1e9)
     assert not memory.fits(plan.required_gb, free_bytes / 1e9)
     use_fake_psutil(
@@ -601,7 +581,6 @@ def test_eigendecompose_does_not_double_count_resident_kinship(monkeypatch):
 def test_readonly_kinship_budget_includes_lapack_input_copy(monkeypatch):
     from jamma import jlinalg
 
-    # LAPACK needs writable scratch for K as well as its eigenvector output.
     monkeypatch.setattr(jlinalg, "blas_has_dsyevd", False)
     monkeypatch.setattr(jlinalg, "blas_has_dsyevr", True)
     monkeypatch.delenv("JLINALG_NO_VENDOR_LAPACK", raising=False)

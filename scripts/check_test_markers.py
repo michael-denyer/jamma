@@ -15,13 +15,8 @@ from pathlib import Path
 
 from _lint_common import repo_root
 
-# Tier markers every test file must declare (per-test or via pytestmark).
-# Mirrors the markers list in pyproject.toml [tool.pytest.ini_options].
-# See docs/TESTING.md §1.6 for the policy.
 _REQUIRED_TIER_MARKERS = frozenset({"tier0", "tier1", "tier2", "slow", "benchmark"})
 
-# Files exempt from the tier-marker requirement. Keep this list empty if
-# possible; the right fix is almost always to add a marker, not an exemption.
 _TIER_MARKER_EXEMPT_FILES: frozenset[str] = frozenset()
 
 # A skip reason naming a fixture claims something under tests/fixtures/ could
@@ -34,19 +29,6 @@ _TIER_MARKER_EXEMPT_FILES: frozenset[str] = frozenset()
 # back as a skip. See docs/TESTING.md §1.11.
 _FIXTURE_WORD = "fixture"
 
-# Predicates that answer "is there a file at this path?", covering both the
-# pathlib methods and the os.path functions.
-#
-# A skip reached because one of these was False is the same bug as above wearing
-# different words, and the word-based check cannot see it. TestDstedcNoAbort read
-# a dstedc.c that 663a22b had deleted and skipped with the reason "source not
-# available"; "fixture" never appeared, so the gate passed it and the test
-# reported green on every run from that commit until #156 deleted it.
-#
-# Keying on the shape rather than the wording is what closes that off, because
-# the shape is not something the author of the next guard gets to choose. The
-# correct response to a path that should be there and is not is to fail --
-# pytest.fail, an assert, or require_fixture -- never to skip.
 _PATH_PREDICATES = frozenset({"exists", "is_file", "is_dir", "isfile", "isdir"})
 
 # Builtins that ask whether a name exists on an object. Harmless in an assert,
@@ -233,7 +215,7 @@ def _path_guarded_skip_lines(tree: ast.Module) -> list[int]:
                 if isinstance(sub, ast.Call) and _is_pytest_skip_call(sub)
             ]
         elif _is_pytest_skipif_call(node):
-            assert isinstance(node, ast.Call)  # narrowed by the predicate
+            assert isinstance(node, ast.Call)
             conditions = [
                 *node.args,
                 *(kw.value for kw in node.keywords if kw.arg == "condition"),
@@ -307,7 +289,7 @@ def _attribute_probed_skip_lines(tree: ast.Module) -> list[int]:
                 if isinstance(sub, ast.Call) and _is_pytest_skip_call(sub)
             ]
         elif _is_pytest_skipif_call(node):
-            assert isinstance(node, ast.Call)  # narrowed by the predicate
+            assert isinstance(node, ast.Call)
             conditions = [
                 *node.args,
                 *(kw.value for kw in node.keywords if kw.arg == "condition"),
@@ -333,7 +315,7 @@ def _fixture_skip_lines(tree: ast.Module) -> list[int]:
     for node in ast.walk(tree):
         if not (_is_pytest_skip_call(node) or _is_pytest_skipif_call(node)):
             continue
-        assert isinstance(node, ast.Call)  # narrowed by the predicates
+        assert isinstance(node, ast.Call)
         reasons = [*node.args, *(kw.value for kw in node.keywords)]
         for reason in reasons:
             if (

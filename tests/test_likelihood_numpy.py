@@ -114,11 +114,6 @@ def synthetic_data():
     return d.eigenvalues, d.UtW, d.Uty, d.UtG
 
 
-# ---------------------------------------------------------------------------
-# Scalar P_yy warning deduplication (LIK-07)
-# ---------------------------------------------------------------------------
-
-
 def test_p_yy_warn_once_scalar():
     """guard_p_yy fires warning exactly once per run; reset restarts the counter."""
     from loguru import logger
@@ -131,7 +126,6 @@ def test_p_yy_warn_once_scalar():
         if message.record["level"].name == "WARNING":
             warning_messages.append(message.record["message"])
 
-    # Start clean
     reset_p_yy_warned()
 
     sink_id = logger.add(_capture_sink, level="WARNING")
@@ -143,7 +137,6 @@ def test_p_yy_warn_once_scalar():
             f"Expected exactly 1 warning, got {len(warning_messages)}"
         )
 
-        # Reset and fire again — should produce a second warning
         reset_p_yy_warned()
         guard_p_yy(-1.0)
 
@@ -152,11 +145,6 @@ def test_p_yy_warn_once_scalar():
         )
     finally:
         logger.remove(sink_id)
-
-
-# ---------------------------------------------------------------------------
-# Scalar MLE P_yy without full Pab
-# ---------------------------------------------------------------------------
 
 
 def test_mle_null_scalar_ncvt1():
@@ -179,16 +167,13 @@ def test_mle_null_scalar_ncvt1():
     v_temp = lambda_val * eigenvalues + 1.0
     Hi_eval = 1.0 / v_temp
 
-    # Null model Uab (no genotype)
     Uab = compute_Uab(UtW, Uty, Utx=None)
 
-    # Full Pab path: nc_total = n_cvt = 1 for null model
-    nc_total = n_cvt  # null model
+    nc_total = n_cvt
     Pab = calc_pab(n_cvt, Hi_eval, Uab)
     index_yy = get_ab_index(n_cvt + 2, n_cvt + 2, n_cvt)
     p_yy_full = Pab[nc_total, index_yy]
 
-    # Scalar null path
     p_yy_scalar = _mle_p_yy_scalar_null_ncvt1(Hi_eval, Uab)
 
     np.testing.assert_allclose(
@@ -198,7 +183,6 @@ def test_mle_null_scalar_ncvt1():
         err_msg="_mle_p_yy_scalar_null_ncvt1 does not match calc_pab P_yy",
     )
 
-    # Verify end-to-end: the null-model MLE should produce a finite result
     logl = mle_log_likelihood(lambda_val, eigenvalues, Uab, n_cvt)
     assert np.isfinite(logl), (
         f"null-model mle_log_likelihood returned non-finite: {logl}"
@@ -211,10 +195,9 @@ def test_mle_scalar_degenerate_s_ww_zero():
     from jamma.lmm.pab import calc_pab, get_ab_index
 
     n_samples = 50
-    # Construct Uab where column 0 (ww) is all zeros -> Hi_eval @ Uab[:,0] = 0
     Uab = np.zeros((n_samples, 6), dtype=np.float64)
     rng = np.random.default_rng(111)
-    Uab[:, 5] = rng.standard_normal(n_samples) ** 2  # yy column: non-zero
+    Uab[:, 5] = rng.standard_normal(n_samples) ** 2
 
     Hi_eval = np.ones(n_samples)
 
@@ -225,16 +208,6 @@ def test_mle_scalar_degenerate_s_ww_zero():
     Pab = calc_pab(1, Hi_eval, Uab)
     p_yy_full = Pab[1, get_ab_index(3, 3, 1)]
     np.testing.assert_allclose(p_yy_null, p_yy_full, rtol=1e-12)
-
-
-# ---------------------------------------------------------------------------
-# Multi-covariate Uab parity (n_cvt > 1)
-# ---------------------------------------------------------------------------
-
-
-# ---------------------------------------------------------------------------
-# Precomputed REML constants, Iab invariant scalars, and golden section
-# ---------------------------------------------------------------------------
 
 
 def test_reml_const_precomputed():
@@ -331,10 +304,8 @@ def test_golden_section_accuracy_no_final_eval(synthetic_data):
         1, eigenvalues, Uab_batch, Iab_batch
     )
 
-    # Lambdas should be finite positive values
     assert np.all(np.isfinite(lambdas_opt)), "Some lambdas are not finite"
     assert np.all(lambdas_opt[np.isfinite(lambdas_opt)] > 0), (
         "Some finite lambdas are non-positive"
     )
-    # Logls should be finite (no NaN for valid SNPs)
     assert np.all(np.isfinite(logls_opt)), "Some logls are not finite"

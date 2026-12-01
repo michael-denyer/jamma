@@ -10,8 +10,6 @@ from jamma.lmm import accel
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 
-# Shared plumbing every scripts/check_*.py lint imports. install_lint_script()
-# below copies it alongside whichever lint a test is driving.
 _LINT_COMMON = _REPO_ROOT / "scripts" / "_lint_common.py"
 
 # The one C-extension seam every LMM test drives through. Replaces 26

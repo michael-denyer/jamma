@@ -278,11 +278,6 @@ def test_stats_refuse_hwe_and_report_no_unexpected_values(tmp_path: Path):
     assert dataset.stats(None).n_unexpected == 0
 
 
-# --------------------------------------------------------------------------
-# Rejections at open
-# --------------------------------------------------------------------------
-
-
 def _probs(n_variants: int = 2, n_samples: int = 6) -> np.ndarray:
     return random_probabilities(np.random.default_rng(2), n_variants, n_samples, 0.0)
 
@@ -367,11 +362,6 @@ def test_missing_file_raises(tmp_path: Path):
     files.bgi.unlink()
     with pytest.raises(FileNotFoundError, match=r"\.bgi"):
         _open(files)
-
-
-# --------------------------------------------------------------------------
-# Rejections at decode: the per-variant probability layout
-# --------------------------------------------------------------------------
 
 
 def _first_block(dataset: GenotypeDataset) -> None:
@@ -464,7 +454,7 @@ def test_rejects_non_utf8_identifier(tmp_path: Path):
         .execute("SELECT file_start_position FROM Variant")
         .fetchone()
     )
-    data[start + 2] = 0xFF  # first byte of the variant id
+    data[start + 2] = 0xFF
     files.bgen.write_bytes(bytes(data))
     dataset = _open(files)
 
@@ -475,7 +465,7 @@ def test_rejects_non_utf8_identifier(tmp_path: Path):
 def test_rejects_corrupt_zlib_data(tmp_path: Path):
     files = write_bgen(tmp_path / "bad.bgen", _probs(1))
     data = bytearray(files.bgen.read_bytes())
-    data[-5:] = b"\xff" * 5  # the tail of the only variant's zlib stream
+    data[-5:] = b"\xff" * 5
     files.bgen.write_bytes(bytes(data))
     dataset = _open(files)
 
@@ -493,7 +483,7 @@ def test_rejects_oversized_declared_length(tmp_path: Path):
         .fetchone()
     )
     p = start
-    for _ in range(3):  # variant id, rsid, chromosome
+    for _ in range(3):
         (n,) = struct.unpack_from("<H", data, p)
         p += 2 + n
     (n_alleles,) = struct.unpack_from("<H", data, p + 4)
@@ -501,7 +491,7 @@ def test_rejects_oversized_declared_length(tmp_path: Path):
     for _ in range(n_alleles):
         (n,) = struct.unpack_from("<I", data, p)
         p += 4 + n
-    struct.pack_into("<I", data, p + 4, 0xFFFFFFFF)  # D, after C
+    struct.pack_into("<I", data, p + 4, 0xFFFFFFFF)
     files.bgen.write_bytes(bytes(data))
     dataset = _open(files)
 
@@ -560,7 +550,7 @@ def test_reference_decoder_agrees_with_bgen_package(
     files = _random_bgen(tmp_path, bit_depth, compression)
     ref = decode_file(files.bgen)
     with PackageReader(files.bgen, delay_parsing=True) as rd:
-        theirs = np.stack([v.probabilities for v in rd], axis=1)  # (n, m, 3)
+        theirs = np.stack([v.probabilities for v in rd], axis=1)
     mask = float(2**bit_depth - 1)
     p11 = np.where(ref.missing, np.nan, ref.q11 / mask)
     p12 = np.where(ref.missing, np.nan, ref.q12 / mask)
@@ -589,7 +579,6 @@ def test_rejects_sample_block_len_under_8(tmp_path: Path):
     files = write_bgen(tmp_path / "short_sblk.bgen", _probs())
     data = bytearray(files.bgen.read_bytes())
     (header_len,) = struct.unpack_from("<I", data, 4)
-    # Sample block starts at 4 + header_len; set block_len = 4 (< 8)
     struct.pack_into("<I", data, 4 + header_len, 4)
     files.bgen.write_bytes(bytes(data))
 

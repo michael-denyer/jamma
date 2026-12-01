@@ -75,7 +75,6 @@ def test_tightening_only_decreases_width_and_preserves_policy(
 
     tightened = plan.conservative_chunks.narrow(250)
 
-    # Tightening narrows geometry only; mode and dispatch stay on the plan.
     assert plan.summary.mode == "streaming"
     assert plan.dispatch is dispatch
     assert tightened == LmmChunkPlan(100, 3, False)

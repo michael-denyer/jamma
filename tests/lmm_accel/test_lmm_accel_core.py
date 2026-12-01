@@ -114,8 +114,6 @@ def test_c_extension_all_degenerate_snps(fused_data):
     """Every SNP degenerate: the whole output is NaN rather than a crash."""
     _, _, _, utg_t, _, _ = fused_data
 
-    # A constant genotype rotates to an all-zero UtG column, driving xx and so
-    # P_XX to zero. Zeroing every row makes the entire batch degenerate.
     utg_degen = np.zeros_like(utg_t)
 
     result = accel.require().compute_lmm_chunk_c(

@@ -85,8 +85,6 @@ def test_build_support_ships_in_sdist_and_wheel(tmp_path):
             "recompilation needs the complete build-support package"
         )
 
-    # And every helper submodule must be present. A partial ship silently breaks
-    # imports at the first submodule lookup.
     for submodule in (
         *_BUILD_SUPPORT_MODULES,
         "find_compiler.py",

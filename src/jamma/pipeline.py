@@ -313,7 +313,6 @@ class PipelineRunner:
             K = K[np.ix_(valid_indices, valid_indices)]
         center_kinship(K)
 
-        # Apply individual weights before eigendecomposition
         if weights is not None:
             logger.info(f"Applying individual weights from {self.config.weight_file}")
             K = apply_individual_weights(K, weights)

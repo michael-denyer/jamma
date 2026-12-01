@@ -104,7 +104,6 @@ def compute_kinship(config: PipelineConfig, mode: Literal[1, 2]) -> KinshipResul
             ksnps_indices=ksnps_indices,
             filter_sample_indices=filter_samples,
             mem_budget=config.mem_budget,
-            # Each matrix is only written to disk; no eigendecomposition runs.
             consumer_gb=0.0,
             info_threshold=config.info_threshold,
         )
@@ -174,7 +173,7 @@ def compute_kinship(config: PipelineConfig, mode: Literal[1, 2]) -> KinshipResul
             mem_budget=config.mem_budget,
             show_progress=config.show_progress,
         )
-        del K  # K may be overwritten by eigendecomp; prevent accidental reuse
+        del K
         d_path, u_path = write_eigen_files(
             eigenvalues,
             eigenvectors,

@@ -73,7 +73,6 @@ def _blas_caveat() -> str:
         return ""
     if backend in ("numpy-fallback", "unknown"):
         return " [estimates calibrated to MKL — no vendor BLAS detected, expect slower]"
-    # Some other vendor BLAS (OpenBLAS, Accelerate)
     return f" [estimates calibrated to MKL — {backend} may differ]"
 
 
@@ -85,20 +84,20 @@ def _eigen_on_accelerate() -> bool:
 # Kinship: a*n_k^2 + b*n_k (SNP-normalized)
 # Weighted NNLS fit (weight=1/actual), no constant term.
 # Max error: +13.6% at 75k, most points within 3%.
-_KINSHIP_A = 0.072956  # n_k^2 coefficient (DGEMM scaling)
-_KINSHIP_B = 1.975440  # n_k coefficient (SNP stats + I/O scaling)
+_KINSHIP_A = 0.072956
+_KINSHIP_B = 1.975440
 
 # Eigendecomp: c * n_k^alpha (power law)
 # Log-linear OLS fit. Max error: +12.8% at 75k, -11.3% at 20k.
 # Power law fits better than any polynomial because BLAS efficiency
 # varies with matrix size (cache-bound at small n, BW-bound at large n),
 # giving an effective exponent of ~2.72 instead of the theoretical 3.0.
-_EIGEN_COEFF = 0.012007  # coefficient
+_EIGEN_COEFF = 0.012007
 # Not math.e, despite the resemblance. This is the exponent the log-linear OLS
 # fit produced on measured timings; swapping in e (2.718281828...) would
 # silently recalibrate every eigendecomp estimate. refurb's FURB152 flags it
 # anyway, so it is silenced for this file in pyproject.toml.
-_EIGEN_ALPHA = 2.7152  # exponent
+_EIGEN_ALPHA = 2.7152
 
 # Eigendecomp on Apple Accelerate: c * n_k^alpha, no core term.
 # Accelerate's symmetric eigensolver runs on one core whatever the machine
@@ -108,8 +107,8 @@ _EIGEN_ALPHA = 2.7152  # exponent
 #   n=4k: 3.50s, 6k: 11.82s, 8k: 29.60s, 10k: 55.70s, 14k: 153.18s, 20k: 449.35s
 # Max error: -3.7% at 8k. The fit overshoots a 2k solve (0.33s) by 30%; that
 # point is left out, because the solve is over before the bar first polls.
-_EIGEN_ACCELERATE_COEFF = 0.053945  # coefficient
-_EIGEN_ACCELERATE_ALPHA = 3.0154  # exponent
+_EIGEN_ACCELERATE_COEFF = 0.053945
+_EIGEN_ACCELERATE_ALPHA = 3.0154
 _EIGEN_ACCELERATE_CAVEAT = (
     " [estimate calibrated on Apple M5 Pro — other chips may differ]"
 )
@@ -119,8 +118,8 @@ _EIGEN_ACCELERATE_CAVEAT = (
 # Max error: +8.4% at 20k, most points within 4%.
 # The n_k^2 term captures UT@G rotation (DGEMM) + eigen load overhead.
 # The n_k term captures Wald test compute (C extension) + genotype I/O.
-_LMM_A = 0.042075  # n_k^2 coefficient
-_LMM_B = 1.984495  # n_k coefficient
+_LMM_A = 0.042075
+_LMM_B = 1.984495
 
 
 def _format_duration(seconds: float) -> str:

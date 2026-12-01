@@ -51,7 +51,6 @@ def test_standalone_gate_prices_actual_kinship_dimensions(
     expected = compute(check_memory=False)
     np.testing.assert_array_equal(actual, expected)
 
-    # A real accumulator cannot fit under this ceiling, even for the subset.
     monkeypatch.setattr(memory, "available_ram_gb", lambda: 0.001)
     with pytest.raises(MemoryError, match="Insufficient memory"):
         compute()

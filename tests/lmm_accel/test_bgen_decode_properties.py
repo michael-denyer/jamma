@@ -34,7 +34,7 @@ MAX_VARIANTS = 6
 class Batch:
     n: int
     buffers: list[bytes]
-    lengths: np.ndarray | None  # declared inflated lengths, zlib input only
+    lengths: np.ndarray | None
     keep: np.ndarray | None
     n_threads: int
 
@@ -75,12 +75,12 @@ def _one_field_off(draw, block: bytes, n: int) -> bytes:
     offset, fmt, values = draw(
         st.sampled_from(
             [
-                (0, "<I", [0, n - 1, n + 1, 2**32 - 1]),  # N
-                (4, "<H", [0, 1, 3, 0xFFFF]),  # K
+                (0, "<I", [0, n - 1, n + 1, 2**32 - 1]),
+                (4, "<H", [0, 1, 3, 0xFFFF]),
                 # A ploidy byte's low six bits must be 2; 0x22 sets bit 5.
                 (8 + draw(st.integers(0, n - 1)), "B", [0x01, 0x03, 0x22, 0x81]),
-                (8 + n, "B", [1, 2, 0xFF]),  # Phased
-                (9 + n, "B", [0, 33, 0xFF]),  # B; 17 and 32 come from blocks
+                (8 + n, "B", [1, 2, 0xFF]),
+                (9 + n, "B", [0, 33, 0xFF]),
             ]
         )
     )
@@ -108,7 +108,6 @@ def _corrupt(draw, block: bytes, n: int) -> bytes:
             pos = draw(st.integers(0, len(out) - 1))
             out = out[:pos] + bytes([draw(st.integers(0, 255))]) + out[pos + 1 :]
         elif kind == "overflow" and len(out) > 10 + n:
-            # All-ones values: P(11) + P(12) > 1 for every non-missing sample.
             out = out[: 10 + n] + b"\xff" * (len(out) - 10 - n)
         elif kind == "truncate":
             out = out[: draw(st.integers(0, len(out)))]

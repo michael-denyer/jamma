@@ -33,11 +33,8 @@ from jamma.lmm.eigen_plan import (
 # Full check allocates an n*n temporary; at 100k samples that is ~80GB.
 _SAMPLED_SYMMETRY_THRESHOLD = 5_000
 
-# Symmetry check tolerance; matches LAPACK precision expectations.
 _SYMMETRY_ATOL = 1e-11
 
-# warnings.warn stacklevel that skips eigendecompose_kinship_in_scope and the
-# public eigendecompose_kinship wrapper above it.
 _CALLER_OF_EIGENDECOMPOSE_KINSHIP = 3
 
 
@@ -60,9 +57,6 @@ def _check_symmetry_sampled(
         atol: Absolute tolerance for element-wise comparison.
     """
     stride = max(1, int(np.sqrt(n)))
-    # K[::stride, :] selects sampled rows; K[:, ::stride].T gives corresponding
-    # columns transposed to the same shape. Temporary is (n/stride, n) — ~0.5 GB
-    # at 100k vs 80 GB for full K - K.T.
     max_asym = float(np.max(np.abs(K[::stride, :] - K[:, ::stride].T)))
 
     if max_asym > atol:
@@ -234,8 +228,6 @@ def eigendecompose_kinship_in_scope(
         plan = plan._replace(required_gb=plan.required_gb + retained_gb)
     required_gb = plan.required_gb
 
-    # Warn when the chosen DSYEVD peak may exceed available memory and no DSYEVR
-    # fallback exists (potential OOM at the real allocation).
     if (
         not plan.no_vendor
         and not plan.use_dsyevr

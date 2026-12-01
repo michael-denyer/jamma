@@ -62,7 +62,6 @@ def decode_probabilities(raw: bytes, n_expected: int):
     if len(data) != -(-2 * n * bits // 8):
         raise ValueError("probability data length")
     missing = (ploidy & 0x80) != 0
-    # Little-endian bit order: value i occupies bits [i*B, (i+1)*B).
     bitarr = np.unpackbits(data, bitorder="little")[: 2 * n * bits]
     weights = 1 << np.arange(bits, dtype=np.uint64)
     q = (bitarr.reshape(2 * n, bits).astype(np.uint64) @ weights).reshape(n, 2)
@@ -87,7 +86,7 @@ def decode_file(path: Path) -> DecodedBgen:
         assert layout == 2
         f.seek(4 + offset)
         for _ in range(m):
-            for _ in range(3):  # variant id, rsid, chromosome
+            for _ in range(3):
                 (length,) = struct.unpack("<H", f.read(2))
                 f.read(length)
             _pos, k = struct.unpack("<IH", f.read(6))

@@ -75,8 +75,6 @@ def _get_cpu_model() -> str:
     Returns:
         Non-empty CPU model string.
     """
-    # Try /proc/cpuinfo on Linux. Absent on macOS and unreadable in some
-    # containers, so an OSError just means "fall through to the next source".
     with suppress(OSError), open("/proc/cpuinfo") as f:
         for line in f:
             if line.startswith("model name"):
@@ -85,10 +83,8 @@ def _get_cpu_model() -> str:
                 if model:
                     return model
 
-    # Fall back to platform.processor() (useful on macOS, returns "arm" or "i386")
     model = platform.processor()
     if model:
         return model
 
-    # Last resort: architecture string
     return platform.machine() or "unknown"

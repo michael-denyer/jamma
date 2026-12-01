@@ -165,7 +165,6 @@ def timed_progress(
         The return value of *fn*.  Any exception raised by *fn* is
         re-raised after the bar is finalized.
     """
-    # Use 100 ticks so the bar shows percentage naturally.
     n_ticks = 100
     widgets = [
         f"{desc}: " if desc else "",
@@ -183,7 +182,7 @@ def timed_progress(
     )
     bar.start()
 
-    result: list[_T] = []  # mutable box for cross-thread result passing
+    result: list[_T] = []
     exception: list[BaseException] = []
     done = threading.Event()
 
@@ -203,7 +202,6 @@ def timed_progress(
     try:
         while not done.wait(timeout=poll_interval):
             elapsed = time.monotonic() - t0
-            # Cap at 99 so the bar never claims 100% before fn returns.
             pct = min(int(elapsed / max(estimated_seconds, 0.1) * n_ticks), n_ticks - 1)
             try:
                 # progressbar2 skips an update that does not advance the
@@ -212,7 +210,7 @@ def timed_progress(
                 # place, because a line-break bar would gain a line per poll.
                 bar.update(pct, force=not bar.line_breaks)
             except OSError:
-                break  # stdout gone; stop updating but still wait for fn
+                break
     except KeyboardInterrupt:
         cancelled = True
         raise

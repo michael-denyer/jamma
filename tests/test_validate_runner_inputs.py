@@ -30,9 +30,6 @@ def _analyse(
     return samples, restrict_eigen_input(eigen_input, samples.valid_mask)
 
 
-# ── AnalysedPhenotype and restrict_eigen_input ─────────────────────
-
-
 class TestRunnerInputErrors:
     """Error branches in eigen-input parsing, sample masking and restriction."""
 
@@ -68,7 +65,6 @@ class TestRunnerInputErrors:
     def test_eigenpair_dimension_mismatch_eigenvalues(self):
         """Eigenvalue length mismatch after filtering raises ValueError."""
         y = np.array([1.0, 2.0, 3.0])
-        # Eigenvalues are length 4 but 3 samples → mismatch
         evals = np.ones(4)
         evecs = np.eye(4)
         with pytest.raises(ValueError, match="eigenvalues length"):
@@ -78,7 +74,7 @@ class TestRunnerInputErrors:
         """Eigenvector shape mismatch raises ValueError."""
         y = np.array([1.0, 2.0, 3.0])
         evals = np.ones(3)
-        evecs = np.eye(4)  # Wrong shape
+        evecs = np.eye(4)
         with pytest.raises(ValueError, match="eigenvectors shape"):
             _analyse(y, EigenPairs(evals, evecs), None)
 
@@ -98,7 +94,6 @@ class TestRunnerInputsHappyPath:
         y = np.array([1.0, 2.0, 3.0])
         K = np.eye(3)
         samples, eigen_input = _analyse(y, KinshipMatrix(K), None)
-        # Same object — no copy made
         assert samples.phenotypes is y
         assert isinstance(eigen_input, KinshipMatrix)
         assert eigen_input.value is K
@@ -164,9 +159,6 @@ class TestRunnerInputsHappyPath:
         assert isinstance(result, EigenPairs)
         assert result.values is evals
         assert result.vectors is evecs
-
-
-# ── LmmConfig ──────────────────────────────────────────────────────
 
 
 class TestLmmConfigValidation:

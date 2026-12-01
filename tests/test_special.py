@@ -112,11 +112,10 @@ class TestBetaincCoreAccuracy:
             b = 0.5
             for F in [0.01, 0.1, 1.0, 3.84, 10.0, 30.0, 100.0]:
                 z = df / (df + F)
-                cz = F / (df + F)  # exact complement: 1 - z without cancellation
+                cz = F / (df + F)
                 val = betainc(a, b, z, complement_z=cz)
                 sci = sci_betainc(a, b, z)
                 if sci < 1e-15:
-                    # Skip near-zero: denominator comparison ill-conditioned
                     continue
                 np.testing.assert_allclose(
                     val,
@@ -197,7 +196,6 @@ class TestBetaincComplement:
         a = 5.0
         b = 0.5
         z = 0.95
-        # threshold = (a+1)/(a+b+2) = 6/7.5 = 0.8 — z=0.95 > threshold, uses symmetry
         threshold = (a + 1.0) / (a + b + 2.0)
         assert z > threshold, f"z={z} should be above threshold={threshold}"
         val = betainc(a, b, z)
@@ -256,9 +254,7 @@ class TestChi2SF:
 
     def test_chi2_sf_critical_values(self):
         """chi2_sf at standard critical values is close to known significance levels."""
-        # At alpha=0.05: chi2(1) critical value is ~3.841
         p_05 = chi2_sf(3.841)
         assert abs(p_05 - 0.05) < 1e-3, f"chi2_sf(3.841)={p_05}, expected ~0.05"
-        # At alpha=0.01: chi2(1) critical value is ~6.635
         p_01 = chi2_sf(6.635)
         assert abs(p_01 - 0.01) < 1e-3, f"chi2_sf(6.635)={p_01}, expected ~0.01"

@@ -44,7 +44,6 @@ from jamma.lmm.prepare_common import NullFit, RotatedBasis
 from jamma.lmm.schema import ChunkRunStats, LmmConfig, ModeSpec
 from jamma.lmm.workspace import WorkspaceSpec
 
-# Relative tolerance for detecting lambda convergence at optimization bounds
 LAMBDA_BOUND_TOL = 1e-3
 
 
@@ -278,7 +277,6 @@ class _ChunkEngine:
         self.raw_chunks = raw_chunks
         self.chunk_size = chunk_size
 
-        # Fixed by plan_thread_budget before the engine is created.
         self.omp_threads = omp_threads
 
         n_samples = self.inv.n_samples

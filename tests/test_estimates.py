@@ -8,8 +8,6 @@ from jamma import estimates
 
 pytestmark = pytest.mark.tier0
 
-# Median wall seconds per sample count, as scripts/bench_eigendecomp_scaling.py
-# printed them on an Apple M5 Pro with Accelerate-ILP64.
 _ACCELERATE_M5_PRO_MEDIANS = {
     4_000: 3.50,
     6_000: 11.82,
@@ -49,7 +47,6 @@ def test_accelerate_estimate_does_not_scale_with_core_count(blas_backend):
 def test_other_backends_keep_the_core_scaled_mkl_model(blas_backend, name):
     blas_backend(name)
 
-    # 46.1 s is the 20k measurement on the 48-core MKL calibration machine.
     at_calibration = estimates.estimate_eigendecomp_seconds(20_000, 48)
     assert at_calibration == pytest.approx(46.1, rel=0.13)
     assert estimates.estimate_eigendecomp_seconds(20_000, 24) > at_calibration
@@ -62,5 +59,4 @@ def test_accelerate_eigendecomp_caveat_names_its_own_calibration(blas_backend):
 
     assert "MKL" not in eigendecomp
     assert "Apple M5 Pro" in eigendecomp
-    # The kinship model has no Accelerate fit, so its caveat still says so.
     assert "calibrated to MKL" in estimates.estimate_kinship_time(20_000, 95_000)

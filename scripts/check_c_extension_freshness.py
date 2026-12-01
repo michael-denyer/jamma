@@ -59,7 +59,7 @@ class ExtensionSpec:
 
     label: str
     so_path: Path
-    source_globs: tuple[tuple[Path, str], ...]  # (base_dir, glob_pattern)
+    source_globs: tuple[tuple[Path, str], ...]
     rebuild_command: str
 
 

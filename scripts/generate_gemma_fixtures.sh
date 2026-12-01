@@ -91,14 +91,9 @@ done
 
 CELLS="$(uv run --project "$PROJECT_ROOT" python3 "$PROJECT_ROOT/scripts/_gemma_fixture_cells.py" "$PROJECT_ROOT/tests/fixtures/MANIFEST.toml")"
 
-# The LOCO rows share one shape, so they expand from a chromosome loop rather
-# than being typed out three times. They depend on the kinship and SNP-list
-# files that generate_loco_synthetic.py --loco-kinship writes first.
 for CHR in 1 2 3; do
     CELLS+=$'\n'"gemma_loco_chr${CHR}|tests/fixtures/gemma_loco|gemma_loco_chr${CHR}|.|-bfile %ROOT%/tests/fixtures/gemma_loco/test -k %ROOT%/tests/fixtures/gemma_loco/loco_chr${CHR}_kinship.cXX.txt -snps %ROOT%/tests/fixtures/gemma_loco/chr${CHR}_snps.txt -lmm 1 -o gemma_loco_chr${CHR} -outdir %OUTDIR%"
 done
-
-# ─── Selection and listing ───────────────────────────────────────────────────
 
 selected_rows() {
     local name rest
@@ -119,18 +114,13 @@ if [ "$LIST_ONLY" = true ]; then
     exit 0
 fi
 
-# ─── Runner selection ────────────────────────────────────────────────────────
-
 if [ -z "$GEMMA_BIN" ] && command -v gemma &> /dev/null; then
     GEMMA_BIN="$(command -v gemma)"
 fi
 
-# run_gemma changes directory before it starts GEMMA, so a path relative to the
-# caller's directory is resolved here. A bare name stays a PATH lookup.
 case "$GEMMA_BIN" in
     /*) ;;
     */*)
-        # Its own assignment, so a missing directory stops the script here.
         GEMMA_DIR="$(cd "$(dirname "$GEMMA_BIN")" && pwd)"
         GEMMA_BIN="$GEMMA_DIR/$(basename "$GEMMA_BIN")"
         ;;
@@ -178,8 +168,6 @@ run_gemma() {
     fi
 }
 
-# ─── LOCO kinship prerequisite ───────────────────────────────────────────────
-
 loco_selected() {
     selected_rows | grep -q '^gemma_loco_chr'
 }
@@ -195,8 +183,6 @@ if loco_selected; then
             --loco-kinship "$LOCO_DIR/test" "$LOCO_DIR")
     fi
 fi
-
-# ─── Run the selected cells ──────────────────────────────────────────────────
 
 while IFS='|' read -r name outdir prefix workdir args; do
     echo ""
@@ -221,7 +207,6 @@ while IFS='|' read -r name outdir prefix workdir args; do
 
     (run_gemma "$workdir" "${cell_args[@]}")
 
-    # Rows without -outdir land in ./output; move them where they belong.
     if [ -f "$abs_workdir/output/$prefix.assoc.txt" ]; then
         mv "$abs_workdir/output/$prefix.assoc.txt" "$abs_outdir/"
         mv "$abs_workdir/output/$prefix.log.txt" "$abs_outdir/"
@@ -232,8 +217,6 @@ done < <(selected_rows)
 if [ "$DRY_RUN" = true ]; then
     exit 0
 fi
-
-# ─── LOCO intermediates ──────────────────────────────────────────────────────
 
 if loco_selected; then
     rm -f "$OUT_ROOT/tests/fixtures/gemma_loco/loco_chr"*.cXX.txt

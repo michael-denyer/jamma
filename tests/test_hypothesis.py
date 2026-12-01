@@ -17,15 +17,10 @@ from tests.hypothesis_strategies import genotype_matrix
 from tests.reference.likelihood import reml_log_likelihood_alt
 from tests.reference.stats import calc_wald_test
 
-# -----------------------------------------------------------------------------
-# Custom Strategies for Genetic Data
-# -----------------------------------------------------------------------------
-
 
 @st.composite
 def lambda_value(draw):
     """Generate lambda (variance ratio) in realistic REML range."""
-    # Lambda typically ranges from 1e-5 to 1e5 in log scale
     log_lambda = draw(st.floats(min_value=-4.0, max_value=4.0))
     return 10.0**log_lambda
 
@@ -34,35 +29,26 @@ def lambda_value(draw):
 def valid_lmm_inputs(draw, min_samples=30, max_samples=60):
     """Generate valid LMM inputs (eigenvalues, Uab matrix)."""
     n_samples = draw(st.integers(min_value=min_samples, max_value=max_samples))
-    n_cvt = 1  # Always use n_cvt=1 for simplicity
+    n_cvt = 1
 
     rng = np.random.default_rng(draw(st.integers(min_value=0, max_value=2**32 - 1)))
 
-    # Generate valid kinship-like matrix and eigendecompose
     X = rng.standard_normal((n_samples, max(n_samples, 50)))
     K = X @ X.T / X.shape[1]
     eigenvalues, U = np.linalg.eigh(K)
-    eigenvalues = np.maximum(eigenvalues, 1e-10)  # Threshold small values
+    eigenvalues = np.maximum(eigenvalues, 1e-10)
 
-    # Generate phenotype, covariates, genotype
     y = rng.standard_normal(n_samples)
-    W = np.ones((n_samples, 1))  # Intercept only
+    W = np.ones((n_samples, 1))
     x = rng.standard_normal(n_samples)
 
-    # Rotate by eigenvectors
     Uty = U.T @ y
     UtW = U.T @ W
     Utx = U.T @ x
 
-    # Compute Uab matrix
     Uab = compute_Uab(UtW, Uty, Utx)
 
     return eigenvalues, Uab, n_cvt, n_samples
-
-
-# -----------------------------------------------------------------------------
-# Kinship Matrix Properties
-# -----------------------------------------------------------------------------
 
 
 @pytest.mark.tier0
@@ -83,7 +69,6 @@ class TestKinshipProperties:
 
         K = compute_centered_kinship(genotypes)
 
-        # Check symmetry (atol handles floating-point noise for values near zero)
         np.testing.assert_allclose(K, K.T, rtol=1e-10, atol=1e-14)
 
     @given(
@@ -100,7 +85,6 @@ class TestKinshipProperties:
 
         K = compute_centered_kinship(genotypes)
 
-        # Diagonal should be >= 0 (self-relatedness)
         assert np.all(K.diagonal() >= -1e-10), (
             f"Negative diagonal: {K.diagonal().min()}"
         )
@@ -120,15 +104,9 @@ class TestKinshipProperties:
         K = compute_centered_kinship(genotypes)
         eigenvalues = np.linalg.eigvalsh(K)
 
-        # Allow small negative eigenvalues due to numerical error
         assert np.all(eigenvalues >= -1e-8), (
             f"Large negative eigenvalue: {eigenvalues.min()}"
         )
-
-
-# -----------------------------------------------------------------------------
-# REML Log-Likelihood Properties
-# -----------------------------------------------------------------------------
 
 
 @pytest.mark.tier0
@@ -177,7 +155,6 @@ class TestRemlProperties:
         """
         eigenvalues, Uab, n_cvt, n_samples = data
 
-        # Sample at multiple lambda values
         lambdas = np.logspace(-4, 4, 20)
         logls = [
             reml_log_likelihood_alt(lam, eigenvalues, Uab, n_cvt) for lam in lambdas
@@ -196,11 +173,6 @@ class TestRemlProperties:
             f"REML log-likelihood is flat across lambda range "
             f"[1e-4, 1e4]: all values = {max_val:.6f}"
         )
-
-
-# -----------------------------------------------------------------------------
-# Eigendecomposition Properties
-# -----------------------------------------------------------------------------
 
 
 @pytest.mark.tier0
@@ -225,14 +197,11 @@ class TestEigendecompositionProperties:
         from tests.reference.kinship import compute_centered_kinship
 
         K = compute_centered_kinship(genotypes)
-        # eigendecomp overwrites K in-place; save copy first
         K_original = K.copy()
-        eigenvalues, U = eigendecompose_kinship(K, threshold=0)  # No thresholding
+        eigenvalues, U = eigendecompose_kinship(K, threshold=0)
 
-        # Reconstruct
         K_reconstructed = U @ np.diag(eigenvalues) @ U.T
 
-        # Use atol for values near zero where rtol alone would be too strict
         np.testing.assert_allclose(K_original, K_reconstructed, rtol=1e-8, atol=1e-14)
 
     @given(
@@ -249,15 +218,9 @@ class TestEigendecompositionProperties:
         from tests.reference.kinship import compute_centered_kinship
 
         K = compute_centered_kinship(genotypes)
-        _, U = eigendecompose_kinship(K, threshold=0)  # No thresholding
+        _, U = eigendecompose_kinship(K, threshold=0)
 
-        # U.T @ U should be identity (allow small numerical error)
         np.testing.assert_allclose(U.T @ U, np.eye(U.shape[1]), rtol=1e-8, atol=1e-10)
-
-
-# -----------------------------------------------------------------------------
-# Numerical Stability Edge Cases
-# -----------------------------------------------------------------------------
 
 
 @pytest.mark.tier0
@@ -302,13 +265,11 @@ class TestNumericalStability:
         rng = np.random.default_rng(42)
         n_cvt = 1
 
-        # Create eigenvalues with some very small
         eigenvalues = np.abs(rng.standard_normal(n_samples)) + 0.1
         n_small = int(n_samples * near_zero_frac)
         eigenvalues[:n_small] = rng.uniform(1e-12, 1e-8, n_small)
 
-        # Generate Uab
-        U = np.eye(n_samples)  # Use identity for simplicity
+        U = np.eye(n_samples)
         y = rng.standard_normal(n_samples)
         W = np.ones((n_samples, 1))
         x = rng.standard_normal(n_samples)
@@ -319,11 +280,6 @@ class TestNumericalStability:
         assert np.isfinite(logl), (
             f"Non-finite likelihood with {n_small} small eigenvalues"
         )
-
-
-# -----------------------------------------------------------------------------
-# Degenerate SNP Edge Cases
-# -----------------------------------------------------------------------------
 
 
 @pytest.mark.tier0
@@ -340,13 +296,11 @@ class TestDegenerateSNPEdgeCases:
         n_samples = 50
         n_cvt = 1
 
-        # Generate valid inputs
         eigenvalues = np.abs(rng.standard_normal(n_samples)) + 0.1
         U = np.eye(n_samples)
         y = rng.standard_normal(n_samples)
         W = np.ones((n_samples, 1))
 
-        # Constant genotype (zero variance)
         x = np.full(n_samples, 1.0)
 
         Uab = compute_Uab(U.T @ W, U.T @ y, U.T @ x)
@@ -355,7 +309,6 @@ class TestDegenerateSNPEdgeCases:
 
         beta, se, p_wald = calc_wald_test(Pab, n_cvt, n_samples)
 
-        # All should be NaN for constant genotype
         assert np.isnan(beta), f"Expected NaN beta for constant genotype, got {beta}"
         assert np.isnan(se), f"Expected NaN SE for constant genotype, got {se}"
         assert np.isnan(p_wald), (
@@ -377,9 +330,8 @@ class TestDegenerateSNPEdgeCases:
         y = rng.standard_normal(n_samples)
         W = np.ones((n_samples, 1))
 
-        # Nearly constant genotype: one different value
         x = np.full(n_samples, 1.0)
-        x[0] = 2.0  # One outlier
+        x[0] = 2.0
 
         Uab = compute_Uab(U.T @ W, U.T @ y, U.T @ x)
         Hi_eval = 1.0 / (1.0 * eigenvalues + 1.0)
@@ -387,7 +339,6 @@ class TestDegenerateSNPEdgeCases:
 
         beta, se, p_wald = calc_wald_test(Pab, n_cvt, n_samples)
 
-        # Should be finite or NaN, never inf
         assert np.isfinite(beta) or np.isnan(beta), f"Unexpected inf beta: {beta}"
         assert np.isfinite(se) or np.isnan(se), f"Unexpected inf SE: {se}"
         assert np.isfinite(p_wald) or np.isnan(p_wald), (
@@ -432,9 +383,8 @@ class TestDegenerateSNPEdgeCases:
         n_samples = 50
         n_cvt = 1
 
-        # Include some negative eigenvalues (non-PSD kinship)
-        eigenvalues = rng.standard_normal(n_samples)  # Some negative
-        eigenvalues = np.sort(eigenvalues)  # Sort ascending
+        eigenvalues = rng.standard_normal(n_samples)
+        eigenvalues = np.sort(eigenvalues)
 
         U = np.eye(n_samples)
         y = rng.standard_normal(n_samples)
@@ -443,7 +393,6 @@ class TestDegenerateSNPEdgeCases:
 
         Uab = compute_Uab(U.T @ W, U.T @ y, U.T @ x)
 
-        # REML should still be finite
         logl = reml_log_likelihood_alt(1.0, eigenvalues, Uab, n_cvt)
 
         assert np.isfinite(logl), f"Non-finite REML with negative eigenvalues: {logl}"

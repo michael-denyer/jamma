@@ -55,8 +55,6 @@ def test_pipeline_batch_reads_bed_once_before_association(
         )
     ).run()
 
-    # One in-memory load shared by both phenotypes; statistics and every
-    # association chunk then read memory, never the .bed again.
     assert len(reads_at_materialize) == 1
     assert len(bed_opens) == reads_at_materialize[0]
     assert result.n_snps_tested > 0

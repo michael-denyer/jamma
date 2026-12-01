@@ -43,7 +43,6 @@ class TestSafeSqrt:
     def test_boundary_at_threshold(self):
         """|d| == 0.001 is NOT < 0.001, so d < 0 => NaN."""
         assert np.isnan(safe_sqrt(-0.001))
-        # Just inside threshold: |d| < 0.001 => abs used
         assert np.isfinite(safe_sqrt(-0.0009))
 
     def test_very_small_positive(self):
@@ -125,7 +124,7 @@ class TestBuildCovariateMatrixOverparameterized:
 
     def test_raises_when_overparameterized(self):
         """n_samples <= n_cvt + 1 should raise ValueError."""
-        covariates = np.ones((3, 3))  # 3 samples, 3 covariates
+        covariates = np.ones((3, 3))
         with pytest.raises(ValueError, match="Over-parameterized"):
             _build_covariate_matrix(covariates, n_samples=3)
 
@@ -154,7 +153,6 @@ class TestGoldenSectionMinimize:
             lambda x: (x - 1.0) ** 2, l_min=1e-5, l_max=1e5
         )
         assert abs(opt_lambda - 1.0) < 0.1
-        # opt_val is -func(opt_lambda), so near 0
         assert opt_val > -0.01
 
     def test_minimum_at_lower_boundary(self):
@@ -184,5 +182,4 @@ class TestGoldenSectionMinimize:
 
         lam_5, _ = _golden_section_minimize(f, n_iter=5)
         lam_50, _ = _golden_section_minimize(f, n_iter=50)
-        # 50 iterations should get closer to 1.0 than 5
         assert abs(lam_50 - 1.0) < abs(lam_5 - 1.0)

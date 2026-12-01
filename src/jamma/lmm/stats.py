@@ -50,8 +50,6 @@ def _beta_se_from_pab(
         np.abs(variance_beta),
         variance_beta,
     )
-    # np.where evaluates sqrt on all elements including NaN/negative variance_safe
-    # from invalid SNPs; those results are discarded by the is_valid mask
     with np.errstate(invalid="ignore"):
         se = np.where(is_valid, np.sqrt(variance_safe), np.nan)
 
@@ -164,17 +162,14 @@ def batch_calc_score_stats_numpy(
     idx_yy = table.idx_yy
     df = n_samples - n_cvt - 1
 
-    # Batch Pab with shared null Hi_eval
     with np.errstate(over="ignore"):
         Pab_batch = batch_compute_pab_numpy(n_cvt, Hi_eval_null, Uab_batch)
 
-    # Score test: extract at level n_cvt (covariates only, NOT genotype)
     P_yy = Pab_batch[:, n_cvt, idx_yy]
     P_yy = replace_zero_p_yy(P_yy)
     P_xx = Pab_batch[:, n_cvt, idx_xx]
     P_xy = Pab_batch[:, n_cvt, idx_xy]
 
-    # Px_yy for beta/se computation
     Px_yy = Pab_batch[:, n_cvt + 1, idx_yy]
     overflow = np.isneginf(Px_yy) & (P_xx > 0) & np.isfinite(P_yy)
     if np.any(overflow):
@@ -186,7 +181,6 @@ def batch_calc_score_stats_numpy(
 
     beta, se, is_valid = _beta_se_from_pab(P_xx, P_xy, Px_yy, df)
 
-    # Score F-statistic: F = n * P_xy^2 / (P_yy * P_xx)
     valid = is_valid & (P_yy > 0) & np.isfinite(P_yy) & np.isfinite(P_xx)
     with np.errstate(over="ignore", under="ignore", invalid="ignore", divide="ignore"):
         numerator = n_samples * (P_xy * P_xy)
@@ -226,6 +220,5 @@ def batch_lrt_pvalues_numpy(
     lrt_stats = 2.0 * (logls_mle - logl_H0)
     lrt_stats = np.maximum(lrt_stats, 0.0)
     p_lrts = chi2_sf_batch(lrt_stats)
-    # Propagate NaN from MLE optimization failures (degenerate SNPs)
     p_lrts = np.where(np.isnan(logls_mle), np.nan, p_lrts)
     return p_lrts

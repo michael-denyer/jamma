@@ -21,7 +21,6 @@ pytestmark = pytest.mark.tier0
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _SCRIPT = _REPO_ROOT / "scripts" / "check_doc_anchors.py"
 
-# alpha() is on line 4 and Beta on line 8. The tests below anchor at those.
 _MODULE = '''"""A stub module."""
 
 

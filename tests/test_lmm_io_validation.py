@@ -17,10 +17,6 @@ from jamma.genotype.variants import SnpMeta
 from jamma.lmm.assoc_output import AssocResult, IncrementalAssocWriter, build_results
 from jamma.lmm.schema import MODE_SPECS, LmmConfig, get_spec
 
-# ---------------------------------------------------------------------------
-# Shared test data
-# ---------------------------------------------------------------------------
-
 
 def _make_result(**overrides) -> AssocResult:
     """Create an AssocResult with all fields populated."""
@@ -43,11 +39,6 @@ def _make_result(**overrides) -> AssocResult:
     }
     defaults.update(overrides)
     return AssocResult(**defaults)
-
-
-# ---------------------------------------------------------------------------
-# write_arrays_batch formatting tests
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.tier0
@@ -91,11 +82,6 @@ class TestWriteArraysBatchFormatting:
         stat_parts = data.split("\t")[7:]
         expected = [f"{float(arrays[c.array_key][0]):.6e}" for c in mode.stat_columns]
         assert stat_parts == expected
-
-
-# ---------------------------------------------------------------------------
-# build_results tests
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.tier0
@@ -160,7 +146,6 @@ class TestBuildResults:
         """Missing array key should raise ValueError with helpful message."""
         mode = MODE_SPECS[1]
         n = 1
-        # Provide incomplete arrays for wald mode (missing 'pwalds')
         arrays = {c.array_key: np.ones(n) for c in mode.stat_columns[:-1]}
         with pytest.raises(ValueError, match="Missing arrays"):
             build_results(
@@ -171,11 +156,6 @@ class TestBuildResults:
                 self._make_snp_info(n),
                 arrays,
             )
-
-
-# ---------------------------------------------------------------------------
-# __main__.py smoke test (#13)
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.tier0
@@ -191,11 +171,6 @@ def test_python_m_jamma_help() -> None:
     assert "Usage:" in result.stdout or "usage:" in result.stdout.lower()
 
 
-# ---------------------------------------------------------------------------
-# erfc vs chi2.sf equivalence test (#14)
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.tier0
 def test_erfc_matches_chi2_sf() -> None:
     """Verify math.erfc HWE computation matches scipy.stats.chi2.sf for df=1."""
@@ -206,13 +181,7 @@ def test_erfc_matches_chi2_sf() -> None:
     erfc_pvalues = np.array([math.erfc(math.sqrt(x / 2.0)) for x in chi_sq_values])
     scipy_pvalues = scipy_stats.chi2.sf(chi_sq_values, df=1)
 
-    # For reasonable chi_sq values, should match to high precision
     np.testing.assert_allclose(erfc_pvalues, scipy_pvalues, rtol=1e-12, atol=1e-15)
-
-
-# ---------------------------------------------------------------------------
-# PR #17 review fixes
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.tier0
@@ -236,7 +205,6 @@ class TestDegenerateSNPNaN:
         UtW = rng.standard_normal((n_samples, n_cvt))
         Uty = rng.standard_normal(n_samples)
         UtG = rng.standard_normal((n_samples, n_snps))
-        # Make SNPs 0 and 3 constant (zero variance after rotation)
         UtG[:, 0] = 0.0
         UtG[:, 3] = 0.0
 
@@ -251,13 +219,11 @@ class TestDegenerateSNPNaN:
             n_cvt, Pab_batch, n_samples
         )
 
-        # Degenerate SNPs should be NaN
         for idx in [0, 3]:
             assert np.isnan(betas[idx]), f"beta[{idx}] should be NaN"
             assert np.isnan(ses[idx]), f"se[{idx}] should be NaN"
             assert np.isnan(pwalds[idx]), f"p_wald[{idx}] should be NaN"
 
-        # Valid SNPs should be finite
         for idx in [1, 2, 4]:
             assert np.isfinite(betas[idx]), f"beta[{idx}] should be finite"
             assert np.isfinite(ses[idx]), f"se[{idx}] should be finite"
@@ -275,7 +241,7 @@ class TestDegenerateSNPNaN:
         UtW = rng.standard_normal((n_samples, n_cvt))
         Uty = rng.standard_normal(n_samples)
         UtG = rng.standard_normal((n_samples, n_snps))
-        UtG[:, 1] = 0.0  # Make SNP 1 constant
+        UtG[:, 1] = 0.0
 
         Uab = batch_compute_uab_numpy(n_cvt, UtW, Uty, UtG.T)
         Hi_eval = 1.0 / (1.0 * eigenvalues + 1.0)
@@ -300,13 +266,10 @@ class TestNegativeLRTClamp:
         from jamma.lmm.stats import batch_lrt_pvalues_numpy
 
         logl_H0 = -100.0
-        # Some H1 logls worse than null (negative LRT stat)
         logls_mle = np.array([-101.0, -105.0, -100.5, -99.0, -98.0])
         p_lrts = batch_lrt_pvalues_numpy(logls_mle, logl_H0)
 
-        # First 3 have worse H1 → clamped to 0 → chi2_sf(0) = 1.0
         np.testing.assert_allclose(p_lrts[:3], 1.0)
-        # Last 2 have better H1 → valid p-values < 1
         assert all(p_lrts[3:] < 1.0)
 
 
@@ -411,7 +374,6 @@ class TestMode4WaldOverwritesScore:
         )
         logl_H0, Hi_eval_null = null_model.logl_H0, null_model.hi_eval_null
 
-        # Mode 1 — Wald only
         wald_only = compute_lmm_chunk_numpy(
             lmm_mode=1,
             n_cvt=n_cvt,
@@ -422,7 +384,6 @@ class TestMode4WaldOverwritesScore:
             logl_H0=logl_H0,
         )
 
-        # Mode 4 — All tests composed
         all_tests = compute_lmm_chunk_numpy(
             lmm_mode=4,
             n_cvt=n_cvt,
@@ -433,13 +394,11 @@ class TestMode4WaldOverwritesScore:
             logl_H0=logl_H0,
         )
 
-        # Wald fields must match exactly (same code path)
         np.testing.assert_array_equal(all_tests["betas"], wald_only["betas"])
         np.testing.assert_array_equal(all_tests["ses"], wald_only["ses"])
         np.testing.assert_array_equal(all_tests["pwalds"], wald_only["pwalds"])
         np.testing.assert_array_equal(all_tests["lambdas"], wald_only["lambdas"])
 
-        # Mode 4 must also have LRT and Score fields
         assert all_tests["p_lrts"] is not None
         assert all_tests["p_scores"] is not None
 

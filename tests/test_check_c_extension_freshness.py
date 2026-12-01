@@ -39,7 +39,6 @@ def test_check_extension_reports_fresh_when_so_is_newer(tmp_path: Path) -> None:
 
     so_path = tmp_path / "foo.so"
     so_path.write_bytes(b"fake")
-    # Force so mtime to be AFTER c_file mtime.
     import os
 
     os.utime(c_file, (c_file.stat().st_atime, so_path.stat().st_mtime - 100))
@@ -94,7 +93,7 @@ def test_check_extension_reports_missing_so_as_not_stale(tmp_path: Path) -> None
 
     spec = freshness.ExtensionSpec(
         label="fake",
-        so_path=tmp_path / "foo.so",  # not created
+        so_path=tmp_path / "foo.so",
         source_globs=((src_dir, "*.c"),),
         rebuild_command="fake-rebuild",
     )
@@ -119,7 +118,6 @@ def test_check_extension_picks_newest_of_multiple_sources(tmp_path: Path) -> Non
     so_path.write_bytes(b"fake")
     import os
 
-    # so is newer than old.c but older than new.c.
     so_mtime = so_path.stat().st_mtime
     os.utime(old_file, (old_file.stat().st_atime, so_mtime - 100))
     os.utime(new_file, (new_file.stat().st_atime, so_mtime + 100))
@@ -152,7 +150,6 @@ def test_check_extension_scans_multiple_source_globs(tmp_path: Path) -> None:
     so_path.write_bytes(b"fake")
     import os
 
-    # Header is newer than .so.
     so_mtime = so_path.stat().st_mtime
     os.utime(h_file, (h_file.stat().st_atime, so_mtime + 100))
 
@@ -227,8 +224,6 @@ def test_check_extension_degrades_to_not_stale_on_oserror(
     real_stat = Path.stat
 
     def _raise_on_so_stat(self, *args, **kwargs):
-        # Fail only on the .so stat so we prove the except catches it
-        # mid-function rather than just short-circuiting at exists().
         if self == so_path:
             raise PermissionError("simulated unreadable .so")
         return real_stat(self, *args, **kwargs)
@@ -241,8 +236,6 @@ def test_check_extension_degrades_to_not_stale_on_oserror(
         "OSError during stat must degrade to is_stale=False, not propagate — "
         "the checker is called unguarded from pytest_configure"
     )
-    # check_all() wraps the same call; verify it also returns a list
-    # rather than raising, preserving the pytest_configure contract.
     monkeypatch.setattr(
         freshness,
         "_discover_extensions",

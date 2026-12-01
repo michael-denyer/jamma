@@ -481,7 +481,6 @@ def test_native_sizing_counts_retained_run_invariants() -> None:
 
     n_samples = 100_000
     ncvt1_persistent, *_ = accel.require().workspace_sizes_c(n_samples, 1, 50, 1, 1)
-    # eigenvalues, UtW, Uty, Hi_eval_null, and three invariant Uab rows.
     assert ncvt1_persistent >= 7 * n_samples * 8
 
     n_cvt = 100
@@ -491,8 +490,6 @@ def test_native_sizing_counts_retained_run_invariants() -> None:
     rows = n_cvt + 2
     index = (n_cvt + 3) * rows // 2
     invariant_columns = index - rows
-    # Original+owned eigenvalues, original+transposed UtW, Uty, Hi_eval_null,
-    # and the retained invariant SoA.
     retained_doubles = (4 + 2 * n_cvt + invariant_columns) * n_samples
     assert general_persistent >= retained_doubles * 8
 
@@ -544,7 +541,6 @@ def test_mode2_numpy_fallback_prices_interior_score_refinement():
     """Mode 2 (LRT) runs _refine_reml_optima on NUMPY_FALLBACK just like Mode 1."""
     w1 = WorkspaceSpec.build(DispatchPath.NUMPY_FALLBACK, 1, 500, 500, 4, 50, 20, 1)
     w2 = WorkspaceSpec.build(DispatchPath.NUMPY_FALLBACK, 2, 500, 500, 4, 50, 20, 1)
-    # Only 2 extra output columns (beta, se = 16 bytes/SNP) separate Mode 1 and 2
     assert w1.bytes_per_snp - w2.bytes_per_snp == 16
 
 

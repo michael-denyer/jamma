@@ -67,7 +67,6 @@ class TestEigendecompMemoryGate:
         K = rng.standard_normal((30, 30))
         K = (K + K.T) / 2
 
-        # Should succeed even if we don't mock memory (check_memory=False)
         eigenvalues, eigenvectors = eigendecompose_kinship(K, check_memory=False)
         assert eigenvalues.shape == (30,)
         assert eigenvectors.shape == (30, 30)
@@ -190,7 +189,6 @@ class TestMemoryEstimateVsActualAllocation:
         """
         n_index = (n_cvt + 3) * (n_cvt + 2) // 2
 
-        # Actual allocation sizes
         uab_bytes = chunk_size * n_samples * n_index * 8
         iab_bytes = chunk_size * (n_cvt + 2) * n_index * 8
         actual_uab_iab_gb = (uab_bytes + iab_bytes) / 1e9
@@ -211,8 +209,6 @@ class TestKinshipDtypeAccounting:
         n_samples = 10_000
         n_snps = 50_000
 
-        # Both files are wider than the 20,000-SNP chunk, so the chunk read's
-        # copy is the same size and only the held matrix grows.
         growth = _batch_quote_gb(n_samples, n_snps) - _batch_quote_gb(
             n_samples, n_snps // 2
         )
@@ -270,7 +266,6 @@ class TestSafetyMarginCap:
 
     def test_margin_capped_at_10gb_for_large_requirements(self):
         """Safety margin caps at 10GB for large memory requirements."""
-        # 500GB required: uncapped would be 500*1.1 = 550GB, capped is 510GB.
         require(500.0, 515.0)
 
         with pytest.raises(MemoryError):
@@ -278,7 +273,6 @@ class TestSafetyMarginCap:
 
     def test_small_requirements_use_percentage_margin(self):
         """Small requirements use 10% margin (not capped)."""
-        # 10GB required: margin = min(1, 10) = 1GB, so 11GB is needed.
         require(10.0, 11.5)
 
         with pytest.raises(MemoryError):

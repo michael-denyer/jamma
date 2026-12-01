@@ -17,11 +17,11 @@ class MemorySnapshot(NamedTuple):
     All values in GB.
     """
 
-    rss_gb: float  # Resident Set Size (actual RAM used by process)
-    vms_gb: float  # Virtual Memory Size (total address space)
-    available_gb: float  # Available system memory
-    total_gb: float  # Total system memory
-    percent_used: float  # Percentage of total system memory in use
+    rss_gb: float
+    vms_gb: float
+    available_gb: float
+    total_gb: float
+    percent_used: float
 
 
 def get_memory_snapshot() -> MemorySnapshot:

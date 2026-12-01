@@ -39,7 +39,6 @@ class _Case:
     dataset: GenotypeDataset
     bfile: Path
     dense64: np.ndarray
-    # What dataset.stats() streams: float32 from a .bed, the matrix otherwise.
     stats_input: np.ndarray
     chromosome: np.ndarray
 

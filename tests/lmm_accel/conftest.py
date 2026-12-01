@@ -58,14 +58,11 @@ def score_lrt_data():
     n_samples = eigenvalues.shape[0]
     n_cvt = 1
 
-    # Build null Uab: zero genotype columns (wx=0, xx=0, xy=0).
-    # The null model only uses ww, wy, yy columns.
     Uab_null = np.zeros((1, n_samples, 6), dtype=np.float64)
-    Uab_null[0, :, 0] = Uab_batch[0, :, 0]  # ww (invariant)
-    Uab_null[0, :, 2] = Uab_batch[0, :, 2]  # wy (invariant)
-    Uab_null[0, :, 5] = Uab_batch[0, :, 5]  # yy (invariant)
+    Uab_null[0, :, 0] = Uab_batch[0, :, 0]
+    Uab_null[0, :, 2] = Uab_batch[0, :, 2]
+    Uab_null[0, :, 5] = Uab_batch[0, :, 5]
 
-    # Null MLE lambda optimization
     lambdas_null, logls_null = golden_section_optimize_lambda_mle_numpy(
         n_cvt,
         eigenvalues,
@@ -78,7 +75,6 @@ def score_lrt_data():
     lambda_null = float(lambdas_null[0])
     logl_H0 = float(logls_null[0])
 
-    # Hi_eval_null: Score test uses this fixed weight vector
     Hi_eval_null = 1.0 / (lambda_null * eigenvalues + 1.0)
 
     return eigenvalues, Uab_batch, n_samples, Hi_eval_null, logl_H0

@@ -74,17 +74,15 @@ def _batch_compute_uab_ncvt1_numpy(
         Uab batch (n_snps, n_samples, 6).
     """
     n_snps, n_samples = utg_t.shape
-    w = UtW[:, 0]  # (n_samples,)
+    w = UtW[:, 0]
 
     # Pre-allocate and fill directly — avoids 2x memory spike from np.stack
     out = np.empty((n_snps, n_samples, 6), dtype=np.float64)
 
-    # SNP-invariant fields (broadcast into pre-allocated slices)
     out[:, :, _NCVT1.ww] = (w * w)[None, :]
     out[:, :, _NCVT1.wy] = (w * Uty)[None, :]
     out[:, :, _NCVT1.yy] = (Uty * Uty)[None, :]
 
-    # SNP-varying fields
     out[:, :, _NCVT1.wx] = w[None, :] * utg_t
     out[:, :, _NCVT1.xx] = utg_t * utg_t
     out[:, :, _NCVT1.xy] = utg_t * Uty[None, :]
@@ -116,19 +114,14 @@ def _batch_compute_uab_general_numpy(
     table = build_index_table(n_cvt)
     n_snps, n_samples = utg_t.shape
     n_index = table.n_index
-    genotype_col = n_cvt  # 0-based index of X in vectors array
+    genotype_col = n_cvt
 
-    # Build vectors_all: (n_snps, n_samples, n_cvt+2)
-    # Columns 0..n_cvt-1: covariates (broadcast across SNPs)
-    # Column n_cvt: genotype (per-SNP)
-    # Column n_cvt+1: phenotype (broadcast across SNPs)
     vectors_all = np.empty((n_snps, n_samples, n_cvt + 2), dtype=np.float64)
     for j in range(n_cvt):
-        vectors_all[:, :, j] = UtW[:, j][None, :]  # broadcast
+        vectors_all[:, :, j] = UtW[:, j][None, :]
     vectors_all[:, :, genotype_col] = utg_t
-    vectors_all[:, :, n_cvt + 1] = Uty[None, :]  # broadcast
+    vectors_all[:, :, n_cvt + 1] = Uty[None, :]
 
-    # Compute all Uab columns vectorized over SNPs
     Uab_batch = np.empty((n_snps, n_samples, n_index), dtype=np.float64)
     for a_col, b_col, idx in table.uab_pairs:
         Uab_batch[:, :, idx] = vectors_all[:, :, a_col] * vectors_all[:, :, b_col]
@@ -160,12 +153,8 @@ def batch_compute_pab_numpy(
     n_snps, n_samples, n_index = Uab_batch.shape
     Pab_batch = np.zeros((n_snps, n_cvt + 2, n_index), dtype=np.float64)
 
-    # Row 0: batched weighted dot product
-    # tensordot contracts Hi_eval (axis 0) with Uab_batch (axis 1)
-    # Result shape: (n_snps, n_index)
     Pab_batch[:, 0, :] = np.tensordot(Hi_eval, Uab_batch, axes=([0], [1]))
 
-    # Rows 1..n_cvt+1: recursive projection (same for all SNPs)
     _fill_pab_recursion(Pab_batch, table, n_cvt)
 
     return Pab_batch
@@ -195,13 +184,8 @@ def _batch_compute_pab_varying_numpy(
     n_snps, n_samples, n_index = Uab_batch.shape
     Pab_batch = np.zeros((n_snps, n_cvt + 2, n_index), dtype=np.float64)
 
-    # Row 0: per-SNP einsum
-    # Hi_eval_batch: (n_snps, n_samples)
-    # Uab_batch: (n_snps, n_samples, n_index)
-    # -> (n_snps, n_index)
     Pab_batch[:, 0, :] = np.einsum("pn,pni->pi", Hi_eval_batch, Uab_batch)
 
-    # Rows 1..n_cvt+1: recursive projection
     _fill_pab_recursion(Pab_batch, table, n_cvt)
 
     return Pab_batch
@@ -290,9 +274,9 @@ def compute_uab_invariant_soa(
         n_samples = Uty.shape[0]
         w = UtW[:, 0]
         uab_invariant_soa = np.empty((3, n_samples), dtype=np.float64)
-        uab_invariant_soa[0, :] = w * w  # ww
-        uab_invariant_soa[1, :] = w * Uty  # wy
-        uab_invariant_soa[2, :] = Uty * Uty  # yy
+        uab_invariant_soa[0, :] = w * w
+        uab_invariant_soa[1, :] = w * Uty
+        uab_invariant_soa[2, :] = Uty * Uty
         return uab_invariant_soa
 
     # Removing the genotype column preserves the packed order of all

@@ -69,15 +69,12 @@ FLAGS: set[str] = {
     "-fno-finite-math-only",
     "-funroll-loops",
     "-fopenmp",
-    # Portability footguns — dev-only in _compile_accel.py, never in wheels.
     "-march=native",
     "-mtune=native",
-    # C std flags: leak between dev/wheel builds if hardcoded.
     "-std=c99",
     "-std=c11",
     "-std=c17",
     "-std=c++17",
-    # Link-step flags that belong in LINK_FLAGS_BY_PLATFORM.
     "-shared",
     "-pthread",
     # Sanitizer flags. Must NEVER appear in the four entry
@@ -87,9 +84,9 @@ FLAGS: set[str] = {
     # regex change is needed for these additions — only the FLAGS set.
     "-fsanitize=address",
     "-fsanitize=undefined",
-    "-fsanitize=address,undefined",  # combined form — most-likely copy-paste shape
+    "-fsanitize=address,undefined",
     "-fno-omit-frame-pointer",
-    "-shared-libasan",  # only used if someone switches to clang for ASAN
+    "-shared-libasan",
 }
 
 TARGETS: list[str] = [

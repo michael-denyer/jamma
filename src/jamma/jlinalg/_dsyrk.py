@@ -15,9 +15,9 @@ class DsyrkBackend(Protocol):
     ) -> np.ndarray: ...
 
 
-_BLOCK_BYTES = 64 << 20  # Absolute cap on the fallback's scratch buffer
-_BLOCK_FRACTION = 8  # Scratch is also held to 1/8 of the output
-_MIRROR_BLOCK = 512  # Mirror tile edge; its scratch is O(edge^2), not O(n)
+_BLOCK_BYTES = 64 << 20
+_BLOCK_FRACTION = 8
+_MIRROR_BLOCK = 512
 
 # What one mirror tile holds: tril_indices' two int64 index arrays plus the
 # gathered float64 values (each edge*(edge-1)/2 long), and one edge-by-edge

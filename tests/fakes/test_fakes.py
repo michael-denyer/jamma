@@ -181,7 +181,6 @@ class TestFakePipelineRunnerFactory:
         factory = FakePipelineRunnerFactory(result=_make_result())
         config = _make_config([1])
         factory(config)
-        # Adding a required field to PipelineConfig must break this line:
         assert isinstance(factory.last_config, PipelineConfig)
 
 

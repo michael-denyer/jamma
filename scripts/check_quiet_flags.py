@@ -86,7 +86,6 @@ COMMANDS_WITH_Q_AS_QUIET: tuple[str, ...] = (
     "git",
 )
 
-# --quiet / --silent: unambiguous silencing flags.
 LONG_QUIET_PATTERN = re.compile(r"(?<![A-Za-z0-9_])--(quiet|silent)(?![A-Za-z0-9_-])")
 
 # -q / -s following a known command on the same line. Multiline shell
@@ -98,7 +97,6 @@ SHORT_Q_PATTERN = re.compile(
     r"[^\n]*?(?<![A-Za-z0-9_])-q(?![A-Za-z0-9_=])",
 )
 
-# git commit --no-verify, --no-gpg-sign, -c commit.gpgsign=false.
 HOOK_SKIP_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("--no-verify", re.compile(r"(?<![A-Za-z0-9_])--no-verify(?![A-Za-z0-9_-])")),
     ("--no-gpg-sign", re.compile(r"(?<![A-Za-z0-9_])--no-gpg-sign(?![A-Za-z0-9_-])")),
@@ -129,10 +127,6 @@ def scan_line(line: str) -> list[str]:
     """Return violation descriptions found on a single line."""
     violations: list[str] = []
 
-    # Strip Python/YAML/shell comments so an in-comment mention like
-    # "# do not pass --quiet" doesn't trip the lint. Best-effort — a `#`
-    # inside a quoted string still counts, but our patterns look for
-    # flag forms that shouldn't appear in log strings typically.
     code_part = _strip_trailing_comment(line)
 
     if m := LONG_QUIET_PATTERN.search(code_part):
@@ -153,10 +147,8 @@ def _strip_trailing_comment(line: str) -> str:
     negatives inside string literals, which is the right bias (a banned
     flag inside a printed help string is documentation, not an invocation).
     """
-    # Skip shebangs (#!/usr/bin/env ...).
     if line.lstrip().startswith("#!"):
         return ""
-    # Find a `#` not preceded by a backslash. Good-enough heuristic.
     idx = line.find("#")
     while idx > 0 and line[idx - 1] == "\\":
         idx = line.find("#", idx + 1)

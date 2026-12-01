@@ -63,8 +63,6 @@ class LocoConfig:
     info_threshold: float = 0.0
 
     def __post_init__(self) -> None:
-        # Checked here rather than partway through the run: the caller learns
-        # at construction, before any chromosome has been eigendecomposed.
         if self.write_eigen and self.eigen_dir is None:
             raise ValueError(
                 "write_eigen=True requires eigen_dir to be set. "

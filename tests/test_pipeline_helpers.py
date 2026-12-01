@@ -75,7 +75,7 @@ class TestMemoryPreflightStreaming:
         runner = _make_runner(tmp_path, check_memory=True)
         plan = _association_plan("streaming", n_valid=1000, n_snps=50_000, n_cvt=3)
 
-        eigen = preflight(runner.config, plan)  # gate must pass, not raise
+        eigen = preflight(runner.config, plan)
 
         assert eigen is not None
         assert eigen.required_gb > 0
@@ -121,7 +121,6 @@ class TestMemoryPreflightBatch:
 
         runner = _make_runner(tmp_path, check_memory=False)
         plan = _association_plan("batch", n_valid=1000, n_snps=100, n_cvt=1)
-        # A machine that could not hold the plan: only a skipped gate passes.
         monkeypatch.setattr(memory, "available_ram_gb", lambda: 0.001)
         records: list[str] = []
         handler_id = logger.add(lambda m: records.append(str(m)), level="INFO")
@@ -133,7 +132,6 @@ class TestMemoryPreflightBatch:
         assert any("Memory preflight skipped" in r for r in records), (
             f"batch skip must log intent; got {records!r}"
         )
-        # Batch log must include the runner_name, not the literal "streaming".
         assert any("numpy" in r for r in records if "Memory preflight" in r), (
             f"batch skip log must include runner name; got {records!r}"
         )
@@ -146,7 +144,6 @@ class TestMemoryPreflightBatch:
         Ordering is load-bearing: a generous budget on a large machine must
         not mask a user-set cap.
         """
-        # U alone is 8MB at 1000 samples, so a 1MB budget cannot hold the plan.
         runner = _make_runner(tmp_path, check_memory=True, mem_budget=0.001)
         monkeypatch.setattr(memory, "available_ram_gb", lambda: 128.0)
         plan = _association_plan(
@@ -212,7 +209,6 @@ class TestLoadAnalysedSamples:
         )
 
     def test_happy_path_multi_column_intersection(self, tmp_path: Path) -> None:
-        # 4 samples, 2 phenotypes, all valid.
         config = self._config_with_fam(
             tmp_path,
             pheno_cols=[
@@ -228,8 +224,6 @@ class TestLoadAnalysedSamples:
         assert samples.filter_indices is None
 
     def test_intersection_is_elementwise_and(self, tmp_path: Path) -> None:
-        # col1: missing at sample 0; col2: missing at sample 1.
-        # Intersection keeps only samples 2,3.
         config = self._config_with_fam(
             tmp_path,
             pheno_cols=[
@@ -245,7 +239,6 @@ class TestLoadAnalysedSamples:
         assert samples.filter_indices.tolist() == [2, 3]
 
     def test_disjoint_masks_raises_with_per_column_counts(self, tmp_path: Path) -> None:
-        # col1 valid at samples 0,1; col2 valid at samples 2,3. Intersection empty.
         config = self._config_with_fam(
             tmp_path,
             pheno_cols=[
@@ -258,7 +251,6 @@ class TestLoadAnalysedSamples:
             load_analysed_samples(config, n_samples=4)
         msg = str(excinfo.value)
         assert "No samples have valid values" in msg
-        # Per-column counts must appear so users can diagnose.
         assert "1: 2" in msg
         assert "2: 2" in msg
 
@@ -269,7 +261,6 @@ class TestLoadAnalysedSamples:
         records: list[str] = []
         handler_id = logger.add(lambda m: records.append(str(m)), level="WARNING")
         try:
-            # col1 valid at 0,1,2 (3); col2 valid at 1,2,3 (3); intersection 1,2 (2).
             config = self._config_with_fam(
                 tmp_path,
                 pheno_cols=[
@@ -290,7 +281,6 @@ class TestLoadAnalysedSamples:
 
     def test_missing_fam_raises_with_path(self, tmp_path: Path) -> None:
         config = PipelineConfig(bfile=tmp_path / "dummy", check_memory=False)
-        # No .fam file exists at tmp_path/dummy.fam
         with pytest.raises(ValueError, match=r"Failed to read \.fam file .*dummy\.fam"):
             load_analysed_samples(config, n_samples=4)
 
@@ -308,8 +298,6 @@ class TestLoadAnalysedSamples:
         config = self._config_with_fam(
             tmp_path,
             pheno_cols=[["1.0", "2.0", "3.0", "4.0"]],
-            # Covariate NaN at sample 2, and a constant column so no intercept
-            # is appended.
             covariate_rows=["1 0.5", "1 1.5", "1 NA", "1 3.5"],
         )
         samples = load_analysed_samples(config, n_samples=4)
@@ -462,7 +450,6 @@ class TestAssociateLoco:
             captured["config"] = run.config
             return LmmRunResult(associations=[], n_tested=0)
 
-        # Every knob off its default, so a projection that dropped one shows up.
         runner = _make_runner(
             tmp_path,
             check_memory=True,

@@ -48,10 +48,8 @@ def calc_ppab(
     """
     PPab = np.zeros((n_cvt + 2, n_index(n_cvt)), dtype=np.float64)
 
-    # Row 0: weighted dot products with HiHi_eval
     PPab[0, :] = HiHi_eval @ Uab
 
-    # Rows 1..n_cvt+1: recursive projection
     for p in range(1, n_cvt + 2):
         for a in range(p + 1, n_cvt + 3):
             for b in range(a, n_cvt + 3):
@@ -106,10 +104,8 @@ def calc_pppab(
     """
     PPPab = np.zeros((n_cvt + 2, n_index(n_cvt)), dtype=np.float64)
 
-    # Row 0: weighted dot products with HiHiHi_eval
     PPPab[0, :] = HiHiHi_eval @ Uab
 
-    # Rows 1..n_cvt+1: recursive projection
     for p in range(1, n_cvt + 2):
         for a in range(p + 1, n_cvt + 3):
             for b in range(a, n_cvt + 3):
@@ -134,12 +130,8 @@ def calc_pppab(
                     ps_ww3 = ps_ww2 * ps_ww
 
                     p3_ab = ps3_ab
-                    # Term: -aw*bw*ps2_ww^2 / ps_ww^3
                     p3_ab -= ps_aw * ps_bw * ps2_ww * ps2_ww / ps_ww3
-                    # Term: -(aw*ps3_bw + bw*ps3_aw + ps2_aw*ps2_bw) / ps_ww
                     p3_ab -= (ps_aw * ps3_bw + ps_bw * ps3_aw + ps2_aw * ps2_bw) / ps_ww
-                    # Term: +(aw*ps2_bw*ps2_ww + bw*ps2_aw*ps2_ww
-                    #         + aw*bw*ps3_ww) / ps_ww^2
                     p3_ab += (
                         ps_aw * ps2_bw * ps2_ww
                         + ps_bw * ps2_aw * ps2_ww
@@ -179,7 +171,7 @@ def logdet_hiw_null(
     Pab = calc_pab(n_cvt, Hi_eval, Uab)
     Iab = calc_iab(n_cvt, Uab)
 
-    nc_total = n_cvt  # null model
+    nc_total = n_cvt
     logdet_hiw = 0.0
     for i in range(nc_total):
         index_ww = get_ab_index(i + 1, i + 1, n_cvt)
@@ -224,7 +216,7 @@ def reml_log_likelihood_dev2(
         return np.nan
 
     n = len(eigenvalues)
-    nc_total = n_cvt  # null model
+    nc_total = n_cvt
     df = n - n_cvt
 
     v_temp = lambda_val * eigenvalues + 1.0

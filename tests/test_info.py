@@ -83,7 +83,7 @@ def test_random_probabilities_give_negative_info_unclamped():
 
 def test_uniform_uncertainty_is_minus_one_third():
     """P = (1/3, 1/3, 1/3) everywhere: 1 - (2/3) / (2 * 0.5 * 0.5) = -1/3."""
-    q = np.full((50, 1), 85, dtype=np.uint16)  # 85 / 255 = 1/3
+    q = np.full((50, 1), 85, dtype=np.uint16)
     info = info_from_quantised(
         q, q, np.zeros((50, 1), dtype=bool), np.array([8], dtype=np.uint8)
     )
@@ -106,7 +106,7 @@ def test_all_missing_column_is_one():
     q = np.zeros((20, 2), dtype=np.uint16)
     missing = np.zeros((20, 2), dtype=bool)
     missing[:, 0] = True
-    missing[3:, 1] = True  # present only outside the requested rows
+    missing[3:, 1] = True
     info = info_from_quantised(
         q, q, missing, np.array([8, 8], dtype=np.uint8), np.arange(3, 20)
     )

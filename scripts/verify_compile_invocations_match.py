@@ -123,8 +123,6 @@ def _has_run_build_call(source: str) -> bool:
     module_bindings: set[str] = set()
     driver_bindings: set[str] = set()
 
-    # Resolve top-level facade bindings. Rebinding a verified name invalidates
-    # it unless the new value is itself another verified facade binding.
     for statement in tree.body:
         if isinstance(statement, ast.ImportFrom):
             for alias in statement.names:
@@ -193,14 +191,10 @@ def check(
     """
     failures: list[str] = []
 
-    # 1. Import compile_and_link and confirm the shared driver is present. The
-    # import must succeed — if it fails the helper tree is broken and downstream
-    # checks are meaningless.
     compile_and_link = _load_compile_and_link(build_support_path)
     if not hasattr(compile_and_link, "run_build"):
         failures.append(f"{build_support_path}: run_build not found in helper")
 
-    # 2. Confirm every entry point routes through run_build.
     for ep in entry_points:
         if not ep.exists():
             failures.append(f"{ep}: entry point missing")

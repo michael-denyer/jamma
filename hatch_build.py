@@ -70,7 +70,6 @@ JLINALG_SPEC = _cal.JLINALG_SPEC
 MATRIX_TEXT_SPEC = _cal.MATRIX_TEXT_SPEC
 run_build = _cal.run_build
 detect_toolchain = _cal.detect_toolchain
-# A wheel build shows everything on stderr: pip hides it unless the build fails.
 _REPORT = _cal.BuildReport.to_stream(sys.stderr, verbose=True)
 
 
@@ -109,7 +108,6 @@ def _resolve_build_date(root: str | Path) -> str:
 
 class CustomBuildHook(BuildHookInterface):
     def initialize(self, version, build_data):
-        # Write _build_meta.py with the git commit date.
         date_str = _resolve_build_date(self.root)
 
         meta_path = Path(self.root) / "src" / "jamma" / "_build_meta.py"
@@ -118,7 +116,6 @@ class CustomBuildHook(BuildHookInterface):
             f'BUILD_DATE = "{date_str}"\n'
         )
 
-        # Detect the toolchain once and reuse it for both specs.
         toolchain = detect_toolchain(_REPORT)
         if isinstance(toolchain, str):
             print(
@@ -189,10 +186,6 @@ class CustomBuildHook(BuildHookInterface):
             )
         print(f"C extension compiled: {result.output_path}", file=sys.stderr)
 
-        # Register the compiled .so as a forced wheel inclusion. force_include
-        # maps absolute_source_path -> distribution_path, the latter relative to
-        # the package root within the wheel, e.g.
-        # "jamma/lmm/_lmm_accel.cpython-311-darwin.so".
         build_data.setdefault("force_include", {})
         dist_path = f"jamma/{'/'.join(spec.package_parts)}/{result.output_path.name}"
         build_data["force_include"][str(result.output_path)] = dist_path

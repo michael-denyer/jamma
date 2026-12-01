@@ -23,7 +23,6 @@ class TestCliMemoryCheckUnit:
         """Memory estimate should be computable from metadata alone."""
         from jamma.lmm.association_plan import plan_association
 
-        # This simulates what CLI does: get dimensions, then estimate
         dataset = GenotypeDataset.open_plink(PLINK_PREFIX)
         est = plan_association(
             dataset.n_samples,
@@ -39,7 +38,6 @@ class TestCliMemoryCheckUnit:
 
     def test_metadata_does_not_load_genotypes(self):
         """Opening the dataset should only read dimensions, not genotypes."""
-        # This should be fast and low-memory
         dataset = GenotypeDataset.open_plink(PLINK_PREFIX)
 
         assert dataset.n_samples == 100

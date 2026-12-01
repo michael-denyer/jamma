@@ -254,7 +254,6 @@ class ExecutableAssociationPlan:
             self._group_workspace_bytes()
             + chunks.chunk_size * self.workspace.bytes_per_snp
         )
-        # A file shorter than the chunk never reads a full chunk.
         read_width = min(chunks.chunk_size, self.n_snps_before_filter)
         overhead_gb = self.genotype_encoding.block_overhead_gb(
             self.n_input_samples, n, read_width

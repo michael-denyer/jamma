@@ -254,7 +254,7 @@ uv run python -m jamma.lmm._compile_accel
 |--------|---------|--------|
 | `AddressSanitizer: heap-buffer-overflow` in `_lmm_accel.c:NNN` or `_jlinalg/<file>.c:NNN` | Real bug in JAMMA C code | Fix the bug — file/line and stack trace point at the offending site |
 | `LeakSanitizer: detected memory leaks` with frames in `_PyImport_LoadDynamic`, `PyType_Ready`, `PyArray_API`, `OPENSSL_init_crypto`, etc. | Expected interpreter / NumPy / OpenSSL init noise | Verify the symbol is covered in `scripts/asan-suppressions.txt`; if not, add it with an upstream-issue citation per the file's header. NEVER add a `leak:jamma_*` suppression — that defeats the workflow. |
-| `runtime error: signed integer overflow` (UBSAN) | Real bug — usually arithmetic on int sizes/strides | Fix or add an explicit cast with a comment explaining the safety argument |
+| `runtime error: signed integer overflow` (UBSAN) | Real bug — usually arithmetic on int sizes/strides | Fix, or add an explicit cast and give its safety argument in the pull request (and in an ADR when it is a lasting decision) |
 | pytest failures with no `AddressSanitizer:` or `runtime error:` line in the log | A test fails under the NumPy fallback, not a memory bug | Reproduce without ASAN: `JAMMA_FORCE_NUMPY_FALLBACK=1 uv run pytest <node id> -n 0`. Fix the fallback or the test. A test whose subprocess cannot fit its timeout under the runtime takes `skip_under_sanitizer` from `tests/support.py` |
 | Workflow exits 0 with no `AddressSanitizer:` lines anywhere in the asan-ubsan log | Either (a) clean run (good) or (b) ASAN not actually wired (BAD) | The `asan-sentinel-meta-test` job exists exactly to distinguish these cases — if it's also green, ASAN is wired and the asan-ubsan green is real |
 
@@ -443,7 +443,7 @@ catch. The carve-out is:
 
 | Allowed structural test | Why behavior tests can't replace it |
 |---|---|
-| The shared LMM chunk runner passes a transpose flag to jlinalg's dgemm rather than a transposed array (`test_shared_lmm_chunk_runner_avoids_transposed_u_copy_in_jlinalg_dgemm`, [`tests/test_numpy_streaming.py:55`](../tests/test_numpy_streaming.py#L55)) | jlinalg copies a non-contiguous input, so a transposed `U` costs an O(n^2) copy per chunk. That changes speed, not results |
+| The shared LMM chunk runner passes a transpose flag to jlinalg's dgemm rather than a transposed array (`test_shared_lmm_chunk_runner_avoids_transposed_u_copy_in_jlinalg_dgemm`, [`tests/test_numpy_streaming.py:46`](../tests/test_numpy_streaming.py#L46)) | jlinalg copies a non-contiguous input, so a transposed `U` costs an O(n^2) copy per chunk. That changes speed, not results |
 | Compile-flag literals not in the four compile entry points or `_native.py` ([`scripts/check_compile_flag_literals.py`](../scripts/check_compile_flag_literals.py)) | Drift between `hatch_build.py` and runtime recompile produces ABI mismatch at runtime |
 | Every `_lmm_accel*.c` unit reaches `Python.h` before any header that pulls in `<math.h>` ([`tests/test_c_include_order.py`](../tests/test_c_include_order.py)) | `M_PI` is not C11. glibc defines it only under `_XOPEN_SOURCE`, which `Python.h` sets; macOS defines it unconditionally. Get the order wrong and the local build and ARM Mac CI pass while every Linux job fails to compile |
 
@@ -452,7 +452,7 @@ catch. The carve-out is:
 1. The thing being checked must be uncatchable by behavioral tests (a
    process abort, a compiler-stripped check, a build-time flag, an
    ABI-relevant directive).
-2. Include a comment explaining *why* a behavior test cannot replace it.
+2. Explain in the test's docstring *why* a behavior test cannot replace it.
 3. Mark `tier0` so it runs everywhere — these are guardrails, not parity.
 4. Assert on something that exists. A structural test whose target file is
    deleted degrades to a permanent skip and reads as coverage it is not

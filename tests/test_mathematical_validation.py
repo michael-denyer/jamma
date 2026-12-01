@@ -140,7 +140,6 @@ def test_fixture_recipe_reproduces_inputs(tmp_path):
     case = load_manifest()["cases"][0]
     source, _ = verify_reference(case)
     model = materialize(case, tmp_path)
-    # Raw PLINK must encode the same IDs, phenotypes and dosages as the model.
     fam = np.loadtxt(tmp_path / "tiny.fam", dtype=str)
     np.testing.assert_array_equal(fam[:, 5].astype(float), model["phenotype"])
     assert fam.shape == (case["n_samples"], 6)

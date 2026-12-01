@@ -22,9 +22,6 @@ JAMMA_FINGERPRINT_OUT="$out" uv run python -m pytest \
     --randomly-seed=1234 \
     -p scripts.lmm_accel_fingerprint
 
-# An empty or missing file means the recorder never installed itself. That
-# would sail through the comparison as "no shared records" rather than as the
-# setup failure it is, so catch it here.
 if [ ! -s "$out" ]; then
     echo "ERROR: no fingerprint records written to $out" >&2
     exit 1

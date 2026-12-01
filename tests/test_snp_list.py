@@ -90,7 +90,6 @@ class TestResolveSnpListToIndices:
 
         result = resolve_snp_list_to_indices(snp_ids, bim_sids)
         np.testing.assert_array_equal(result, [0, 2, 4])
-        # Warning is logged via loguru (verified in captured stderr output)
 
     def test_resolve_snp_list_zero_match(self):
         """None found raises ValueError."""

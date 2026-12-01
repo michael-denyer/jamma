@@ -71,7 +71,6 @@ def validate_plink_dimensions(bfile: Path) -> None:
         if not path.exists():
             raise FileNotFoundError(f"PLINK {ext} file not found: {path}")
 
-    # Count lines in .fam (= n_samples) and .bim (= n_snps)
     logger.info(f"Validating PLINK dimensions: {fam_path}")
     n_fam = _count_lines_fast(fam_path)
     if n_fam < 1:
@@ -86,7 +85,6 @@ def validate_plink_dimensions(bfile: Path) -> None:
             "expected SNP-major PLINK v1.00 header b'\\x6c\\x1b\\x01'"
         )
 
-    # Expected .bed size: 3 magic bytes + ceil(n_fam/4) bytes per SNP
     bytes_per_snp = (n_fam + 3) // 4
     expected_size = 3 + bytes_per_snp * n_bim
     actual_size = bed_path.stat().st_size

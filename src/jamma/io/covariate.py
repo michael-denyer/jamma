@@ -60,7 +60,7 @@ def read_covariate_file(path: Path) -> tuple[np.ndarray, np.ndarray]:
     with open(path) as f:
         for line in f:
             stripped = line.strip()
-            if not stripped:  # Skip empty lines (GEMMA behavior)
+            if not stripped:
                 continue
             parts = stripped.split()
             rows.append(parts)
@@ -71,7 +71,6 @@ def read_covariate_file(path: Path) -> tuple[np.ndarray, np.ndarray]:
     n_samples = len(rows)
     n_cvt = len(rows[0])
 
-    # Validate all rows have same column count
     for i, row in enumerate(rows):
         if len(row) != n_cvt:
             raise ValueError(
@@ -86,7 +85,7 @@ def read_covariate_file(path: Path) -> tuple[np.ndarray, np.ndarray]:
         for j, val in enumerate(row):
             if val == "NA":  # Case-sensitive, matches GEMMA
                 covariates[i, j] = np.nan
-                indicator_cvt[i] = 0  # Any NA invalidates the entire row
+                indicator_cvt[i] = 0
             else:
                 try:
                     parsed = float(val)
@@ -94,7 +93,7 @@ def read_covariate_file(path: Path) -> tuple[np.ndarray, np.ndarray]:
                         raise ValueError("infinite")
                     covariates[i, j] = parsed
                     if math.isnan(parsed):
-                        indicator_cvt[i] = 0  # 'nan' marks missing, like NA
+                        indicator_cvt[i] = 0
                 except ValueError as e:
                     raise ValueError(
                         f"Covariate file row {i + 1}, column {j + 1}: "
@@ -136,7 +135,6 @@ def encode_categorical_covariates(
     """
     n_samples, n_cvt = covariates.shape
 
-    # Validate and deduplicate column indices (user may pass -cat 2 -cat 2)
     try:
         parsed_cols: list[int] = []
         for col in cat_columns:
@@ -147,7 +145,6 @@ def encode_categorical_covariates(
         raise ValueError(f"-cat column indices must be integers: {exc}") from exc
     cat_columns = sorted(set(parsed_cols))
 
-    # Validate column indices
     for col in cat_columns:
         if col < 1 or col > n_cvt:
             raise ValueError(
@@ -157,10 +154,6 @@ def encode_categorical_covariates(
 
     zero_indexed_cat_columns = {c - 1 for c in cat_columns}
 
-    # Build the output column list once, in ascending input order. Each
-    # original column contributes one block: itself unchanged (not
-    # categorical), its k-1 dummy columns, a NaN marker column, or nothing
-    # (constant categorical with no missing rows).
     blocks: list[np.ndarray] = []
 
     for col_idx in range(n_cvt):
@@ -170,7 +163,6 @@ def encode_categorical_covariates(
             blocks.append(col_values.reshape(n_samples, 1))
             continue
 
-        # Get sorted unique non-NaN values
         analysed = col_values if valid_mask is None else col_values[valid_mask]
         non_nan_values = analysed[~np.isnan(analysed)]
         unique_levels = np.sort(np.unique(non_nan_values))
@@ -182,8 +174,7 @@ def encode_categorical_covariates(
                 f"Verify this column is not continuous."
             )
 
-        # Drop reference level (first sorted value)
-        dummy_levels = unique_levels[1:]  # k-1 levels
+        dummy_levels = unique_levels[1:]
 
         if len(dummy_levels) == 0:
             # Single level or all NaN -- no dummies to create.
@@ -202,14 +193,12 @@ def encode_categorical_covariates(
                 )
             continue
 
-        # Create dummy columns
         n_dummies = len(dummy_levels)
         dummies = np.zeros((n_samples, n_dummies), dtype=np.float64)
         nan_mask = np.isnan(col_values)
 
         for i, level in enumerate(dummy_levels):
             dummies[:, i] = (col_values == level).astype(np.float64)
-            # Propagate NaN for missing rows
             dummies[nan_mask, i] = np.nan
 
         blocks.append(dummies)

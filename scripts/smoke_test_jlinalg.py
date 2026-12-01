@@ -15,9 +15,6 @@ import sys
 
 import numpy as np
 
-# Public jlinalg API for dgemm/dsyrk (vendor BLAS or numpy fallback).
-# v5.0: Level 1/2 functions (daxpy, ddot, etc.) removed from C extension —
-# they are now numpy-only in jlinalg/__init__.py.
 from jamma.jlinalg import dgemm, dsyrk
 
 try:
@@ -37,7 +34,6 @@ except ImportError as exc:
 print(f"_jlinalg OK, ISA={jlinalg_isa!r}, OpenMP={bool(HAS_OPENMP)}")
 print(f"BLAS dispatch: backend={blas_backend!r}, ilp64={blas_is_ilp64}")
 
-# Step 2: Sanity-check constant types.
 if not isinstance(jlinalg_isa, str):
     print(f"FAIL: jlinalg_isa is {type(jlinalg_isa)}, expected str", file=sys.stderr)
     sys.exit(1)
@@ -51,9 +47,6 @@ if not isinstance(HAS_OPENMP, bool):
     print(f"FAIL: HAS_OPENMP is {type(HAS_OPENMP)}, expected bool", file=sys.stderr)
     sys.exit(1)
 
-# Step 3: Numerical sanity checks on dgemm and dsyrk (vendor BLAS only).
-# v5.0: dgemm/dsyrk require vendor BLAS — in manylinux containers without
-# vendor BLAS, they return zeros. Use the public API (which falls back to numpy).
 rng = np.random.default_rng(42)
 
 

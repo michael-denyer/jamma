@@ -49,7 +49,7 @@ def compile_extension(verbose: bool = False) -> bool:
     """
     return _compile(
         LMM_ACCEL_SPEC,
-        Path(__file__).parents[1],  # the installed jamma/ package directory
+        Path(__file__).parents[1],
         BuildReport.to_stream(sys.stdout, verbose=verbose),
         dev_mode=True,
     )

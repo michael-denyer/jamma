@@ -91,7 +91,6 @@ def _find_compiler(
         )
         return None
     if cc_env:
-        # cc_env.strip() is non-empty (checked above), so split() is non-empty too.
         cmd, *extra = cc_env.split()
         if _probe_compiler(cmd):
             return cmd, extra
@@ -102,7 +101,6 @@ def _find_compiler(
         )
         return None
 
-    # Auto-detect: sysconfig, then common fallbacks (deduplicated).
     seen_cmds: set[str] = set()
     candidates: list[str] = []
 

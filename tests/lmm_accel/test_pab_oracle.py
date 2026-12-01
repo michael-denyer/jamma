@@ -108,7 +108,6 @@ def test_dense_oracle_lambda_zero_matches_closed_form_ols() -> None:
 
     oracle = evaluate(np.diag(eigenvalues), UtW, Utg, Uty, 0.0)
 
-    # At lambda zero the REML determinant ratio is log|X'X|-log|X'X| = 0.
     assert np.isfinite(logdet_design)
     assert oracle["reml"] == pytest.approx(expected_reml, rel=1e-12)
     assert oracle["mle"] == pytest.approx(expected_mle, rel=1e-12)

@@ -102,7 +102,6 @@ def test_cli_lmm_mode_2_accepted():
         main, ["-lmm", "2", "-bfile", str(EXAMPLE_BFILE), "-k", "fake.txt"]
     )
 
-    # Mode 2 is now implemented - fails on kinship file, not 'not implemented'
     assert result.exit_code == 1
     assert "not yet implemented" not in result.output.lower()
     assert "kinship matrix file not found" in result.output.lower()
@@ -158,7 +157,6 @@ def test_cli_rejects_gemma_flags_jamma_does_not_implement(flag: str):
 
 def test_lmin_validation():
     """CLI rejects invalid -lmin values."""
-    # lmin = 0 should fail
     result = runner.invoke(
         main,
         ["-bfile", str(EXAMPLE_BFILE), "-lmm", "1", "-k", "fake.txt", "-lmin", "0"],
@@ -166,7 +164,6 @@ def test_lmin_validation():
     assert result.exit_code == 2
     assert "l_min must be positive" in result.output
 
-    # lmin = -1 should fail
     result = runner.invoke(
         main,
         [
@@ -395,7 +392,6 @@ def test_cli_help_shows_widv():
 
 def test_cat_requires_covariate_file(tmp_path: Path):
     """CLI rejects -cat without -c (covariate file)."""
-    # Use a dummy file for -k (validation fails on -cat before kinship load)
     dummy_kinship = tmp_path / "dummy_k.txt"
     dummy_kinship.write_text("0")
 
@@ -464,11 +460,6 @@ def test_cli_help_shows_cat():
 
 
 KINSHIP_FILE = SYNTHETIC.kinship
-
-
-# ===========================================================================
-# Multi-phenotype -n parsing tests
-# ===========================================================================
 
 
 def _invoke_multi_n(
@@ -578,7 +569,6 @@ def _mock_pipeline_result(outdir: Path):
     )
 
 
-# sys.argv[0] as the console script and as ``python -m jamma`` leave it.
 _LAUNCHERS = ["venv/bin/jamma", "venv/lib/site-packages/jamma/__main__.py"]
 
 
@@ -651,7 +641,6 @@ def test_cli_gk_end_to_end(tmp_path: Path):
     )
 
     assert result.exit_code == 0, f"CLI gk failed:\n{result.output}"
-    # Default output is binary .npy format (not legacy text .cXX.txt)
     kinship_path = outdir / "result.cXX.npy"
     assert kinship_path.exists(), "Kinship output file should exist"
     assert kinship_path.stat().st_size > 0, "Kinship output file should be non-empty"
@@ -664,10 +653,8 @@ def test_cli_lmm_with_covariates(tmp_path: Path):
 
     outdir = tmp_path / "output"
 
-    # GEMMA-format covariate file: no header, whitespace-delimited, one
-    # non-constant column; the intercept is appended by the pipeline.
     rng = np.random.default_rng(42)
-    n_samples = 100  # gemma_synthetic test dataset sample count
+    n_samples = 100
     cov_path = tmp_path / "covariates.txt"
     np.savetxt(str(cov_path), rng.standard_normal(n_samples), fmt="%.6f")
 
@@ -805,8 +792,6 @@ def test_cli_loco_eigen_defaults_eigen_dir_to_outdir(
     )
 
     assert len(factory.runners) == 1
-    # CLI default fired: without --eigen-dir, eigen_dir tracks the output dir
-    # (it would be None if the default never ran).
     assert factory.last_config.eigen_dir is not None
     assert factory.last_config.eigen_dir == factory.last_config.output_dir
 

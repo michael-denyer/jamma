@@ -37,8 +37,6 @@ from _lint_common import (
     tracked_files,
 )
 
-# The lint's own test feeds it home directories as fixtures. It is tracked,
-# so `tracked_files` cannot drop it.
 SELF_EXCLUDE: frozenset[str] = frozenset({"tests/test_check_home_paths.py"})
 
 # A login name is letters, digits, `.`, `_` and `-`, which is what leaves

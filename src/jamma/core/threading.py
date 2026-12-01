@@ -194,8 +194,6 @@ def blas_threads(n_threads: int | None = None) -> Generator[None, None, None]:
         n_threads = get_blas_thread_count()
 
     if not is_blas_controllable():
-        # Accelerate or no BLAS detected — threadpool_limits is a no-op.
-        # Log once so the user knows thread control isn't active.
         _warn_uncontrollable_blas()
         yield
         return

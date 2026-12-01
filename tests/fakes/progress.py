@@ -103,8 +103,6 @@ class FakeProgressbarModule:
         # setting is impossible). See ``test_bar_not_set_to_100_on_error``
         # for the deterministic-sync use case.
         self.on_update: Any = None
-        # Widget classes return a sentinel; jamma.core.progress passes them
-        # positionally into ProgressBar(**kwargs) and never inspects them.
         self.Counter = lambda *a, **kw: _FakeWidget("Counter")
         self.Percentage = lambda *a, **kw: _FakeWidget("Percentage")
         self.Bar = lambda *a, **kw: _FakeWidget("Bar")
@@ -117,6 +115,4 @@ class FakeProgressbarModule:
         self.last_bar = bar
         return bar
 
-    # ``progressbar.widgets`` is a submodule on the real package; mimic
-    # it as a namespace so ``progressbar.widgets.WidgetBase`` resolves.
     widgets = SimpleNamespace(WidgetBase=_FakeWidget)

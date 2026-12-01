@@ -149,7 +149,6 @@ class GenotypeBlock:
         self.end = end
         self._values: np.ndarray | None = values
         self._encoding = encoding
-        # The quantised probabilities behind a PROBABILITIES block's dosages.
         self._probabilities = probabilities
 
     def _live_values(self) -> np.ndarray:

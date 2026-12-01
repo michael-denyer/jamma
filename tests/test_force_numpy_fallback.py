@@ -24,11 +24,6 @@ import pytest
 pytestmark = pytest.mark.tier0
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
 def _reload_jlinalg():
     """Reload jamma.jlinalg so module-level env-var read takes effect."""
     import jamma.jlinalg as j
@@ -82,11 +77,6 @@ def reload_jlinalg_after_test(monkeypatch):
     importlib.reload(original)
 
 
-# ---------------------------------------------------------------------------
-# jlinalg gate
-# ---------------------------------------------------------------------------
-
-
 def test_force_numpy_default_not_set(monkeypatch, reload_jlinalg_after_test):
     """Unset env: blas_backend is NOT 'numpy-fallback-forced'."""
     monkeypatch.delenv("JAMMA_FORCE_NUMPY_FALLBACK", raising=False)
@@ -131,12 +121,10 @@ def test_force_numpy_other_truthy_values(monkeypatch, reload_jlinalg_after_test,
 def test_force_numpy_no_warning_emitted(monkeypatch, reload_jlinalg_after_test):
     """Forced fallback is a deliberate choice — no warnings.warn fires."""
     monkeypatch.setenv("JAMMA_FORCE_NUMPY_FALLBACK", "1")
-    # Drop any cached module so reload re-runs the module-level code.
     sys.modules.pop("jamma.jlinalg", None)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         importlib.import_module("jamma.jlinalg")
-    # Filter out unrelated DeprecationWarning noise from the test infra.
     forced_warnings = [
         w
         for w in caught
@@ -210,7 +198,6 @@ def test_force_numpy_fallback_functions_callable(
     assert w.shape == (4,)
     assert v.shape == (4, 4)
     np.testing.assert_allclose(w, np.ones(4))
-    # dsyrk: K = X @ X.T
     X = np.array([[1.0, 0.0], [0.0, 1.0], [1.0, 1.0]])
     K2 = j.dsyrk(X)
     np.testing.assert_allclose(K2, X @ X.T)
@@ -259,8 +246,6 @@ def test_natural_fallback_blas_backend_value(monkeypatch, reload_jlinalg_after_t
     forced is unset) is guarded here.
     """
     monkeypatch.delenv("JAMMA_FORCE_NUMPY_FALLBACK", raising=False)
-    # Make find_spec report no .so, and pre-populate sys.modules with a stub
-    # that will raise ImportError on attribute access during the from-import.
     import importlib.util
 
     real_find_spec = importlib.util.find_spec
@@ -281,7 +266,6 @@ def test_natural_fallback_blas_backend_value(monkeypatch, reload_jlinalg_after_t
 
     sys.modules.pop("jamma.jlinalg._jlinalg", None)
     sys.modules.pop("jamma.jlinalg", None)
-    # Pre-populate _jlinalg as None so the `from ... import` raises ImportError.
     sys.modules["jamma.jlinalg._jlinalg"] = None  # type: ignore[assignment]
 
     try:
@@ -293,11 +277,6 @@ def test_natural_fallback_blas_backend_value(monkeypatch, reload_jlinalg_after_t
     finally:
         sys.modules.pop("jamma.jlinalg._jlinalg", None)
         sys.modules.pop("jamma.jlinalg", None)
-
-
-# ---------------------------------------------------------------------------
-# lmm._lmm_accel gate
-# ---------------------------------------------------------------------------
 
 
 class TestForceNumpyLmmAccel:

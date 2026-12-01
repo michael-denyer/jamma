@@ -90,7 +90,7 @@ def detect_toolchain(
     if system == "Windows":
         return "Windows is not supported for C extension compilation"
 
-    from .openmp_detect import detect_openmp_flags  # lazy relative import
+    from .openmp_detect import detect_openmp_flags
 
     omp_compile, omp_link = [], []
     if uses_openmp:
@@ -300,7 +300,6 @@ def execute_build(
     except OSError as e:
         with contextlib.suppress(OSError):
             link_tmp.unlink()
-        # The link succeeded; keep its real OpenMP state for telemetry.
         return BuildResult(
             phase="build",
             error=f"atomic replace of {output} failed: {e}",

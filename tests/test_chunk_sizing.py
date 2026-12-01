@@ -21,10 +21,6 @@ from jamma.lmm.dispatch import DispatchPath
 
 pytestmark = pytest.mark.tier0
 
-# ---------------------------------------------------------------------------
-# Chunk size computation
-# ---------------------------------------------------------------------------
-
 
 def test_compute_chunk_size_small_dataset():
     """Small dataset: chunk size = n_filtered (everything in one chunk)."""
@@ -128,20 +124,15 @@ def test_chunk_size_pipeline_halves_budget():
         mem_budget_bytes=int(20e9),
         pipeline_buffers=2,
     )
-    # Double-buffering halves the budget, so chunk should be ~half
     assert double < single
-    assert double >= single // 2 - 1  # allow rounding
+    assert double >= single // 2 - 1
 
 
 def test_chunk_budget_auto_scales_with_memory():
     """Auto-scaled budget uses 15% of available RAM between 2-40 GB bounds."""
-    # 400 GB available -> 15% = 60 GB (hits 40 GB ceiling)
     assert chunk_budget_bytes(None, available_bytes=int(400e9)) == 40_000_000_000
-    # 10 GB available -> 15% = 1.5 GB (hits 2 GB floor)
     assert chunk_budget_bytes(None, available_bytes=int(10e9)) == 2_000_000_000
-    # 100 GB available -> 15 GB, inside both bounds
     assert chunk_budget_bytes(None, available_bytes=int(100e9)) == 15_000_000_000
-    # A user ceiling in GB wins outright, whatever the machine has
     assert chunk_budget_bytes(1.5, available_bytes=int(400e9)) == 1_500_000_000
 
     chunk_big = compute_chunk_size_numpy(
@@ -187,8 +178,6 @@ def test_chunk_size_accounting_by_dispatch_path():
 
     fused = size(DispatchPath.FUSED)
 
-    # 1 column vs 6 ((n_cvt+3)(n_cvt+2)/2 at n_cvt=1).
-    # Floor division: the sizer truncates budget/bytes_per_snp.
     assert size(DispatchPath.NUMPY_FALLBACK) == fused // 6
 
 
@@ -203,7 +192,7 @@ def test_chunk_size_accounting_by_dispatch_path():
 
 _N_SAMPLES = 1000
 _N_CVT = 1
-_BYTES_PER_SNP = 48_000  # n_samples * n_index(n_cvt=1) * 8, NUMPY_FALLBACK
+_BYTES_PER_SNP = 48_000
 
 
 def test_chunk_size_capped_by_max_chunk():
@@ -246,11 +235,6 @@ def test_chunk_size_bound_by_ram_budget_below_cap():
 
     assert chunk == expected
     assert chunk < _MAX_CHUNK
-
-
-# ---------------------------------------------------------------------------
-# pipeline_buffers invariants
-# ---------------------------------------------------------------------------
 
 
 class TestPipelineBuffers:

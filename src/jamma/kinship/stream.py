@@ -200,7 +200,6 @@ def filtered_kinship_chunks(
             f"an INFO threshold needs genotype probabilities; "
             f"{dataset.encoding.value} genotypes have no INFO"
         )
-    # The decoder sums INFO over filter_rows; skip the division when unread.
     want_info = has_info and (snp_filter.info_threshold > 0 or stats_sink is not None)
     filter_rows = snp_filter.filter_rows
     n_filter_samples = 0

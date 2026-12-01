@@ -61,9 +61,6 @@ class TestPlinkIOErrorPaths:
         with pytest.raises(FileNotFoundError, match=r"\.fam"):
             validate_plink_dimensions(tmp_path / "test")
 
-    # Genotype value validation tests (out-of-range counting, all-valid)
-    # live in test_plink_validation.py::TestValidateGenotypeValues.
-
     def test_multi_chromosome_partitions(self) -> None:
         """GenotypeDataset.partitions returns correct multi-chromosome partitions.
 
@@ -77,7 +74,6 @@ class TestPlinkIOErrorPaths:
 
         assert len(partitions) >= 3
 
-        # Verify SNP counts are consistent with the BIM file
         bim_path = LOCO_BFILE.with_suffix(".bim")
         n_bim_snps = len(bim_path.read_text().strip().splitlines())
         total_snps = sum(len(indices) for indices in partitions.values())
@@ -102,7 +98,6 @@ class TestLmmIOErrorPaths:
 
         with IncrementalAssocWriter(tmp_path / "out.txt", MODE_SPECS[1]) as writer:
             with pytest.raises(ValueError, match="missing arrays"):
-                # arrays={} is missing all required wald stat keys
                 writer.write_arrays_batch(
                     snp_indices=snp_indices,
                     snp_info=snp_info,
@@ -113,13 +108,11 @@ class TestLmmIOErrorPaths:
 
     def test_snp_meta_from_dicts_missing_keys_raises(self) -> None:
         """SnpMeta.from_dicts rejects a dict missing canonical keys."""
-        # Only 'chr' key provided; missing rs, pos, a1, a0
         with pytest.raises(KeyError):
             SnpMeta.from_dicts([{"chr": "1"}])
 
     def test_write_arrays_batch_length_mismatch_raises(self, tmp_path: Path) -> None:
         """write_arrays_batch raises ValueError when afs length != snp_indices."""
-        # 2 SNPs but afs has only 1 value
         snp_indices = np.array([0, 1])
         snp_info = SnpMeta.from_dicts(
             [
@@ -127,7 +120,7 @@ class TestLmmIOErrorPaths:
                 {"chr": "1", "rs": "rs2", "pos": 200, "a1": "A", "a0": "G"},
             ]
         )
-        afs = np.array([0.3])  # length 1, mismatches snp_indices length 2
+        afs = np.array([0.3])
         miss_counts = np.array([0, 0])
 
         spec = MODE_SPECS[1]

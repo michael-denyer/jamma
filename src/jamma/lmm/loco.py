@@ -187,8 +187,6 @@ def run_loco(run: LocoRun, output_path: Path | None) -> LmmRunResult:
         )
 
     execution = run.execution
-    # The chromosome loop owns progress output; a per-chromosome banner would
-    # repeat once per chromosome.
     spec = LmmRunSpec(
         config=replace(config, show_progress=False),
         execution=execution,

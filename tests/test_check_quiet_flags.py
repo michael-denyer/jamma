@@ -181,6 +181,14 @@ def test_run_named_yaml_data_is_not_a_shell_script(tmp_path, source):
     assert "banned flag '--quiet'" in result.stderr
 
 
+def test_empty_run_scalar_does_not_prevent_other_step_findings(tmp_path):
+    source = _workflow("run:\n- run: pip install --quiet\n")
+    result = _run(tmp_path, "workflow.yml", source)
+    assert result.returncode == 1
+    assert "Traceback" not in result.stderr
+    assert "workflow.yml:6: banned flag '--quiet'" in result.stderr
+
+
 @pytest.mark.parametrize(
     "options,step_shell",
     [

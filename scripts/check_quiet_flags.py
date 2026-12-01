@@ -215,7 +215,7 @@ def _workflow_runs(root: Node | None) -> Iterator[tuple[ScalarNode, str]]:
         for node in steps.value:
             step = _mapping(node)
             script, shell = step.get("run"), step.get("shell")
-            if isinstance(script, ScalarNode):
+            if isinstance(script, ScalarNode) and script.value:
                 yield script, shell.value if isinstance(shell, ScalarNode) else default
 
 

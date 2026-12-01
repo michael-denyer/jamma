@@ -83,6 +83,7 @@ def test_update_baseline_refuses_to_raise_a_count(tmp_path):
         "def f(): pass  # pragma: no cover",
         'flag = "-O3"  # allow-compile-flag-literal: build backend',
         "# allow-patch: dispatch spy",
+        "# justified: tier2 scale run",
     ],
 )
 def test_directive_comments_are_exempt(tmp_path, line):

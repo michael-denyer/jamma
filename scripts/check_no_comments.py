@@ -10,7 +10,7 @@ Directive comments that a tool reads are exempt: ``# type: ignore``,
 ``# noqa``, ``# pragma:``, ``# pyrefly:``, ``# fmt:``, ``# ruff:``, shebangs,
 ``shellcheck`` directives, and this repo's own lint escape hatches
 (``allow-compile-flag-literal``, ``allow-home-path``, ``allow-patch``,
-``allow-quiet``).
+``allow-quiet``, and the ``# justified:`` marker on long test timeouts).
 
 ``scripts/comment_baseline.json`` records the comment lines each file still
 carries. The check fails when a file has more comment lines than its baseline,
@@ -44,7 +44,8 @@ BASELINE = Path("scripts/comment_baseline.json")
 CONTEXT_LINES = 6
 
 DIRECTIVE = re.compile(
-    r"#\s*(type:|noqa\b|pragma:|pyrefly:|fmt:|ruff:|nosec\b|pylint:|mypy:|pyright:|isort:)"
+    r"#\s*(type:|noqa\b|pragma:|pyrefly:|fmt:|ruff:|nosec\b|pylint:|mypy:|pyright:"
+    r"|isort:|justified\b)"
     r"|^#!|coding[:=]|shellcheck\s"
     r"|allow-(compile-flag-literal|home-path|patch|quiet)\b"
 )

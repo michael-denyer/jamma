@@ -201,7 +201,7 @@
  "tests/test_compile_shim_load_proof.py": 4,
  "tests/test_compute_numpy.py": 45,
  "tests/test_conftest_fixture_skip_gate.py": 18,
- "tests/test_demonstrate_equivalence.py": 11,
+ "tests/test_demonstrate_equivalence.py": 10,
  "tests/test_dockerfile_provenance.py": 10,
  "tests/test_eigen_acquisition.py": 2,
  "tests/test_eigen_cache_key.py": 4,

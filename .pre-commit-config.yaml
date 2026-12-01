@@ -225,6 +225,12 @@ repos:
         language: system
         files: ^tests/.*\.py$
         pass_filenames: false
+      - id: check-no-comments
+        name: ban new code comments and ratchet existing ones down
+        entry: scripts/check_no_comments.py
+        language: system
+        files: (\.(py|pyi|c|h|cpp|sh)|^scripts/comment_baseline\.json)$
+        pass_filenames: false
       # docs/CODEMAP.md navigates the tree with ~120 `file.py#Lnnn` links.
       # Nothing kept those line numbers honest and 53 of them had rotted by
       # 7.2.0 — lychee and markdownlint both pass, because the *file*

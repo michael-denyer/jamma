@@ -114,6 +114,5 @@ def unlink_quietly(path: str | Path) -> None:
     except FileNotFoundError:
         pass
     except OSError as e:
-        # loguru may be torn down when this runs from a finalizer at shutdown.
         with contextlib.suppress(Exception):
             logger.warning(f"Failed to clean up temp file {path}: {e}")

@@ -28,7 +28,7 @@ from collections.abc import Callable
 import numpy as np
 
 _CF_TINY = 1.0e-30
-_CF_STOP = 1.0e-14  # convergence threshold (tighter than codeplea 1e-8 for accuracy)
+_CF_STOP = 1.0e-14
 _CF_MAX_ITER = 200
 
 

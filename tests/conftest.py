@@ -82,7 +82,7 @@ def asymmetric_plink(tmp_path: Path) -> Path:
     rng = np.random.default_rng(327)
     genotypes = rng.binomial(2, np.linspace(0.05, 0.5, 61), (80, 61)).astype(float)
     genotypes[rng.random(genotypes.shape) < 0.04] = np.nan
-    genotypes[:40, 0] = 0  # Polymorphic only outside the retained population.
+    genotypes[:40, 0] = 0
     genotypes[40:, 0] = 2
     genotypes[:40, 1] = np.nan
     genotypes[:, 2] = 1

@@ -128,8 +128,6 @@ def _compute_kinship_inmemory(
         )
 
     if check_memory:
-        # Kinship phase only: the accumulator plus the float64 genotype matrix.
-        # Callers that eigendecompose are gated by eigendecompose_kinship.
         required_gb = array_gb(n_samples, n_samples) + array_gb(n_samples, n_snps)
         memory.require(
             required_gb,

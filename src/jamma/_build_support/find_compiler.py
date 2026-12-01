@@ -81,7 +81,6 @@ def find_cxx_compiler() -> tuple[str, list[str]] | None:
 def _find_compiler(
     variable: str, fallbacks: tuple[str, ...]
 ) -> tuple[str, list[str]] | None:
-    # $CC is explicit — honour it or fail, don't silently substitute.
     cc_env = os.environ.get(variable)
     if cc_env is not None and not cc_env.strip():
         print(

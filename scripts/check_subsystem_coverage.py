@@ -25,20 +25,6 @@ import sys
 from pathlib import Path
 from typing import TypedDict
 
-# Per-subsystem floor (percent line coverage).
-#
-# Floors, not ratchets: set BELOW the LOWEST observed coverage across both
-# CI (Linux) and dev (macOS) so the gate alarms on regressions without
-# false-failing on platform-specific BLAS-path differences.
-#
-# Reference measurements (2026-04-29):
-#                       Linux-CI   macOS-Accelerate
-#   src/jamma/lmm/      84.2%      82.3%
-#   src/jamma/jlinalg/  21.8%      33.6%   (vendor-LAPACK paths differ by platform)
-#   src/jamma/kinship/  55.8%      52.7%
-#   src/jamma/io/       84.5%      84.5%
-#
-# Floors are set below the minimum of each pair. Bumping is deliberate.
 SUBSYSTEM_THRESHOLDS: tuple[tuple[str, float], ...] = (
     ("src/jamma/lmm/", 80.0),
     ("src/jamma/jlinalg/", 18.0),

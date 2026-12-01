@@ -507,9 +507,6 @@ class TestEighThroughput:
         print(
             f"\nN={N}: jlinalg={t_jlinalg:.4f}s, np={t_numpy:.4f}s, ratio={ratio:.1f}x"
         )
-        # Cross-platform soft gate against gross regressions in the dispatch
-        # layer, not a performance target.  15x accommodates the widest
-        # observed gap; on x86_64 with MKL, expect well under that.
         assert ratio < 15.0, (
             f"jlinalg eigh is {ratio:.1f}x slower than numpy -- expected < 15x"
         )

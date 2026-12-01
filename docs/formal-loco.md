@@ -1,7 +1,7 @@
 # LOCO worker protocol verification
 
 The model checks the caller protocol of `solve_eigen_pairs` in
-`src/jamma/lmm/loco_workers.py:96-174`, including its closing wrapper in
+`src/jamma/lmm/loco_workers.py:94-171`, including its closing wrapper in
 `src/jamma/lmm/loco_eigen.py:405-422`. The target was selected by inspecting
 worker waits, pending Futures, shutdown and BLAS ownership before modelling.
 
@@ -18,7 +18,7 @@ consumer interruption, and first-thread, later-thread and BLAS-entry failures.
 
 ## Confirmed startup cleanup bug
 
-Before the fix, workers started at `loco_workers.py:132-133`, followed by BLAS
+Before the fix, workers started at `loco_workers.py:130-131`, followed by BLAS
 scope entry at line 136. Cleanup did not begin until the inner `try` at line
 137. If the second `Thread.start()` raised `RuntimeError`, the first worker
 remained blocked at `SimpleQueue.get`, line 117. Closing the already-failed

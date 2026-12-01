@@ -1,23 +1,4 @@
 #!/usr/bin/env bash
-# Wrapper around @probelabs/maid that fails only on hard parse errors,
-# treating warnings as advisory.
-#
-# Why a wrapper:
-#   maid returns exit 1 for any issue — warnings included. JAMMA hits
-#   several maid warnings that are false positives on legitimate mermaid
-#   features (FL-STYLE-TARGET-UNKNOWN against subgraph names, which
-#   mermaid itself accepts). Gating on warnings would either break the
-#   diagrams or require turning the hook off entirely.
-#
-#   Gating on errorCount from maid's JSON output gives us the parse-error
-#   protection we care about (the thing that actually breaks rendering on
-#   GitHub) without the warning false positives.
-#
-# Usage:
-#   scripts/check-mermaid.sh [paths...]
-#
-# Defaults to scanning the whole repo if no paths are given. Uses the
-# shared --exclude list so pre-commit and CI stay in sync.
 
 set -eu
 
@@ -30,9 +11,6 @@ else
     TARGETS=("$@")
 fi
 
-# maid exits non-zero on any issue (including warnings), so we can't use
-# pipefail here. Capture the JSON into a tempfile and pass it to python
-# explicitly. Errors-only gating happens in the python block below.
 TMP_JSON=$(mktemp)
 trap 'rm -f "${TMP_JSON}"' EXIT
 

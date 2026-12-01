@@ -212,10 +212,6 @@ def test_preflight_accepts_moderate_n_cvt(monkeypatch):
     """
     from jamma.core import memory
 
-    # Pin available RAM at 100GB for both the chunk sizer and the gate's
-    # sufficiency check, so the pass/raise boundary is deterministic. With an
-    # n_cvt-aware chunk the peak is ~0.35x available (~35GB); the buggy
-    # n_cvt-blind chunk estimates ~467GB and exceeds 100GB.
     monkeypatch.setattr(memory, "available_ram_gb", lambda: 100.0)
 
     _streaming_preflight(3048, 88_268, n_cvt=25)
@@ -272,11 +268,6 @@ def _engine_allocation_gb(
         extra_bytes = uab_batch_bytes + iab_batch_bytes
     raw_block_bytes = 0
     if include_raw_block:
-        # The raw genotype block the chunk source hands prepare(): one
-        # buffer live at a time regardless of pipelining
-        # (chunk_runner_numpy.py's _drive_pipeline overlaps a rotated
-        # buffer with the next prepare() call, never two raw reads at
-        # once).
         raw_block_bytes = plan.chunk_size * n_samples * 8
     return (utg_bytes + extra_bytes + raw_block_bytes) / 1e9
 
@@ -523,9 +514,6 @@ class TestChunkPlanMatchesEngine:
             exec_plan.workspace.fixed_bytes
             + plan.chunk_size * exec_plan.workspace.bytes_per_snp
         ) / 1e9
-        # The quote also reserves the chunk read's C-order copy. A run that
-        # does not pipeline reads between computes, so it never holds that
-        # copy beside Uab/Iab; the quote exceeds its live set by exactly it.
         allocated_gb += array_gb(n_samples, min(plan.chunk_size, n_snps))
         assert mem_plan.total_peak_gb == pytest.approx(allocated_gb, rel=1e-9), (
             f"quoted total {mem_plan.total_peak_gb:.3f}GB != "

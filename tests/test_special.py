@@ -182,8 +182,6 @@ class TestBetaincComplement:
         cz = 1e-10
         val_with_complement = betainc(a, b, z, complement_z=cz)
         val_without = betainc(a, b, z)
-        # Both should agree closely — 2e-12 accommodates the float64 cancellation
-        # difference that complement_z is designed to avoid
         np.testing.assert_allclose(
             val_with_complement,
             val_without,

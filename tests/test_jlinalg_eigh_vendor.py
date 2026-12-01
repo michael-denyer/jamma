@@ -459,7 +459,6 @@ class TestEighDsyevrFallback:
 
         w, v, _ = eigh(K)
 
-        # Reconstruction check — DSYEVR on Linux gives ~6e-9, so use 1e-8
         recon = v @ np.diag(w) @ v.T
         rel_err = np.linalg.norm(K_orig - recon) / np.linalg.norm(K_orig)
         assert rel_err < 1e-8, f"Reconstruction error {rel_err:.2e}"

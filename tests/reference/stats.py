@@ -96,10 +96,6 @@ def calc_wald_test(
     """
     df = ni_test - n_cvt - 1
 
-    # GEMMA indexing (1-based):
-    # - Covariates are indices 1..n_cvt
-    # - Genotype is index n_cvt+1
-    # - Phenotype is index n_cvt+2
     index_yy = get_ab_index(n_cvt + 2, n_cvt + 2, n_cvt)
     index_xx = get_ab_index(n_cvt + 1, n_cvt + 1, n_cvt)
     index_xy = get_ab_index(n_cvt + 2, n_cvt + 1, n_cvt)
@@ -110,9 +106,6 @@ def calc_wald_test(
 
     Px_yy = Pab[n_cvt + 1, index_yy]
 
-    # Guard against degenerate cases (matches GEMMA behavior)
-    # P_xx <= 0 means SNP has no variance after projection
-    # Px_yy <= 0 means residual variance is zero or negative (numerical issue)
     if P_xx <= 0.0:
         return float("nan"), float("nan"), float("nan")
 
@@ -179,17 +172,10 @@ def calc_score_test(
     """
     df = ni_test - n_cvt - 1
 
-    # GEMMA indexing (1-based):
-    # - Covariates are indices 1..n_cvt
-    # - Genotype is index n_cvt+1
-    # - Phenotype is index n_cvt+2
     index_yy = get_ab_index(n_cvt + 2, n_cvt + 2, n_cvt)
     index_xx = get_ab_index(n_cvt + 1, n_cvt + 1, n_cvt)
     index_xy = get_ab_index(n_cvt + 2, n_cvt + 1, n_cvt)
 
-    # KEY DIFFERENCE FROM WALD: Extract at projection level n_cvt (NOT n_cvt+1)
-    # Score test extracts values BEFORE projecting out genotype
-    # This is the fundamental difference between Score and Wald tests
     P_yy = Pab[n_cvt, index_yy]
     P_xx = Pab[n_cvt, index_xx]
     P_xy = Pab[n_cvt, index_xy]

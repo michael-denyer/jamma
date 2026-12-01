@@ -234,8 +234,6 @@ def _batch_golden_section_bracket_numpy(
 
         a, b, c, d, fc, fd = new_a, new_b, new_c, new_d, new_fc, new_fd
 
-    # A bracket that still touches a coarse endpoint can be monotone.
-    # Refine every enclosed peak, independent of likelihood rounding.
     interior = (a > coarse_a) & (b < coarse_b)
     return (a + b) / 2.0, coarse_a, coarse_b, interior
 
@@ -302,8 +300,6 @@ def golden_section_optimize_lambda_numpy(
             n_cvt, values, eigenvalues, Uab_batch[indices]
         ),
     )
-    # A SNP whose likelihood is NaN at every grid point reports l_min, as the
-    # C refiners do for a fully degenerate SNP.
     log_opt = np.where(np.all(np.isnan(grid_logls), axis=0), log_lambdas[0], log_opt)
     opt_logls, Pab_final = reml_at(log_opt)
     return np.exp(log_opt), opt_logls, Pab_final

@@ -207,9 +207,6 @@ def read_matrix_parallel(
     if file_size == 0:
         raise ValueError(f"Matrix file is empty: {path}")
 
-    # Extrapolate the row count from the first data line's length to decide
-    # parallel vs serial; a fixed-size sample holds no newline once rows are
-    # wide (75k columns is ~1.5 MB per line).
     first_line = _first_data_line(path)
     n_rows_approx = max(1, file_size // len(first_line))
 
@@ -254,8 +251,6 @@ def read_matrix_parallel(
             n_workers=n_workers,
         )
 
-        # Block-by-block copy: only ~1024 rows of memmap pages are faulted at
-        # a time, unlike np.array(mm), which faults the entire memmap.
         result = np.empty(memmap.shape, dtype=np.float64)
         mm = memmap.open("r")
         block_rows = min(1024, n_rows)

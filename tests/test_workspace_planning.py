@@ -568,8 +568,6 @@ def test_plan_loco_passes_respects_budget_on_float_rounding_tie():
     from jamma.kinship.loco import LocoRetainedSet, plan_loco_passes
 
     retained = LocoRetainedSet(matrix_gb=0.07, chunk_buffer_gb=0.0)
-    # fixed = 0.14; (0.35 - 0.14) / 0.07 == 3.0000000000000004, while
-    # 0.14 + 3 * 0.07 == 0.35000000000000003 > 0.35
     plan = plan_loco_passes(
         retained,
         consumer_gb=0.0,

@@ -266,9 +266,6 @@ def execute_build(
             phase="build", error=f"compile failed: {compile_attempt.stderr}"
         )
 
-    # Link to a PID-suffixed sibling, then replace() onto the output: the
-    # rename is atomic on one filesystem, so concurrent recompilers never see
-    # a half-written .so or clobber each other's temp file.
     link_tmp = output.with_name(f"{output.name}.tmp.{os.getpid()}")
     objects = compile_attempt.objects
     link = _link_objects(toolchain, flags, objects, link_tmp, report, omp_link=omp_link)
@@ -293,8 +290,6 @@ def execute_build(
             used_openmp=used_openmp,
         )
 
-    # A stale .so is better than a truncated one, so a failed rename is a
-    # build failure.
     try:
         link_tmp.replace(output)
     except OSError as e:

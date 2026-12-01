@@ -21,10 +21,6 @@ _P_YY_ZERO_REPLACEMENT = 1e-8
 """Stands in for an exactly zero P_yy, as GEMMA v0.98.5's LogRL_f/LogL_f do.
 Mirrors P_YY_ZERO_REPLACEMENT in _lmm_types.h."""
 
-# One thread-local flag deduplicates the negative-P_yy warning within a single
-# LMM run. The batch likelihood fires guard_p_yy hundreds of times per run
-# (once per grid eval plus golden section iteration per chunk), which buried
-# the meaningful first warning under identical log spam.
 _p_yy_state = threading.local()
 
 

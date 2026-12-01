@@ -81,8 +81,6 @@ SYNTHETIC = DatasetConfig(
     plink_prefix=fixture_paths.SYNTHETIC.bfile,
     kinship_path=fixture_paths.SYNTHETIC.kinship,
     covariate_path=fixture_paths.SYNTHETIC.covariates,
-    # Golden section vs Brent: ~6.6e-5 per 20-iteration bracket, same value
-    # the tier1 suite uses on this dataset.
     tolerances=ToleranceConfig(lambda_rtol=5e-5),
     tests=[
         TestSpec("Wald (-lmm 1)", fixture_paths.SYNTHETIC.ref("wald"), 1),
@@ -334,10 +332,6 @@ def run_dataset(
         if not k_result.passed:
             all_passed = False
 
-    # LMM mode tests
-    # Note: eigendecomp is NOT pre-computed because the runner filters samples
-    # (removing missing phenotypes) before eigendecomposing. Passing pre-computed
-    # eigenvalues from the full kinship causes dimension mismatches.
     for i, spec in enumerate(config.tests):
         section_num = section_offset + 2 + i
 
@@ -354,9 +348,6 @@ def run_dataset(
         run_result = run_lmm_association_numpy(
             genotypes=genotypes,
             phenotypes=phenotypes,
-            # eigendecompose_kinship consumes its input, reusing the buffer for
-            # the eigenvectors, so each section needs its own copy. Sharing one
-            # array made every section after the first decompose eigenvectors.
             kinship=ref_kinship.copy(),
             snp_info=snp_info,
             covariates=covar,

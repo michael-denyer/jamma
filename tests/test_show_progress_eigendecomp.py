@@ -19,8 +19,6 @@ pytestmark = pytest.mark.tier0
 
 @pytest.fixture
 def bar_output(monkeypatch) -> io.StringIO:
-    # progressbar2 swaps ``fd=sys.stdout`` for the stream it saved at import,
-    # so that saved stream is the one every bar writes to.
     stream = io.StringIO()
     monkeypatch.setattr(progressbar.utils.streams, "original_stdout", stream)
     return stream

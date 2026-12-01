@@ -177,10 +177,6 @@ def encode_categorical_covariates(
         dummy_levels = unique_levels[1:]
 
         if len(dummy_levels) == 0:
-            # Single level or all NaN -- no dummies to create.
-            # If column has NaN rows, keep a NaN-only column to preserve the
-            # missingness signal for pipeline sample filtering. Otherwise
-            # remove the column entirely (it's constant, zero variance).
             nan_mask_col = np.isnan(col_values)
             if valid_mask is None and np.any(nan_mask_col):
                 marker = np.zeros((n_samples, 1), dtype=np.float64)

@@ -41,8 +41,6 @@ def test_standalone_gate_prices_actual_kinship_dimensions(
         filter_sample_indices=selected,
         show_progress=False,
     )
-    # A 10,000-column request reads only the file's 100 columns. With a
-    # subset, the 400-square output fits this ceiling but an 800-square does not.
     n_out = 400 if subset else 800
     scratch_gb = jlinalg.dsyrk_scratch_bytes(n_out) / 1e9
     available_gb = (0.004 if subset else 0.009) + 1.1 * scratch_gb
@@ -156,7 +154,6 @@ def test_kinship_quote_covers_preprocessing(tmp_path, mode, subset, kind):
         tracemalloc.stop()
 
     assert result.shape == ((400, 400) if subset else (800, 800))
-    # Allow metadata and interpreter allocations, not an unpriced matrix.
     assert peak <= quote * 1e9 + 1_000_000, (
         f"peak {peak:,} exceeds kinship quote {quote * 1e9:,.0f}"
     )

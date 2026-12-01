@@ -56,11 +56,6 @@ import numpy as np
 _records: set[str] = set()
 _ENV_OUT = "JAMMA_FINGERPRINT_OUT"
 
-# id(capsule) -> "<creator>|<args digest>" for every workspace a wrapped
-# creator returned. A capsule's contents are unreachable from Python, and one
-# compute entry point serves workspaces built for different lmm_modes, so
-# without this a Wald call and a mode-4 call on the same chunk share a key
-# and the comparison reports the union of their results as a change.
 _workspaces: dict[int, str] = {}
 
 
@@ -97,9 +92,6 @@ def _feed(obj: Any, h: Any) -> None:
             _feed(item, h)
         h.update(b"]")
     else:
-        # Opaque workspace capsules: digest the creator call that built one,
-        # recorded in _workspaces. Every result computed from a workspace is
-        # digested too, so a workspace whose contents changed still surfaces.
         h.update(b"opaque|" + type(obj).__name__.encode())
         h.update(b"|" + _workspaces.get(id(obj), "").encode())
 
@@ -120,16 +112,11 @@ def _wrap(name: str, fn: Any) -> Any:
             _records.add(f"{name}\t{args_digest}\traise:{type(exc).__name__}")
             raise
         if name.startswith("create_workspace"):
-            # Register before digesting, so a creator's result digest is a
-            # function of its own call and never of whatever capsule last
-            # lived at that address.
             _workspaces[id(result)] = f"{name}|{args_digest}"
         if isinstance(result, dict):
             for field, value in result.items():
                 _records.add(f"{name}.{field}\t{args_digest}\t{_digest(value)}")
         elif result is None:
-            # An in-place entry point's result is what it wrote into its
-            # argument arrays, so digest the arguments again after the call.
             _records.add(f"{name}\t{args_digest}\t{_digest(args, kwargs)}")
         else:
             _records.add(f"{name}\t{args_digest}\t{_digest(result)}")

@@ -71,8 +71,6 @@ def plan_loco_workers(
             budget_gb=budget_gb,
         )
 
-    # Monotone search keeps even an unbounded environment request cheap and
-    # applies the canonical strict RAM margin at every candidate, including ties.
     low, high = 1, requested + 1
     while low + 1 < high:
         middle = (low + high) // 2
@@ -134,7 +132,6 @@ def solve_eigen_pairs(
                     future.set_result(solve_named(name, K))
                 except BaseException as exc:  # noqa: BLE001 — worker thread routes every failure through its Future; the consumer re-raises it in chromosome order
                     future.set_exception(exc)
-            # The settled Future holds U; an idle worker must not keep it alive.
             del future, K
 
     threads = [

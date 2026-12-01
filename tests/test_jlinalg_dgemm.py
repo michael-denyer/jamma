@@ -275,8 +275,6 @@ class TestDgemmBoundary:
         B = rng.standard_normal((size, size))
         result = dgemm(A, B)
         expected = _reference_dgemm(A, B)
-        # Large matrices: blocking-order FP diff reaches ~4e-13 absolute;
-        # near-zero expected values inflate rdiff, so atol handles those.
         if size >= 256:
             npt.assert_allclose(result, expected, rtol=2e-9, atol=1e-12)
         else:

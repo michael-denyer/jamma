@@ -28,13 +28,6 @@ from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import TextIO
 
-# What a lint prints when it could not read one of its targets. Kept here
-# rather than in each lint because the message is the point: a gate that
-# skips a file reports success over code it never checked, and the reader
-# has to be told which file and why. #171 added it deliberately, after
-# four gates were found reporting success for files they never opened.
-# Do not let it decay back into a traceback: a traceback exits 1 too,
-# which is why the tests pin this text and not just the exit code.
 UNREADABLE_HEADER = "Files could not be read, so they were not checked:"
 
 

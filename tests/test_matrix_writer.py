@@ -368,9 +368,6 @@ class TestAtomicPublication:
         def raise_on_replace(self: Path, target: object) -> None:
             raise OSError("injected publication failure")
 
-        # Patch Path.replace, the call the publish step actually makes. Patching
-        # os.replace only worked via Path.replace's internal delegation, so it
-        # broke when matrix_writer stopped importing os at all.
         monkeypatch.setattr(Path, "replace", raise_on_replace)
         with pytest.raises(OSError, match="injected publication failure"):
             write_matrix_parallel(matrix, out_path, n_workers=2)

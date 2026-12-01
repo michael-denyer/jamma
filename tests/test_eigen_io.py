@@ -670,8 +670,6 @@ class TestAtomicCacheWrite:
         arr = np.array([1.0, 2.0, 3.0])
         npy_path = tmp_path / "fail.eigenD.npy"
 
-        # Fail the rename after the temp file has been written, so cleanup is
-        # the only thing that can empty the directory.
         with patch.object(Path, "replace", side_effect=OSError("mock")):
             write_npy_cache(arr, npy_path, source_mtime_ns=0)
 

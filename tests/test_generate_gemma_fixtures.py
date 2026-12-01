@@ -111,8 +111,6 @@ def local_run(
         ],
         check=True,
         cwd=_REPO_ROOT,
-        # The script reads the manifest through `uv run`. Without UV_NO_SYNC
-        # that would re-sync the environment the suite is running in.
         env={**os.environ, "ARGV_RECORD": str(record), "UV_NO_SYNC": "1"},
     )
     run = LocalRun(outroot, {}, {})

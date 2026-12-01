@@ -17,9 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   committed. C and C++ `/** */` doc comments count as docstrings. Tool
   directives such as `# type: ignore`, `# noqa` and the
   repository's `allow-*` and `# justified:` lint markers are exempt. This
-  release removes 1,645 comment blocks that restated the code, described code
-  that no longer exists, or excused a shortcut now tracked as an issue. That
-  takes the baseline from 4,968 comment lines to 2,726. See
+  release removes 1,949 comment blocks from the Python and shell sources:
+  1,645 that restated the code, described code that no longer exists, or
+  excused a shortcut now tracked as an issue, and 304 that recorded decisions.
+  That takes the baseline from 4,968 comment lines to 1,612. See
   `docs/DEVELOPMENT.md` § Code Style.
 
 - Every memory gate and memory planner asks one predicate,

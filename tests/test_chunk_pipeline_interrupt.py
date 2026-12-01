@@ -10,8 +10,6 @@ pytestmark = pytest.mark.tier0
 
 
 def test_interrupt_during_cleanup_waits_for_background_rotation():
-    # Deliver a real SIGINT in a child: pytest's own interrupt handler and
-    # concurrent test workers must not receive the signal.
     script = textwrap.dedent(
         """
         import signal

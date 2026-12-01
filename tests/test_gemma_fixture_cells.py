@@ -61,7 +61,6 @@ def test_committed_mathematical_references_stay_out_of_the_cell_table() -> None:
         if path.startswith(_PYTHON_GENERATED)
         and entry.get("generation_cmd", "").startswith("gemma ")
     ]
-    # Without these entries the assertion below could not fail.
     assert recorded_as_gemma
 
     cells = _load_cells().cells_from_manifest(_MANIFEST)

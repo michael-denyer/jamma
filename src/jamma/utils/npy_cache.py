@@ -161,8 +161,6 @@ def read_array_artifact(
 
     npy_path = sidecar_npy_path(path)
     if not path.exists() and not npy_path.exists():
-        # Older binary-only writes replaced custom suffixes with .npy.
-        # A real text source always gets its own, collision-free sidecar.
         npy_path = path.with_suffix(".npy")
         if npy_path.exists():
             logger.warning(

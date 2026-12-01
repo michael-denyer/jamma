@@ -110,8 +110,6 @@ def apply_individual_weights(K: np.ndarray, weights: np.ndarray) -> np.ndarray:
 
     sqrt_w = _row_scale(weights)
 
-    # Two-pass in-place scaling: row then column (no n x n temporary)
-    # Pass 1: K[i,j] /= sqrt(w_i) for each row i
     np.divide(K, sqrt_w[:, None], out=K, where=sqrt_w[:, None] > 0)
     np.divide(K, sqrt_w[None, :], out=K, where=sqrt_w[None, :] > 0)
 

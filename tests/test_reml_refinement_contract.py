@@ -128,8 +128,6 @@ def test_general_c_preserves_monotone_lower_boundary():
     actual, oracle_args = _run_general_c_at_target(0.1 * _L_MIN)
     assert reml_score_log_lambda(*oracle_args, _L_MIN) < 0.0
     assert reml_score_log_lambda(*oracle_args, _L_MAX) < 0.0
-    # Twenty golden iterations leave at most about 1.6e-5 relative midpoint
-    # error in the one-grid-step boundary bracket.
     np.testing.assert_allclose(actual, _L_MIN, rtol=2e-5, atol=0.0)
 
 

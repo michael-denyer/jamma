@@ -2,7 +2,7 @@
 (* Copyright (c) 2026 Michael Denyer
    SPDX-License-Identifier: GPL-3.0-only
 
-   src/jamma/core/thread_pool.py:21-92. One submitting/closing thread and
+   src/jamma/core/thread_pool.py:21-84. One submitting/closing thread and
    Workers executor threads. Condition protects the _outstanding dictionary
    of pending/running tokens; token absence means settled. Token membership
    and value change atomically. state=new/settled is ghost submitted history.

@@ -41,9 +41,6 @@ BASE = [
 ]
 
 
-#: The args digest cannot see inside a PyCapsule, so a workspace-taking entry
-#: point records the same key twice: a value with a live workspace, a raise with
-#: a spent one. Four such collisions exist in the real 139-record fingerprint.
 COLLIDING = [
     ("compute_lrt_fused_ws_c", "eeee", "6666"),
     ("compute_lrt_fused_ws_c", "eeee", "raise:ValueError"),

@@ -26,10 +26,6 @@ _LMM_DIR = Path(__file__).resolve().parents[1] / "src/jamma/lmm"
 
 _PYTHON_OWNER = '#include "_lmm_support.h"'
 
-#: The accelerator family units, read from the build manifest rather than
-#: copied. A new ``_lmm_accel_*.c`` added to ``LMM_ACCEL_SOURCES`` is covered
-#: by these guards the moment it can reach a build, so a unit cannot ship
-#: outside the include-order and NumPy-C-API checks.
 _ACCEL_UNITS: tuple[str, ...] = tuple(
     name for name in LMM_ACCEL_SOURCES if name.startswith("_lmm_accel")
 )

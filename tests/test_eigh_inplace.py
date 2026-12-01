@@ -44,15 +44,6 @@ class TestEighInplaceCorrectness:
         w_inplace, v_inplace, _ = jlinalg.eigh(K, inplace=True)
         w_ref, _ = np.linalg.eigh(K_ref)
 
-        # Eigenvalue accuracy is bounded by Weyl's theorem at O(eps * ||K||_2):
-        # the absolute error scales with the largest eigenvalue, not each
-        # eigenvalue's own magnitude. jlinalg DSYEVD and numpy differ only in FP
-        # accumulation in the tridiagonal reduction (DSYTRD), so the smallest
-        # eigenvalues cannot meet a tight per-element rtol (a ~5e-13 absolute
-        # slip at lambda~4e-3 is a ~1e-11 relative slip) even though the
-        # decomposition is correct to ~eps * lambda_max. Compare against an
-        # absolute tolerance scaled by the spectral norm, which is the
-        # numerically well-posed metric for eigenvalue agreement.
         scale = float(np.abs(w_ref).max())
         np.testing.assert_allclose(w_inplace, w_ref, rtol=0, atol=1e-12 * scale)
 

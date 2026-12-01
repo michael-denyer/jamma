@@ -60,11 +60,6 @@ from _lint_common import (
     tracked_files,
 )
 
-# LICENSE.md is upstream GPL boilerplate. Everything else the other two doc
-# checkers ignore (.venv, .planning, .beads, .claude, .code-review-graph,
-# node_modules, dist, build, target, CLAUDE.md, AGENTS.md) is gitignored, so
-# git excludes it by construction and there is no list here to drift from
-# .markdownlint-cli2.jsonc's "ignores" or lychee.toml's "exclude_path".
 SKIP_FILES: frozenset[str] = frozenset({"LICENSE.md"})
 
 PY_SUFFIXES: frozenset[str] = frozenset({".py", ".pyi"})
@@ -154,9 +149,6 @@ def _check_anchor(
     if not target.exists():
         return f"{where}: {rel} does not exist"
 
-    # errors="replace": an anchor target is a file the docs merely point
-    # at, so undecodable bytes in one are not this lint's business. The
-    # markdown files it owns are read strictly, through read_batch below.
     lines = read_lines(target, errors="replace")
     if want > len(lines):
         return (

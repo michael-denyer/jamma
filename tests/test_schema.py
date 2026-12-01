@@ -44,8 +44,6 @@ class TestDefaultKnobs:
 
     def test_golden_section_knobs(self) -> None:
         assert DEFAULT_N_GRID == 50
-        # The default is the minimum: every run already ran 20 refinements,
-        # since LmmConfig raises a lower value to MIN_N_REFINE.
         assert DEFAULT_N_REFINE == MIN_N_REFINE == 20
 
 
@@ -360,8 +358,6 @@ class TestEnvFlag:
             ("  0  ", False),
             ("1", True),
             ("yes", True),
-            # Deliberate: presence-based, so these read as ON. Documented in
-            # docs/CONFIGURATION.md and in env_flag's own docstring.
             ("false", True),
             ("off", True),
             ("no", True),

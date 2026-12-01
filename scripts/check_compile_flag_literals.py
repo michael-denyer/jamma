@@ -77,11 +77,6 @@ FLAGS: set[str] = {
     "-std=c++17",
     "-shared",
     "-pthread",
-    # Sanitizer flags. Must NEVER appear in the four entry
-    # points; jamma._build_support.build_models.resolve_flags() assembles
-    # them from JAMMA_SANITIZE for every build.
-    # The FLAG_PATTERN regex above already covers -f and -s prefixes, so no
-    # regex change is needed for these additions — only the FLAGS set.
     "-fsanitize=address",
     "-fsanitize=undefined",
     "-fsanitize=address,undefined",
@@ -143,10 +138,6 @@ def main() -> int:
     for path, lines in lines_by_path.items():
         target = display_path(path, root)
         for i, line in enumerate(lines):
-            # Deliberate-divergence escape hatch. Inline on the offending
-            # line, or on the comment line immediately above it — ruff-format
-            # splits a long inline comment up there. Only a *comment* line
-            # above counts; an inline marker covers its own line alone.
             above_is_comment = i > 0 and lines[i - 1].lstrip().startswith("#")
             if allowed(lines, i, ALLOW_MARKER, window=1 if above_is_comment else 0):
                 continue

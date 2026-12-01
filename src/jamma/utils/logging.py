@@ -22,7 +22,6 @@ def setup_logging(
     """
     logger.remove()
 
-    # Console handler — stdout for Databricks visibility (stderr may be buffered)
     level = "DEBUG" if verbose else "INFO"
     logger.add(
         sys.stdout,

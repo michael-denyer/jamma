@@ -25,11 +25,6 @@ from tests.support import requires_c
 
 pytestmark = pytest.mark.tier0
 
-# General workspace (n_cvt>=2) vs NumPy: peak deviation measured on
-# synthetic_covariate_data_ncvt2 is 9.3e-13 for Score, 3.8e-5 relative for the MLE
-# lambda (an argmin on a flat surface for weak-signal SNPs, same story as
-# _LAMBDA_MLE_RTOL in tests/lmm_accel/_helpers.py) while the p_lrt it feeds
-# still agrees to 1.3e-12.
 _GENERAL_SCORE_RTOL = 1e-10
 _GENERAL_LRT_RTOL = 5e-5
 

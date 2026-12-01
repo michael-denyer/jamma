@@ -78,9 +78,6 @@ def test_base_images_are_immutable_and_versioned():
     )
 
 
-# A wheel file of one numpy-mkl release, named for the package it installs. The
-# index republishes the newest version weekly with new bytes, so a hashed pin
-# must name the file directly; any other URL is not an exact pin.
 NUMPY_MKL_RELEASE_WHEEL = re.compile(
     r"(?P<name>[A-Za-z0-9_.-]+)@https://github\.com/michael-denyer/numpy-mkl/"
     r"releases/download/[0-9.]+/(?P<file>[A-Za-z0-9_]+)-[^/\s]+\.whl"

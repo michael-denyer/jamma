@@ -294,11 +294,6 @@ class PipelineConfig:
             raise ValueError(
                 f"backend must be one of {VALID_BACKENDS}, got {self.backend!r}"
             )
-        # Build the LmmConfig now and discard it: its __post_init__ owns every
-        # rule for the knobs this config carries, and the LOCO branch reaches
-        # the runners without building one. Constructing it here is what makes
-        # an invalid knob fail at config time instead of after kinship and
-        # eigendecomposition — or, on the NumPy fallback, not at all.
         self.lmm_config()
         # Range and emptiness are checked here rather than in
         # PipelineRunner.validate_inputs: an out-of-range column index is a

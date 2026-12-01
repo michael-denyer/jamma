@@ -387,7 +387,6 @@ class EigenGeneration:
         )
         _write_eigenvalues(eigenvalues, eigenD_path, legacy_text=legacy_text)
         _write_eigenvectors(eigenvectors, eigenU_path, legacy_text=legacy_text)
-        # A manifest may name these members only once their data is on disk.
         _fsync_path(eigenD_path)
         _fsync_path(eigenU_path)
         return eigenD_path, eigenU_path
@@ -457,7 +456,7 @@ def publish_manifest(path: Path, text: str) -> None:
     fsync makes the commit survive a power cut; it is a few hundred bytes, so
     it costs nothing.
     """
-    if os.name != "nt":  # Windows cannot open a directory to fsync it
+    if os.name != "nt":
         _fsync_path(path.parent)
     with AtomicOutput(path) as temporary, open(temporary, "w", encoding="utf-8") as fh:
         fh.write(text)
@@ -497,8 +496,6 @@ def write_eigen_files(
     """
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
-    # Include the digest in the immutable identity so old generation paths
-    # keep their own sample basis after the stable manifest moves forward.
     generation_id = uuid.uuid4().hex
     if sample_digest is not None:
         if len(sample_digest) != 64 or any(

@@ -74,8 +74,6 @@ def compute_kinship(config: PipelineConfig, mode: Literal[1, 2]) -> KinshipResul
     n_samples = dataset.n_samples
     n_snps = dataset.n_variants
 
-    # As GEMMA: the matrix spans every sample, the SNP filters are measured
-    # over the analysed ones.
     samples = load_analysed_samples(config, n_samples)
     filter_samples = samples.filter_indices
     log_dataset_banner(

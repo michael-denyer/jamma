@@ -162,8 +162,6 @@ def test_computed_eigen_pairs_overlaps_workers_and_keeps_chromosome_order(monkey
     class TrackedFuture(Future):
         def set_result(self, result) -> None:
             super().set_result(result)
-            # Signaling inside solve would release chromosome 1 before this
-            # future finishes, leaving the completion order scheduler-dependent.
             if result[0] == "3":
                 chr3_done.set()
 

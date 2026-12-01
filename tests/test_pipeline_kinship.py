@@ -474,8 +474,6 @@ class TestEarlySampleFiltering:
         )
         n_valid = _N_SAMPLES - len(_NAN_INDICES)
 
-        # backend stays out of the dict: splatting it would widen the literal
-        # to str and no longer satisfy PipelineConfig's Literal[...] field.
         common_kwargs = {
             "bfile": bfile,
             "lmm_mode": 1,

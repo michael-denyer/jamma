@@ -256,8 +256,6 @@ def test_natural_fallback_blas_backend_value(monkeypatch, reload_jlinalg_after_t
         return real_find_spec(name, *args, **kwargs)
 
     monkeypatch.setattr(importlib.util, "find_spec", _fake_find_spec)
-    # Also block the auto-recompile retry — without this, the recompile
-    # actually rebuilds the .so and the test sees HAS_C_EXTENSION=True.
     import jamma._native as recompile_mod
 
     monkeypatch.setattr(

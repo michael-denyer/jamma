@@ -91,9 +91,6 @@ def mouse_null_model():
     kinship = read_kinship_matrix(MOUSE.kinship, n_samples=n_samples)
     phenotypes = read_fam_phenotypes(MOUSE.fam)
 
-    # 530 of the 1940 mouse_hs1940 phenotypes are missing. GEMMA drops those
-    # samples before eigendecomposition; keeping them makes Uty, and then
-    # every likelihood value derived from it, NaN.
     valid_mask = compute_valid_mask(phenotypes, None)
     n_samples = int(valid_mask.sum())
     assert n_samples == GEMMA_N_ANALYZED, (
@@ -374,8 +371,6 @@ class TestRemlLogLikelihoodDev2:
 
         dev2_analytical = reml_log_likelihood_dev2(lam, eigenvalues, Uab, n_cvt)
 
-        # Central finite differences with h ~ O(eps^{1/4}) * lambda
-        # for optimal second-derivative accuracy
         h = lam * 1e-3
         f_plus = reml_log_likelihood(lam + h, eigenvalues, Uab, n_cvt)
         f_center = reml_log_likelihood(lam, eigenvalues, Uab, n_cvt)
@@ -408,8 +403,6 @@ class TestRemlLogLikelihoodDev2:
         f_minus = reml_log_likelihood(lam - h, eigenvalues, Uab, n_cvt)
         dev2_numerical = (f_plus - 2.0 * f_center + f_minus) / (h * h)
 
-        # assert_allclose treats NaN as equal to NaN, so without this the whole
-        # test passes vacuously when the fixture feeds in unfiltered data.
         assert np.isfinite(dev2_analytical), f"analytical dev2={dev2_analytical}"
         assert np.isfinite(dev2_numerical), f"numerical dev2={dev2_numerical}"
 

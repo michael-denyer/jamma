@@ -35,16 +35,12 @@ def _beta_se_from_pab(
     Returns:
         Tuple of (beta, se, is_valid) each shape (n_snps,).
     """
-    # Match the native statistic when the fitted Schur complement lost
-    # positive semidefiniteness in a nearly exact fit.
     is_valid = (P_XX > 0) & (Px_YY >= 0)
     safe_P_XX = np.where(is_valid, P_XX, 1.0)
 
     beta = np.where(is_valid, P_XY / safe_P_XX, np.nan)
     tau = df / Px_YY
     variance_beta = np.where(is_valid, 1.0 / (tau * safe_P_XX), np.nan)
-    # safe_sqrt: for |v| < 0.001, use abs(v) to avoid sqrt of tiny negative
-    # values from FP rounding (matches GEMMA lmm.cpp safe_sqrt behaviour)
     variance_safe = np.where(
         np.abs(variance_beta) < 0.001,
         np.abs(variance_beta),
@@ -173,7 +169,6 @@ def batch_calc_score_stats_numpy(
     Px_yy = Pab_batch[:, n_cvt + 1, idx_yy]
     overflow = np.isneginf(Px_yy) & (P_xx > 0) & np.isfinite(P_yy)
     if np.any(overflow):
-        # The Schur update squared P_xy before dividing by P_xx.
         with np.errstate(over="ignore"):
             projection = P_xy[overflow] / np.sqrt(P_xx[overflow])
             Px_yy[overflow] = P_yy[overflow] - projection * projection

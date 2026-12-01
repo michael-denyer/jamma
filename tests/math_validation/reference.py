@@ -16,9 +16,6 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 GEMMA_VERSION = "0.98.5"
-# GEMMA copies argv[0] into the `Command Line Input` line of its log. The
-# references run it under this name and identify the binary by SHA-256, so
-# neither the log nor provenance.json names a directory on the generating host.
 GEMMA_COMMAND = "gemma"
 
 

@@ -22,20 +22,6 @@ from pathlib import Path
 
 from hatchling.builders.hooks.plugin.interface import BuildHookInterface
 
-# hatch_build.py is the PEP 517 build backend — runs in an isolated env
-# before jamma is installed. We need the compile helpers from
-# src/jamma/_build_support/, but loading them via a regular import would
-# trigger src/jamma/__init__.py, which pulls in the full runtime
-# (loguru, numpy, jamma.lmm, ...) that is not in the build env.
-#
-# Load the helper module by file path instead, register it on
-# sys.modules under "jamma_build_support.*" (a namespace distinct from
-# the real jamma package so there's no collision), then import the
-# symbols we need. This keeps the build backend deps minimal while
-# letting us treat the helper as a reusable, importable module at build
-# time. The same file ships inside the wheel under its regular
-# jamma._build_support.* name for runtime recompile use.
-#
 _BUILD_SUPPORT_DIR = Path(__file__).parent / "src" / "jamma" / "_build_support"
 _build_support_package = types.ModuleType("jamma_build_support")
 _build_support_package.__path__ = [str(_BUILD_SUPPORT_DIR)]
@@ -126,7 +112,6 @@ class CustomBuildHook(BuildHookInterface):
             self._build_extension(LMM_ACCEL_SPEC, toolchain, build_data)
             self._build_extension(JLINALG_SPEC, toolchain, build_data)
 
-        # C++ formatting uses Python threads, independently of C/OpenMP support.
         text_toolchain = detect_toolchain(_REPORT, language="c++", uses_openmp=False)
         if isinstance(text_toolchain, str):
             print(
@@ -157,7 +142,7 @@ class CustomBuildHook(BuildHookInterface):
             spec,
             Path(self.root) / "src" / "jamma",
             toolchain,
-            dev_mode=False,  # portable wheel: honour CFLAGS, never -march=native
+            dev_mode=False,
             report=_REPORT,
         )
         if not result.ok:
@@ -190,8 +175,5 @@ class CustomBuildHook(BuildHookInterface):
         dist_path = f"jamma/{'/'.join(spec.package_parts)}/{result.output_path.name}"
         build_data["force_include"][str(result.output_path)] = dist_path
 
-        # Tell hatchling this is a platform wheel (not pure-Python), so the tag
-        # reflects the current platform/ABI (e.g. cp311-cp311-macosx_14_0_arm64)
-        # instead of py3-none-any, which cibuildwheel rejects.
         build_data["pure_python"] = False
         build_data["infer_tag"] = True

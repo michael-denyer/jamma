@@ -1,5 +1,5 @@
 ----------------------------- MODULE MatrixWriter -----------------------------
-(* src/jamma/io/_native_matrix_writer.py:65-99;
+(* src/jamma/io/_native_matrix_writer.py:65-97;
    src/jamma/utils/atomic_publish.py:68-80;
    src/jamma/core/thread_pool.py, completion-barrier contract.
    Calling-code model, not a model of Python's executor implementation.

@@ -35,8 +35,6 @@ if _accel is None and not env_flag("JAMMA_FORCE_NUMPY_FALLBACK"):
     )
     del _logger
 
-# HAS_OPENMP is a genuinely independent bit, unlike kernel availability: C
-# sets it from #ifdef _OPENMP at build time, and plan_thread_budget reads it.
 HAS_OPENMP: bool = bool(_accel is not None and _accel.HAS_OPENMP)
 
 

@@ -28,20 +28,8 @@ _MAX_BUDGET = 40_000_000_000
 
 _MIN_PIPELINE_CHUNKS = 8
 
-# Chunk count a native run is cut to when the memory budget alone would
-# leave it below _MIN_PIPELINE_CHUNKS, so rotation of chunk N+1 overlaps compute
-# of chunk N even on inputs that fit in one chunk. 16 measured best on
-# mouse_hs1940 (12,226 SNPs): Wald -20%, all-tests -10%, 4-covariate Wald
-# unchanged.
 _PIPELINE_TARGET_CHUNKS = 16
 
-# Largest sample count the cut applies to. Every extra chunk re-streams the
-# whole eigenvector matrix through the rotation GEMM, and the kernel time the
-# overlap can hide shrinks relative to that GEMM as samples grow, so the cut
-# turns from a win into a loss with N. Measured with
-# scripts/bench_large_n_stages.py --stages association (5,000 SNPs, interleaved
-# ABBA blocks, cut vs no cut): 1,410 samples -20%, 5,000 -6.4%, 10,000 -0.2%,
-# 30,000 +5.6%.
 _PIPELINE_CUT_MAX_SAMPLES = 10_000
 
 _MIN_CHUNK = 100
@@ -236,16 +224,6 @@ class LmmChunkPlan:
         chunk_size = _sized(pipeline_buffers=1)
         n_chunks = _count(chunk_size)
 
-        # The budget alone leaves a native run too few chunks to overlap
-        # rotation with compute, so cut it to _PIPELINE_TARGET_CHUNKS instead.
-        # A run the budget already splits past the threshold keeps its plan,
-        # and so does one with more samples than the cut is measured to help.
-        # The cut only pays where the BLAS cannot be throttled (Accelerate on
-        # macOS), so rotation keeps every core while the kernel overlaps it.
-        # With a controllable BLAS the pipelined plan splits the cores and
-        # re-limits the thread pool per chunk, and the interleaved A/B on an
-        # 8-core Linux MKL node measured the cut at +8.3% on mouse_hs1940's
-        # shape, against -20% on an 18-core Apple M5 Pro.
         overlap_cap: int | None = None
         if (
             dispatch.is_native

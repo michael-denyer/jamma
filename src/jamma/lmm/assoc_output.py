@@ -151,8 +151,6 @@ class IncrementalAssocWriter:
         if handle is None:
             raise RuntimeError("Writer not opened. Use as context manager.")
 
-        # Outside the try: a tell() failure must surface as the OSError itself,
-        # not as an unbound `pos` in the rollback below.
         pos = self._batch_start = handle.tell()
 
         last_error: OSError | None = None

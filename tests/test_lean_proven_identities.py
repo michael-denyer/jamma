@@ -67,12 +67,6 @@ SEEDS = (11, 23, 47)
 N_CVTS = (1, 2, 3)
 LAMBDAS = (1e-3, 0.5, 20.0)
 
-# Every relative tolerance below is 1e-10. The inputs keep every condition
-# number under ~1e2 (K = XXᵀ/p with p = 2n has eigenvalues in about
-# [0.09, 2.9], and λ ≤ 20), so a correct float64 evaluation lands within
-# ~1e-13 relative of the dense solve; 1e-10 leaves three orders of headroom
-# for n ≈ 250 while still catching any wrong term, which moves results at
-# the 1e-3 level or more.
 RTOL = 1e-10
 
 
@@ -156,8 +150,6 @@ def test_calc_pab_equals_dense_projector_at_every_level(
         for a in range(p + 1, cols + 1):
             for b in range(a, cols + 1):
                 expected = dense[p][a - 1, b - 1]
-                # Off-diagonal entries can sit near zero; the floor scales with
-                # the Cauchy-Schwarz bound sqrt(P_aa P_bb) at the same level.
                 floor = RTOL * np.sqrt(dense[p][a - 1, a - 1] * dense[p][b - 1, b - 1])
                 idx = get_ab_index(a, b, n_cvt)
                 for name, pab in (("calc_pab", scalar), ("batch", batch)):
@@ -166,8 +158,6 @@ def test_calc_pab_equals_dense_projector_at_every_level(
                     ), f"{name} level {p} pair ({a}, {b})"
 
 
-# n > 64 so the C kernel's `(i & 60) == 60` renormalisation runs, and
-# n % 4 != 0 so its scalar tail loop runs too.
 LOGDET_SIZES = (67, 130, 257)
 
 
@@ -177,9 +167,6 @@ def test_numpy_logdet_h_equals_slogdet(n: int, seed: int) -> None:
     case = _Case(seed, n, 1)
     lambdas = np.array([1e-3, 0.5, 20.0, 3e3])
     uab = case.uab_batch()[:1].repeat(len(lambdas), axis=0)
-    # NumPy's slogdet raises spurious divide/overflow FP flags on some LAPACK
-    # builds for well-conditioned input; the sign and finiteness checks below
-    # are what guard the reference value.
     with np.errstate(all="ignore"):
         signs, expected = np.array(
             [np.linalg.slogdet(lam * case.kinship + np.eye(n)) for lam in lambdas]
@@ -267,8 +254,6 @@ def _gauss_logl(m: int, q: float, sigma2: float) -> float:
 def test_profiled_logl_is_the_gaussian_maximum_over_sigma2(m: int, q: float) -> None:
     profiled = _logl_const(m) - 0.5 * m * np.log(q)
     argmax = q / m
-    # Both sides are sums of O(m log m) terms; 1e-12 relative of the largest
-    # term covers the rounding in either evaluation.
     scale = 0.5 * m * (abs(np.log(m)) + np.log(2 * np.pi) + 1 + abs(np.log(q)))
     assert profiled == pytest.approx(_gauss_logl(m, q, argmax), abs=1e-12 * scale)
     for factor in (0.5, 0.9, 1.1, 2.0, 10.0):
@@ -295,8 +280,6 @@ def test_wald_statistics_satisfy_the_r2_identities(
     r2 = p_xy**2 / (p_xx * p_yy)
 
     np.testing.assert_allclose(px_yy, p_yy - p_xy**2 / p_xx, rtol=RTOL)
-    # safe_sqrt only takes |var| for |var| < 1e-3, which is the identity on a
-    # positive variance, so SE is sqrt(Px_YY / (df P_XX)) on every SNP.
     np.testing.assert_allclose((betas / ses) ** 2, df * r2 / (1.0 - r2), rtol=RTOL)
     for snp in range(case.G.shape[1]):
         dense_xx, dense_xy, dense_yy = _dense_projected(case, snp, lam)
@@ -435,7 +418,4 @@ def test_reml_is_invariant_to_centring_kinship_and_mle_is_not(
     reml_centred, mle_centred = _logls_through_jamma(case, centred, lambdas)
 
     np.testing.assert_allclose(reml_centred, reml_raw, rtol=RTOL)
-    # MLE has no log det(WᵀH⁻¹W) term to absorb the change in log det H, so the
-    # same inputs must separate it by far more than the REML tolerance; this is
-    # what shows the REML check can fail. The gap grows with λ (6e-4 at 1e-3).
     assert np.all(np.abs(mle_centred - mle_raw) > 1e3 * RTOL * np.abs(mle_raw))

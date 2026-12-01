@@ -147,12 +147,6 @@ def get_spec(mode: int) -> ModeSpec:
     return MODE_SPECS[parse_lmm_mode(mode)]
 
 
-# Default LMM knobs — single source of truth for the config surface
-# (PipelineConfig, LmmConfig, and the CLI/gwas() maf/miss/l_min/l_max options)
-# and the runner dispatch entry points, so a default cannot silently drift
-# between them. maf/miss/l_min/l_max match GEMMA v0.98.5 CLI defaults; n_grid and
-# n_refine are JAMMA's golden-section knobs with no GEMMA equivalent (GEMMA uses
-# Brent — see docs/GEMMA_DIVERGENCES.md §6; never "align" these toward GEMMA).
 DEFAULT_MAF = 0.01
 DEFAULT_MISS = 0.05
 DEFAULT_L_MIN = 1e-5
@@ -160,16 +154,8 @@ DEFAULT_L_MAX = 1e5
 DEFAULT_N_GRID = 50
 DEFAULT_N_REFINE = 20
 
-# Minimum coarse-grid resolution. A one-point grid has no bracket: the
-# golden-section stage collapses (idx_low == idx_high, so a == b) and every SNP
-# silently returns lambda = l_min instead of its optimum. This is a correctness
-# bound, not a quality preference. The C kernels enforce the same minimum via
-# validate_batch_params in _lmm_support.c — keep the two in step.
 MIN_N_GRID = 2
 
-# Golden-section iterations for ~1e-5 relative tolerance on lambda. LmmConfig
-# raises a lower value to this rather than rejecting it, and it is the one place
-# that does so: every runner reads ``config.n_refine`` as-is.
 MIN_N_REFINE = 20
 
 

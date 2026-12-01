@@ -151,9 +151,6 @@ def test_output_path_streaming_matches_inmemory(lmm_mode, tmp_path):
         f"expected {len(result_mem.associations)}"
     )
 
-    # Compare SNP identifiers and p-values.
-    # Text serialization loses ~7 digits of precision (%.6g format), so
-    # use rtol=1e-6 for file-round-tripped values.
     file_rtol = 1e-6
     for r_mem, r_disk in zip(result_mem.associations, disk_results, strict=True):
         assert r_mem.rs == r_disk.rs, f"SNP order mismatch: {r_mem.rs} vs {r_disk.rs}"

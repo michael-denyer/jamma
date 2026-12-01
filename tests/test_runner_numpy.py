@@ -115,9 +115,6 @@ def test_public_runner_supplied_eigenpairs_take_precedence(synthetic_data):
 def test_numpy_runner_empty_after_filter(synthetic_data):
     """Edge case: returns LmmRunResult with empty associations."""
     genotypes, kinship, phenotypes, snp_info = synthetic_data
-    # Constant genotypes are non-polymorphic, so the variance filter drops every
-    # SNP whatever the thresholds are. A MAF threshold cannot express this: MAF
-    # is min(af, 1-af) and so never exceeds 0.5.
     constant_genotypes = np.full_like(genotypes, 2.0)
     run_result = run_lmm_association_numpy(
         genotypes=constant_genotypes,
@@ -340,9 +337,6 @@ def test_numpy_multi_chunk_pvalue_equivalence(monkeypatch):
 
     result_single = run_lmm_association_numpy(**common_kwargs)
 
-    # Multi-chunk run: force chunk_size=50 so the batch loop iterates many times.
-    # The sizer is a RAM-budget policy, not a numerical routine, so pinning its
-    # answer is the supported way to choose a chunking without a runner knob.
     monkeypatch.setattr(
         "jamma.lmm.chunk_sizing.compute_chunk_size_numpy",
         lambda *args, **kwargs: 50,

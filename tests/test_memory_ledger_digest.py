@@ -373,9 +373,6 @@ def _loco_row(n_mat, n_samples, n_chr, chunk, available, max_batch, tag="loco"):
 
 def ledger_table() -> list[list]:
     """Every estimate and gate decision over the grid, in a fixed order."""
-    # Resolved here, not at import: test_force_numpy_fallback re-imports
-    # jamma.jlinalg under a fresh module object, and the estimator reads
-    # whichever one sys.modules holds when it runs.
     jlinalg = importlib.import_module("jamma.jlinalg")
     with patch.object(
         jlinalg,

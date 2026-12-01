@@ -32,7 +32,6 @@ def forced_numpy_fallback() -> bool:
 def _dsyevd_workspace_gb(n: int) -> float:
     """DSYEVD workspace in GB: (1+6N+2N^2) float64s + (3+5N) int64s (upper bound)."""
     lwork_bytes = (1 + 6 * n + 2 * n * n) * 8
-    # int64 on ILP64, int32 on LP64; use 8 to avoid underestimating
     liwork_bytes = (3 + 5 * n) * 8
     return (lwork_bytes + liwork_bytes) / 1e9
 

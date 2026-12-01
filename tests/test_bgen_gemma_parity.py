@@ -59,7 +59,6 @@ def test_kinship_matches_gemma(tmp_path: Path):
 )
 def test_association_matches_gemma(tmp_path: Path, lmm_mode: int, run: str):
     require_fixture(*BGEN_PARITY.paths)
-    # A copy, so reading the text kinship leaves no .npy sidecar in fixtures.
     kinship = tmp_path / BGEN_PARITY.kinship.name
     shutil.copyfile(BGEN_PARITY.kinship, kinship)
     _jamma(
@@ -73,9 +72,6 @@ def test_association_matches_gemma(tmp_path: Path, lmm_mode: int, run: str):
     assert all(c.passed for c in comparison.columns.values()), (
         f"-lmm {lmm_mode} on BGEN vs GEMMA:\n{comparison}"
     )
-    # The fixture's BGEN/.bgi stores these four adjacent pairs with positions
-    # swapped relative to mouse_hs1940.bim, which GEMMA read via -a. JAMMA
-    # reports the BGEN's own positions, so these are the only metadata diffs.
     assert set(comparison.mismatched_snps) == _BGEN_FIXTURE_PS_SWAPS, (
         f"-lmm {lmm_mode} on BGEN vs GEMMA:\n{comparison}"
     )

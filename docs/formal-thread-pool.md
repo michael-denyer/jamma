@@ -2,7 +2,7 @@
 
 | Target | Threads and shared variables | Wait and wake contract | Terminal state and resources | Verdict |
 | --- | --- | --- | --- | --- |
-| `JoiningThreadPoolExecutor`, `src/jamma/core/thread_pool.py:21-92` | One submit/shutdown caller; one, two or three executor workers. `_completion` mutex, `_outstanding` dictionary mapping unique tokens to pending/running, executor queue and worker PCs. Token absence means settled. The model's new/settled distinction is ghost history. | Shutdown checks the dictionary under Condition, enters an explicit wait PC and releases the lock. A settlement notifies all waiters. Spurious wakeups and SIGINT can also leave wait; shutdown reacquires and checks again. | Closed scope. Each callable's arguments stay borrowed until its finally settlement; pending cancellations must prevent a wrapper borrowing after its token disappears. | Every configuration passes. |
+| `JoiningThreadPoolExecutor`, `src/jamma/core/thread_pool.py:21-84` | One submit/shutdown caller; one, two or three executor workers. `_completion` mutex, `_outstanding` dictionary mapping unique tokens to pending/running, executor queue and worker PCs. Token absence means settled. The model's new/settled distinction is ghost history. | Shutdown checks the dictionary under Condition, enters an explicit wait PC and releases the lock. A settlement notifies all waiters. Spurious wakeups and SIGINT can also leave wait; shutdown reacquires and checks again. | Closed scope. Each callable's arguments stay borrowed until its finally settlement; pending cancellations must prevent a wrapper borrowing after its token disappears. | Every configuration passes. |
 
 ## Source correspondence
 

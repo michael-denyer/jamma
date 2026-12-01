@@ -19,21 +19,10 @@ _REQUIRED_TIER_MARKERS = frozenset({"tier0", "tier1", "tier2", "slow", "benchmar
 
 _TIER_MARKER_EXEMPT_FILES: frozenset[str] = frozenset()
 
-# A skip reason naming a fixture claims something under tests/fixtures/ could
-# not be found. Every one of those is committed, so the only way to reach such
-# a skip is a wrong path in the test. That is a bug which presents as a green
-# run: two GEMMA-parity tests sat behind one for their entire lifetime because
-# the directory *and* the filename were both wrong (#147). require_fixture()
-# in tests/support.py is the mechanism tests use, and it raises; this word is
-# what the gate looks for in a skip reason so the guard cannot come
-# back as a skip. See docs/TESTING.md §1.11.
 _FIXTURE_WORD = "fixture"
 
 _PATH_PREDICATES = frozenset({"exists", "is_file", "is_dir", "isfile", "isdir"})
 
-# Builtins that ask whether a name exists on an object. Harmless in an assert,
-# which fails when the name is gone; in a skip condition they mean the guard
-# silently turns itself off the day the name is renamed or deleted.
 _ATTRIBUTE_PROBES = frozenset({"hasattr", "getattr"})
 
 

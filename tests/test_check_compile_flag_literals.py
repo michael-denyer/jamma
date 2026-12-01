@@ -204,14 +204,6 @@ def test_missing_target_file_is_reported(tmp_path):
     assert "_native.py" in result.stderr
 
 
-# ---------------------------------------------------------------------------
-# Known false-negatives — documented bypasses. These pass the lint today.
-# The regex matches only a single quoted literal per pair of delimiters.
-# If any of these start FAILING the lint, the regex got smarter — flip the
-# xfail to a plain assertion and update the docstring.
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.xfail(
     reason="Known false-negative: explicit string concat bypasses regex",
     strict=True,

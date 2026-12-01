@@ -117,22 +117,12 @@ class ToleranceConfig:
         1e-10
     """
 
-    # Beta: max observed 8.5e-3 due to lambda sensitivity (0.35x amplification)
-    # and GEMMA output precision (6 sig figs). Scientific significance unaffected.
     beta_rtol: float = 1e-2
-    # Beta floor in standard errors: max observed |diff|/se 7.7e-6 (2026-09-14).
-    # Below this a beta is round-off on a null effect, not a discrepancy.
     beta_se_floor: float = 1e-4
     se_rtol: float = 1e-5
-    # P-values (Wald/Score): CDF implementation differences (Cephes betainc vs GSL)
-    # Max observed: 4.1e-5. Scientific thresholds (0.05, 0.01, etc.) unaffected.
     pvalue_rtol: float = 1e-4
-    # LRT p-values: wider than Wald/Score due to chi-squared distribution
-    # magnifying small log-likelihood differences, especially with covariates.
     p_lrt_rtol: float = 5e-3
     kinship_rtol: float = 1e-8
-    # Log-likelihood: REML logl max observed 3.2e-7. Per-SNP MLE logl_H1 matches
-    # GEMMA at its 7 printed digits on mouse_hs1940.
     logl_rtol: float = 1e-6
     lambda_rtol: float = DEFAULT_LAMBDA_RTOL
     lambda_boundary: LambdaBoundaryPolicy = field(default_factory=LambdaBoundaryPolicy)

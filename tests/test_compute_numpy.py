@@ -60,10 +60,6 @@ def _numpy_only():
 
 pytestmark = pytest.mark.tier0
 
-# C against NumPy rather than C against C, so the bound is set by accumulation
-# order over 1940 samples rather than by two orderings of the same code.
-# Measured worst case on this fixture is 5.1e-9, on the Score p-values of the
-# batch that carries the degenerate SNPs.
 _C_VS_NUMPY_RTOL = 1e-7
 
 

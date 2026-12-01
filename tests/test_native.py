@@ -244,9 +244,6 @@ def test_concurrent_recompiles_serialize(monkeypatch, tmp_path):
 
     _patch_compile_extension(monkeypatch, slow_compile)
 
-    # Each worker uses a distinct sys_module_key so the post-lock re-import
-    # check cannot short-circuit them — isolates lock serialization from
-    # the already-built fast-path.
     sys_keys = [f"jamma._fake_ext_concurrent_{i}" for i in range(n_workers)]
     for k in sys_keys:
         monkeypatch.setitem(sys.modules, k, type(sys)(k))
@@ -340,10 +337,6 @@ def test_concurrent_recompiles_fail_without_lock(monkeypatch, tmp_path):
     for t in threads:
         t.join()
 
-    # Without the lock, threads MUST overlap given 8 workers * 100ms sleep
-    # on any modern scheduler. If this assertion ever spuriously fails
-    # (e.g. CI on a single-core VM serializes everything), raise n_workers
-    # or critical_sleep_s — do not relax the assertion.
     intervals.sort()
     overlap_found = any(
         intervals[i][0] < intervals[i - 1][1] for i in range(1, len(intervals))
@@ -450,13 +443,6 @@ def test_lock_skipped_when_sibling_recompiled(monkeypatch, tmp_path):
 
     _patch_compile_extension(monkeypatch, should_not_compile)
 
-    # The shim's post-lock recheck is:
-    #   if sys_module_key not in sys.modules:
-    #       importlib.import_module(sys_module_key)  # success -> skip rebuild
-    # So we must (a) delete the key from sys.modules and (b) make
-    # import_module succeed (simulating "sibling process already rebuilt
-    # the .so and registered it"). Patching import_module to populate
-    # sys.modules and return a fake module is the cleanest way.
     monkeypatch.delitem(sys.modules, sys_key, raising=False)
     sibling_built = type(sys)(sys_key)
 

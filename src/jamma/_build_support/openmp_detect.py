@@ -89,7 +89,6 @@ def _intel_openmp_distribution_libiomp5() -> Path | None:
         return None
     if not files:
         return None
-    # RECORD paths climb out of site-packages (../../../lib/libiomp5.so).
     return _preferred_libiomp5(Path(os.path.normpath(f.locate())) for f in files)
 
 
@@ -210,13 +209,6 @@ def _detect_linux_openmp_flags(
     if libiomp5_path is not None:
         return _openmp_flags_for_libiomp5(cc_cmd, libiomp5_path, report)
 
-    # Fallback to GNU OpenMP (libgomp). Safe to use -fopenmp for both
-    # compile and link on systems without libiomp5. Surface this via
-    # warn, not detail: on an MKL-backed numpy box where libiomp5 was
-    # expected but the detector missed it (unusual install layout),
-    # silently linking libgomp produces dual-runtime crashes at runtime
-    # ("OMP: Error #15"). An always-visible log line lets the user catch
-    # this before they deploy.
     report.warn(
         f"OpenMP: using GNU libgomp via -fopenmp ({cc_cmd}). If this is "
         "an MKL-backed numpy environment, libiomp5 should have been "
@@ -262,10 +254,6 @@ def _find_libiomp5(report: BuildReport) -> Path | None:
                 report.detail(f"Intel OpenMP found: {lib}")
                 return lib
     except ImportError as e:
-        # numpy failing to import during a probe is itself a signal — an
-        # ILP64 ABI mismatch is exactly what runtime recompile exists to fix,
-        # and silently skipping to the system-path fallback can pick up a
-        # mismatched libiomp5. Log so post-mortems can see the miss.
         report.detail(
             f"libiomp5 probe: numpy import failed ({e}); "
             "falling through to system paths"
@@ -276,9 +264,6 @@ def _find_libiomp5(report: BuildReport) -> Path | None:
         report.detail(f"Intel OpenMP found (intel-openmp distribution): {lib}")
         return lib
 
-    # pip build isolation hides the installing environment's distributions
-    # from importlib.metadata but keeps its sys.prefix, where intel-openmp
-    # puts the runtime.
     prefix_lib = Path(sys.prefix) / "lib"
     if prefix_lib.is_dir():
         lib = _libiomp5_candidate(prefix_lib)
@@ -297,9 +282,6 @@ def _find_libiomp5(report: BuildReport) -> Path | None:
     return None
 
 
-# Mirrors the extension sources: omp.h, a parallel region, an omp_* call. A
-# probe without them passes on hosts where the real compile cannot find omp.h
-# or the real link cannot resolve the __kmpc_* entry points.
 _CLANG_PROBE_SOURCE = """\
 #include <omp.h>
 int main(void) {
@@ -360,9 +342,6 @@ def _openmp_flags_for_libiomp5(
     lib_dir = libiomp5_path.parent
     link_flags = [str(libiomp5_path), f"-Wl,-rpath,{lib_dir}"]
 
-    # Prefer clang for libiomp5 compatibility — avoids GOMP shim bugs.
-    # clang with -fopenmp natively generates kmp_* calls; GCC generates
-    # GOMP_* calls that use libiomp5's buggy compatibility shim.
     clang_path = shutil.which("clang")
     if clang_path is not None:
         clang_compile = ["-fopenmp"]
@@ -382,10 +361,6 @@ def _openmp_flags_for_libiomp5(
                     if result.returncode != 0:
                         break
             except (OSError, subprocess.TimeoutExpired) as e:
-                # Broken clang symlink (OSError/FileNotFoundError) or a wedged
-                # compiler (TimeoutExpired) must not crash detection — the whole
-                # point of this probe is to decide whether to use clang. Fall
-                # through to the GCC+libiomp5 path.
                 report.detail(
                     f"clang found but probe failed ({type(e).__name__}: {e}); "
                     "falling back to GCC"
@@ -401,11 +376,6 @@ def _openmp_flags_for_libiomp5(
                     f"clang found but OpenMP test failed: {result.stderr.strip()}"
                 )
 
-    # Fallback to GCC — compile with -fopenmp (generates GOMP_* calls),
-    # link against libiomp5 by full path.  This relies on libiomp5's GOMP
-    # compatibility shim, which may trigger assertion failures after MKL
-    # LAPACK operations on some systems.
-    # warn (always visible), not detail: this is a known-crashy configuration.
     report.warn(
         f"WARNING: Using {cc_cmd} with libiomp5 — GCC's GOMP compatibility "
         f"shim may cause assertion failures after MKL LAPACK calls.  "

@@ -64,9 +64,6 @@ def _copy_tree(destination: Path, root: Path = ROOT) -> None:
             root / name,
             destination / name,
             symlinks=False,
-            # test_conftest_c_seam.py plants and deletes test_planted_*.py
-            # (via a *.part temp) under tests/ from other xdist workers; a
-            # file listed and then removed mid-copy fails the whole copy.
             ignore=shutil.ignore_patterns(
                 "__pycache__", "*.pyc", "test_planted_*", "*.part"
             ),

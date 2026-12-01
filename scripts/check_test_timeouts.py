@@ -39,8 +39,6 @@ from _lint_common import (
 THRESHOLD_S: int = 120
 TEST_DIR = Path("tests")
 
-# The lint's own test file unavoidably embeds long-timeout strings as
-# subprocess input; skip it to avoid circular false positives.
 SKIP_FILES: frozenset[str] = frozenset(
     {"test_check_test_timeouts.py"},
 )

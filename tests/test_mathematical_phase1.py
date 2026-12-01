@@ -23,9 +23,6 @@ from tests.support import requires_c
 pytestmark = pytest.mark.tier0
 
 
-# The native route calls accel.require(). compare_phase1 drops it from its
-# declared routes under the forced fallback; this direct parametrisation gates
-# on the extension itself, which also covers a build that never produced one.
 @pytest.mark.parametrize("backend", ["numpy", pytest.param("native", marks=requires_c)])
 @pytest.mark.parametrize("n_cvt", [1, 2])
 def test_modes_1_2_4_and_all_mode4_fields_have_independent_evidence(backend, n_cvt):
@@ -66,7 +63,6 @@ def test_mode_specific_likelihoods_are_separated_beyond_print_rounding():
     evidence = mode4_evidence()
     for record in evidence["records"]:
         values = (record["mode1_reml_logl"], record["mode4_mle_logl"])
-        # ``.6e`` has six digits after the decimal and seven significant digits.
         half_print_units = [
             0.5 * 10.0 ** (int(np.floor(np.log10(abs(value)))) - 6) for value in values
         ]

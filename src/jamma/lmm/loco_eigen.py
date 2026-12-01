@@ -445,8 +445,6 @@ def _computed_eigen_pairs(
                 _save_loco_kinship(
                     K_loco, chr_name, loco=loco, show_progress=show_progress
                 )
-            # Yield the owned copy directly so this frame does not retain it
-            # after a non-inplace solver returns a separate eigenvector array.
             yield (
                 chr_name,
                 _analysed_subset(K_loco, subset_rows, copy=workers > 1),
@@ -456,7 +454,6 @@ def _computed_eigen_pairs(
     with closing(
         solve_eigen_pairs(inputs(), decompose, workers=workers, n_threads=n_threads)
     ) as pairs:
-        # Do not use enumerate: it retains the preceding eigenvector matrix.
         for chr_name, eigenvalues, U in pairs:
             if cache_write is not None:
                 members[chr_name] = _write_loco_eigen(

@@ -292,11 +292,6 @@ class TestNumpyRunnerValidation:
                 config=LmmConfig(check_memory=False, show_progress=False),
             )
 
-    # No invalid-lmm_mode test here. It read as runner validation but the raise
-    # came from LmmConfig(lmm_mode=5) while the argument list was evaluated, so
-    # the runner was never entered. LmmConfig owns the rule and
-    # test_validate_runner_inputs.py::TestLmmConfigValidation covers 0, -1, 5, 99.
-
 
 @pytest.mark.tier0
 class TestComputeNumpyInvalidMode:

@@ -112,8 +112,6 @@ def test_read_only_input_is_supported() -> None:
 
 @pytest.mark.parametrize("dtype", [np.uint8, object])
 def test_output_rejects_array_storage(dtype) -> None:
-    # An empty input proves rejection without risking writes over Python
-    # object pointers if this boundary regresses.
     with pytest.raises(TypeError, match="bytearray"):
         format_into(np.empty((0, 1)), np.empty(32, dtype=dtype))
 

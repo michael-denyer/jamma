@@ -337,8 +337,6 @@ class TestNumpyFallbackKinshipMemory:
     per-call scratch at these sizes and scales with nothing in the estimate.
     """
 
-    # Python object headers on the transient arrays. Measured at 1416 bytes and
-    # flat in n; the budget it guards is expressed in GB.
     _HEADER_SLACK_BYTES = 64 << 10
 
     @staticmethod
@@ -365,7 +363,7 @@ class TestNumpyFallbackKinshipMemory:
 
         K = np.zeros((n, n))
         X = np.ascontiguousarray(np.random.default_rng(1).standard_normal((n, batch)))
-        accumulate_kinship(K, X)  # warm BLAS so its one-time state is excluded
+        accumulate_kinship(K, X)
 
         gc.collect()
         tracemalloc.start()

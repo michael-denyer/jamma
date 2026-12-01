@@ -42,8 +42,6 @@ def test_isa_detection():
 def test_isa_reports_build_target_not_cpu():
     build_flags = (*BASE_CFLAGS, *LAPACK_CFLAGS, *JLINALG_SPEC.dev_extra_cflags)
     assert not [f for f in build_flags if f.startswith("-m")]
-    # With no -m flag the target is the compiler's default, which is not
-    # always baseline: Ubuntu 26.04's cc defines __AVX2__ out of the box.
     compiler = find_c_compiler()
     assert compiler is not None
     cc, cc_extra = compiler

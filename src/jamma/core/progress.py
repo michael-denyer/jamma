@@ -204,10 +204,6 @@ def timed_progress(
             elapsed = time.monotonic() - t0
             pct = min(int(elapsed / max(estimated_seconds, 0.1) * n_ticks), n_ticks - 1)
             try:
-                # progressbar2 skips an update that does not advance the
-                # value, which would freeze the elapsed clock once the bar
-                # holds at 99%. Forcing is limited to bars that redraw in
-                # place, because a line-break bar would gain a line per poll.
                 bar.update(pct, force=not bar.line_breaks)
             except OSError:
                 break
@@ -217,9 +213,6 @@ def timed_progress(
     finally:
         with contextlib.suppress(OSError):
             bar.finish(dirty=cancelled or not done.is_set() or bool(exception))
-        # Join with timeout so KeyboardInterrupt is deliverable between
-        # iterations.  On cancellation the worker is a daemon thread and
-        # will be killed when the process exits — don't block.
         if not cancelled:
             while thread.is_alive():
                 thread.join(timeout=0.5)

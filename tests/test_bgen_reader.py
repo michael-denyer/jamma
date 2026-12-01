@@ -32,7 +32,7 @@ from tests.support import requires_c
 
 pytestmark = [pytest.mark.tier0, requires_c]
 
-N_SAMPLES = 203  # odd, so packed B-bit rows end mid-byte
+N_SAMPLES = 203
 N_VARIANTS = 37
 
 

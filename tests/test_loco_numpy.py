@@ -513,7 +513,6 @@ def test_loco_numpy_valid_sample_subsetting():
     )
 
     for chr_name, K_loco in loco_stream:
-        # Kinship statistics keep the full population even when output rows differ.
         assert loco_stream.snp_stats.n_samples == n_samples
         assert K_loco.shape == (n_valid, n_valid), (
             f"K_loco for chr {chr_name} has shape {K_loco.shape}, "
@@ -544,7 +543,7 @@ def test_plan_loco_passes_reserves_the_consumer_the_caller_sized():
     n_mat = 70_000
     n_chr = 22
     chunk_size = 10_000
-    available_gb = 300.0  # forces multi-pass (single-pass needs ~950GB)
+    available_gb = 300.0
 
     plan = plan_loco_passes(
         loco_retained_set(n_mat, n_samples, chunk_size),
@@ -558,7 +557,6 @@ def test_plan_loco_passes_reserves_the_consumer_the_caller_sized():
     assert not plan.single_pass, "scenario must exercise the multi-pass branch"
 
     matrix_gb = n_mat**2 * 8 / 1e9
-    # One kinship chunk's working set: three float64 blocks and two masks.
     chunk_buffer_gb = (3 + 2 / 8) * n_samples * chunk_size * 8 / 1e9
     budget = headroom_gb(available_gb) - 2 * matrix_gb - chunk_buffer_gb
     expected_batch = max(1, int((budget - dsyevr_peak_gb(n_mat)) / matrix_gb))
@@ -719,9 +717,6 @@ def test_loco_gemma_equivalence():
     )
 
     phenotypes = read_fam_phenotypes(_LOCO_BFILE.with_suffix(".fam"))
-    # LOCO recomputes kinship per chromosome, amplifying Brent optimizer
-    # divergence on lambda. Use 5e-5 (calibrated JAMMA-vs-GEMMA bound,
-    # see GEMMA_EQUIVALENCE.md).
     tol = ToleranceConfig(lambda_rtol=5e-5)
 
     loco = run_lmm_loco(

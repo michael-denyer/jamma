@@ -31,12 +31,6 @@ from tests.builders import read_plink_genotypes
 from tests.fixture_paths import SYNTHETIC
 from tests.support import requires_c
 
-# Optimized builds compute batch and streaming mode-1/mode-4 results that are
-# bitwise-identical (max relative difference 0.0). Under the ASAN/UBSAN build
-# (JAMMA_SANITIZE set), the C extension is instrumented and compiled without
-# vectorization, so the SoA-split and full-Uab accumulation orders drift by up
-# to ~2e-10 on isolated elements. Widen the batch/streaming equivalence rtol
-# for that build only; optimized CI keeps the strict bitwise-parity bound.
 _SANITIZER_BUILD = bool(os.environ.get("JAMMA_SANITIZE", "").strip())
 _FP_PARITY_RTOL_MODE1 = 1e-8 if _SANITIZER_BUILD else 1e-12
 _FP_PARITY_RTOL_MODE4 = 1e-8 if _SANITIZER_BUILD else 1e-10

@@ -393,9 +393,6 @@ def test_math_edge_cases_dev2_reml_score_golden_and_betainc(monkeypatch):
     from jamma.lmm import likelihood, likelihood_numpy, reml_score, special
     from jamma.lmm.pab import compute_Uab
 
-    # 1. finite_difference_dev2 stays inside [l_min, l_max] on tight bounds:
-    # eigenvalues[0] has a pole at lam=3.1e-8 (outside l_max=3e-8), so stepping
-    # past l_max produces negative Hi_eval[0] and NaN log-likelihood.
     evals_tight = np.array([-1.0 / 3.1e-8, 0.1, 0.1, 0.1])
     UtW_tight = np.array([[10.0], [1.0], [1.0], [1.0]])
     Uty = np.array([1.0, -0.5, 0.8, -1.3])

@@ -77,7 +77,6 @@ def _one_field_off(draw, block: bytes, n: int) -> bytes:
             [
                 (0, "<I", [0, n - 1, n + 1, 2**32 - 1]),
                 (4, "<H", [0, 1, 3, 0xFFFF]),
-                # A ploidy byte's low six bits must be 2; 0x22 sets bit 5.
                 (8 + draw(st.integers(0, n - 1)), "B", [0x01, 0x03, 0x22, 0x81]),
                 (8 + n, "B", [1, 2, 0xFF]),
                 (9 + n, "B", [0, 33, 0xFF]),
@@ -88,8 +87,6 @@ def _one_field_off(draw, block: bytes, n: int) -> bytes:
     out = bytearray(block)
     struct.pack_into(fmt, out, offset, value)
     if offset == 9 + n and value == 0:
-        # B = 0 packs no data. Without the trim the size check rejects the
-        # block, so a dropped B >= 1 check would go unseen.
         del out[10 + n :]
     return bytes(out)
 

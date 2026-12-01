@@ -41,7 +41,7 @@ def test_pipeline_multi_chunk_correctness(monkeypatch):
         dispatch=DispatchPath.NUMPY_FALLBACK,
         mem_budget_bytes=int(2e9),
     )
-    n_snps = chunk_size * 3 + 17  # non-aligned to catch last-chunk bugs
+    n_snps = chunk_size * 3 + 17
     eigenvalues = np.sort(rng.uniform(0.1, 2.0, n_samples))
 
     genotypes = rng.choice([0.0, 1.0, 2.0], size=(n_samples, n_snps), p=[0.4, 0.4, 0.2])

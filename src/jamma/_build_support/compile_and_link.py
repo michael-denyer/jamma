@@ -24,8 +24,6 @@ from .build_models import (
     resolve_flags,
 )
 
-#: Import build policy and execution internals from their home modules rather
-#: than adding a re-export here.
 __all__ = (
     "JLINALG_SPEC",
     "LMM_ACCEL_SPEC",

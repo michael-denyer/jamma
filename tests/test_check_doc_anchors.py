@@ -53,8 +53,6 @@ def _run(tmp_path: Path, doc_body: str) -> subprocess.CompletedProcess[str]:
 
     for args in (
         ["init"],
-        # A committer identity is not configured in CI's checkout, and `add`
-        # alone does not need one; ls-files reads the index, so no commit.
         ["add", "docs/MAP.md", "src/stub.py"],
     ):
         subprocess.run(

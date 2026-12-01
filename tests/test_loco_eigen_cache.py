@@ -40,9 +40,6 @@ MOUSE_HS1940_DIR = MOUSE.dir
 MOUSE_HS1940_BFILE = MOUSE.bfile
 
 
-# Asserted at import rather than by a per-class skipif: the fixture is
-# committed, so a wrong path must fail collection instead of silently
-# skipping every class that reads it. See docs/TESTING.md §1.11.
 require_fixture(
     MOUSE_HS1940_BFILE.with_suffix(".bed"), MOUSE_HS1940_BFILE.with_suffix(".fam")
 )

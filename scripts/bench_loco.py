@@ -68,8 +68,6 @@ def gemma_commands(
         ]
         if covariates:
             common += ["-c", str(MOUSE_COVAR_4)]
-        # GEMMA 0.98.5 PlinkKin ignores the -loco/-ksnps sets. Restrict
-        # the input SNPs explicitly, then use the complementary association set.
         commands.append(
             [*common, "-gk", "1", "-snps", str(snps.with_suffix(".kinship.snps"))]
         )

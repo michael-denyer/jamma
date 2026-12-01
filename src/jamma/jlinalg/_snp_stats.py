@@ -44,8 +44,6 @@ def compute_snp_stats_chunk(
             f"compute_snp_stats_chunk: HWE arrays must have at least {n_snps} "
             f"elements, got n_aa={n_aa.size}, n_ab={n_ab.size}, n_bb={n_bb.size}"
         )
-    # NumPy's summation order follows memory order, so reduce every chunk in
-    # one layout: equal values then give equal statistics, as in the C kernel.
     data = np.asfortranarray(data)
     is_nan = np.isnan(data)
     missing = np.sum(is_nan, axis=0)
@@ -53,11 +51,7 @@ def compute_snp_stats_chunk(
     has_valid = valid_counts > 0
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
-        # The mean is the plain one: origin + offset rounds twice and can move
-        # an allele frequency sitting exactly on the MAF threshold below it.
         mean = np.nanmean(data, axis=0, dtype=np.float64)
-        # Deviations are taken about a representable dosage first: even the
-        # mean of identical floats can round away from the common value.
         origin = np.nanmin(data, axis=0, initial=np.inf)
         squares = np.subtract(data, origin, dtype=np.float64)
         np.copyto(squares, 0.0, where=is_nan)

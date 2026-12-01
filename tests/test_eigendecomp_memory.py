@@ -365,7 +365,6 @@ class TestSymmetryThreshold:
         K = (A @ A.T) / n
         K[0, 1] += 5e-11
 
-        # Capture loguru messages directly (compatible with pytest-xdist workers)
         captured_messages: list[str] = []
         handler_id = logger.add(
             lambda msg: captured_messages.append(msg),

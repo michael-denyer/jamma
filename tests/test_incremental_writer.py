@@ -562,8 +562,6 @@ class TestIncrementalAssocWriter:
                         return original_write(data)
                     data_attempts += 1
                     if data_attempts == 1:
-                        # Longer than the real line, so a missing truncate
-                        # leaves a tail behind that overwriting cannot cover.
                         original_write(debris)
                         raise OSError(errno.EIO, "I/O error")
                     return original_write(data)

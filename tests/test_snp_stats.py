@@ -131,8 +131,6 @@ class TestSnpStatsC:
         assert nbb is None
         assert means.shape == (4,)
 
-    # Gated on the forced fallback alone: an extension that failed to build
-    # must still fail here rather than skip.
     @pytest.mark.skipif(
         blas_backend == "numpy-fallback-forced",
         reason="JAMMA_FORCE_NUMPY_FALLBACK keeps the extension out by design",
@@ -329,7 +327,7 @@ def test_hard_call_mean_is_correctly_rounded_whatever_the_first_genotype():
     data[0] = rng.integers(1, 3, size=40)
     data[::17, 3] = np.nan
     boundary = np.zeros(100)
-    boundary[:10] = 1.0  # MAF exactly 0.05, first sample a het
+    boundary[:10] = 1.0
     valid = ~np.isnan(data)
     expected = np.where(valid, data, 0).sum(axis=0) / valid.sum(axis=0)
     for kernel in (compute_snp_stats_chunk, _snp_stats.compute_snp_stats_chunk):

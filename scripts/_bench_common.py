@@ -191,8 +191,6 @@ def verify_associations(
         observed = np.array([float(actual[snp][column]) for snp in snps])
         atol: float | np.ndarray = 1e-14
         if column == "beta":
-            # A null effect is round-off on a value far below its standard
-            # error, so beta carries an absolute floor scaled by that error.
             se = np.array([float(reference[snp]["se"]) for snp in snps])
             atol = atol + tolerances.beta_se_floor * np.abs(se)
         close = np.isclose(observed, expected, rtol=rtol, atol=atol, equal_nan=True)

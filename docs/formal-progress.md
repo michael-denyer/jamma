@@ -2,13 +2,13 @@
 
 The target was selected by reading `src/jamma/core/progress.py` in full,
 `tests/test_progress.py`, `tests/fakes/progress.py`, and its eigendecomposition
-caller at `src/jamma/lmm/eigen.py:261-267` before modelling. The model includes
+caller at `src/jamma/lmm/eigen.py:254-260` before modelling. The model includes
 the real progressbar2 `finish` behavior, which the original recording fake
 omitted.
 
 | Target | Threads and shared state | Waits and wakeups | Terminal states and resources | Verdict |
 | --- | --- | --- | --- | --- |
-| `timed_progress`, `core/progress.py:142-229` | One consumer and one daemon worker; result/error boxes, Event, progress display | Consumer `done.wait` has a positive timeout; worker publishes then calls `done.set`; normal join polls for worker exit | Normal result/error reports follow join; consumer KeyboardInterrupt abandons joins; output ownership moves from worker to box to caller | False completion confirmed and fixed; 8 runs pass |
+| `timed_progress`, `core/progress.py:142-222` | One consumer and one daemon worker; result/error boxes, Event, progress display | Consumer `done.wait` has a positive timeout; worker publishes then calls `done.set`; normal join polls for worker exit | Normal result/error reports follow join; consumer KeyboardInterrupt abandons joins; output ownership moves from worker to box to caller | False completion confirmed and fixed; 8 runs pass |
 
 ## Confirmed false completion
 

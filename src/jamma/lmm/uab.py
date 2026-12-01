@@ -76,7 +76,6 @@ def _batch_compute_uab_ncvt1_numpy(
     n_snps, n_samples = utg_t.shape
     w = UtW[:, 0]
 
-    # Pre-allocate and fill directly — avoids 2x memory spike from np.stack
     out = np.empty((n_snps, n_samples, 6), dtype=np.float64)
 
     out[:, :, _NCVT1.ww] = (w * w)[None, :]
@@ -210,9 +209,6 @@ def _fill_pab_recursion(
     for p in range(1, n_cvt + 2):
         for _a, _b, index_ab, index_aw, index_bw, index_ww in table.pab_recursion[p]:
             ps_ww = Pab_batch[..., p - 1, index_ww]
-            # Guard: ps_ww=0 means degenerate covariate projection. Use 0
-            # to prevent NaN/Inf propagation to valid SNPs in the same batch.
-            # Degenerate SNPs are caught downstream by P_XX > 0 checks.
             n_degenerate += int(np.sum(ps_ww == 0))
             with np.errstate(divide="ignore"):
                 safe_inv = np.where(ps_ww != 0, 1.0 / ps_ww, 0.0)
@@ -279,9 +275,6 @@ def compute_uab_invariant_soa(
         uab_invariant_soa[2, :] = Uty * Uty
         return uab_invariant_soa
 
-    # Removing the genotype column preserves the packed order of all
-    # invariant pairs. Fill those products directly without a zero-genotype
-    # tensor or the reference Pab recursion table.
     columns = (*UtW.T, Uty)
     n_inv = (n_cvt + 1) * (n_cvt + 2) // 2
     out = np.empty((n_inv, Uty.shape[0]), dtype=np.float64)

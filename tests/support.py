@@ -36,8 +36,6 @@ def sanitizer_runtime_loaded() -> bool:
     return hasattr(ctypes.CDLL(None), "__asan_init")
 
 
-# Child processes inherit the preloaded runtime and run several times slower
-# under it, even when they load no instrumented code.
 skip_under_sanitizer = pytest.mark.skipif(
     sanitizer_runtime_loaded(),
     reason="AddressSanitizer runtime loaded: the subprocess outruns its timeout",

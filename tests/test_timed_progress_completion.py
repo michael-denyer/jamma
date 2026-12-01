@@ -41,14 +41,10 @@ def test_real_progressbar_does_not_claim_completion_on_worker_failure(
 
 
 def test_redirected_output_reports_completion_once(monkeypatch):
-    # progressbar2 swaps ``fd=sys.stdout`` for the stream it saved at import,
-    # so that saved stream is the one a redirected run writes to.
     redirected = io.StringIO()
     monkeypatch.setattr(progressbar.utils.streams, "original_stdout", redirected)
 
     def work():
-        # Outlast progressbar2's 0.05 s redraw throttle, which would hide a
-        # second 100% draw made straight after the first frame.
         time.sleep(0.2)
         return "result"
 
@@ -106,8 +102,6 @@ def test_transient_stdout_failure_does_not_claim_completion_before_worker_return
     class RecordingBar(real_bar):
         def update(self, value=None, force=False, **kwargs):
             nonlocal failed_update
-            # ProgressBar.start also updates. Inject the stdout failure only
-            # after startup, in the consumer's timed polling update.
             if value is not None and value > 0 and value < 100 and not failed_update:
                 failed_update = True
                 raise OSError("transient stdout failure")

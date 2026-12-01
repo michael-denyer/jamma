@@ -137,23 +137,8 @@ def auto_recompile_c_extension(
         warn=lambda msg: logger.warning(f"{log_name} recompile: {msg}"),
     )
 
-    # Serialize concurrent recompiles (pytest-xdist workers, parallel Databricks
-    # jobs, multiple notebook kernels). Without this, two workers can race on the
-    # same .so output path and produce a corrupted file. The atomic os.replace
-    # inside compile_and_link is the secondary defense for code paths that bypass
-    # this shim (e.g. ``python -m jamma.jlinalg._compile_jlinalg`` invoked twice).
     lock_path = _lock_path_for(sys_module_key)
     with _file_lock(lock_path):
-        # Re-check after acquiring the lock — a sibling process may have already
-        # recompiled while we were blocked. If the import now succeeds, skip the
-        # redundant build.
-        #
-        # Gate on ``sys_module_key not in sys.modules`` deliberately:
-        #   * callers got here via a failed import, so the key is NOT in
-        #     sys.modules and we probe for a fresh sibling build.
-        #   * a stale cached module (e.g. after a failed importlib.reload) would
-        #     make a naked import return the stale object and skip the rebuild
-        #     the caller explicitly asked for.
         if sys_module_key not in sys.modules:
             importlib.invalidate_caches()
             if expected_abi is not None:
@@ -183,16 +168,9 @@ def auto_recompile_c_extension(
                 spec,
                 Path(__file__).parent,
                 report,
-                # A shared install serves this .so to every host, so no
-                # -march=native: build it as portably as the wheel.
                 dev_mode=False,
             )
         except (OSError, subprocess.SubprocessError, RuntimeError) as e:
-            # Narrow catch: genuine build-environment failures (missing compiler,
-            # broken subprocess, the compile driver's own RuntimeError).
-            # Programming bugs (AttributeError, KeyError, TypeError) propagate
-            # so they surface as real tracebacks instead of a silent
-            # pure-Python fallback.
             logger.warning(
                 f"Auto-recompilation of {log_name} raised "
                 f"{type(e).__name__}: {e}. "
@@ -293,9 +271,6 @@ def _load_c_module(spec: BuildSpec, expected_abi: int) -> ModuleType | None:
     if mod is not None:
         return mod
 
-    # A build that imported but failed validation stays loaded: CPython keeps a
-    # single-phase C extension for the life of the process, so a rebuilt .so
-    # can only be picked up by a new process.
     loaded_stale = spec.sys_module_key in sys.modules
     if not auto_recompile_c_extension(spec, expected_abi=expected_abi):
         return None

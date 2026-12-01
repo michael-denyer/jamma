@@ -71,7 +71,6 @@ def bfile(request: pytest.FixtureRequest) -> Path:
     if request.param == "loco":
         require_fixture(LOCO.bed, LOCO.bim, LOCO.fam)
         return LOCO.bfile
-    # Carries NaNs, which the committed fixtures do not.
     return request.getfixturevalue("asymmetric_plink")
 
 
@@ -299,8 +298,6 @@ def test_a_spent_block_retains_nothing_behind_its_dosages(progress):
     dataset = GenotypeDataset.from_matrix(
         np.ones((n, m), dtype=np.float32), _numbered_variants(m)
     )
-    # Count only live buffers jamma allocated: progressbar imports its bar
-    # module on first use, which lands here when no earlier test drew a bar.
     jamma_source = tracemalloc.Filter(True, str(Path(jamma.__file__).parent / "*"))
     tracemalloc.start()
     try:

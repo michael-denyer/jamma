@@ -29,8 +29,6 @@ from jamma.lmm.eigen_plan import (
     plan_eigen_driver,
 )
 
-# For matrices >= this size, use sampled symmetry check instead of full np.allclose.
-# Full check allocates an n*n temporary; at 100k samples that is ~80GB.
 _SAMPLED_SYMMETRY_THRESHOLD = 5_000
 
 _SYMMETRY_ATOL = 1e-11
@@ -205,16 +203,11 @@ def eigendecompose_kinship_in_scope(
         f"memory: ~{memory.array_gb(n_samples, n_samples):.1f} GB"
     )
 
-    # Memory pre-flight: K is already resident in RAM, so driver planning and
-    # live free-RAM checks credit K's footprint while mem_budget still bounds
-    # the full phase peak (plan.required_gb).
     log_memory_snapshot(f"before_eigendecomp_{n_samples}samples")
     available_gb = memory.available_ram_gb()
     k_resident_gb = K.nbytes / 1e9
 
     blocker = _inplace_blocker(K)
-    # Vendor quotes include writable float64 K and the output. If conversion
-    # is necessary, the original input lives alongside both solver buffers.
     retained_gb = k_resident_gb if blocker is not None else 0.0
     plan = eigen_plan
     if plan is None or (plan.use_inplace and blocker is not None):
@@ -276,9 +269,6 @@ def eigendecompose_kinship_in_scope(
 
     start_time = time.perf_counter()
 
-    # jlinalg.eigh dispatches to vendor DSYEVD/DSYEVR or the NumPy fallback, and
-    # honours JLINALG_NO_VENDOR_LAPACK itself, so one call covers every driver.
-    # The caller owns the BLAS scope; workers never restore shared limits.
     def solve():
         return jlinalg.eigh(K, inplace=plan.use_inplace, driver=eigh_driver)
 

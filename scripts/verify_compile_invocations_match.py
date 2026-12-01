@@ -70,9 +70,6 @@ def _load_compile_and_link(path: Path):
     if spec is None or spec.loader is None:
         raise ImportError(f"could not load {path}")
     module = importlib.util.module_from_spec(spec)
-    # Register on sys.modules BEFORE exec_module so @dataclass can look the
-    # module up in sys.modules while the class is being processed (Python
-    # 3.14+ raises AttributeError otherwise).
     sys.modules[mod_name] = module
     spec.loader.exec_module(module)
     return module

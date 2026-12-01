@@ -27,13 +27,10 @@ class TestToleranceConfig:
         """
         config = ToleranceConfig()
 
-        # Beta: max observed 8.5e-3 due to lambda sensitivity
         assert config.beta_rtol == 1e-2
         assert config.se_rtol == 1e-5
-        # P-values: CDF implementation differences (max observed: 4.1e-5)
         assert config.pvalue_rtol == 1e-4
         assert config.kinship_rtol == 1e-8
-        # Log-likelihood: max observed 3.2e-7
         assert config.logl_rtol == 1e-6
         # Lambda: Brent optimization convergence (max observed: 1.2e-5)
         assert config.lambda_rtol == 2e-5

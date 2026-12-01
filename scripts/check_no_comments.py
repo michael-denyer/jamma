@@ -92,8 +92,9 @@ class Block:
         return "\n".join(_span_text(lines, c) for c in self.comments)
 
     def block_id(self, lines: list[str]) -> str:
-        digest = hashlib.sha256(self.text(lines).encode()).hexdigest()[:8]
-        return f"{self.path}:{self.start_line}:{digest}"
+        source = "\n".join(lines[self.start_line - 1 : self.end_line])
+        digest = hashlib.sha256(source.encode()).hexdigest()[:8]
+        return f"{self.path}:{self.start_line}:{self.comments[0].start_col}:{digest}"
 
 
 def _row_slices(lines: list[str], c: Comment) -> Iterator[tuple[int, str]]:

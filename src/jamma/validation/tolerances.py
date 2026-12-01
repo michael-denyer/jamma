@@ -96,7 +96,9 @@ class ToleranceConfig:
             Per-SNP MLE logl_H1 matches GEMMA at its 7 printed digits on
             mouse_hs1940.
         lambda_rtol: Relative tolerance for lambda (variance ratio).
-            Max observed: 1.2e-5 from Brent convergence differences.
+            The maximum observed difference was 1.2e-5. JAMMA uses a
+            golden-section search with safeguarded score refinement for
+            interior REML optima. GEMMA uses GSL's Brent optimizer.
         lambda_boundary: Bounds used by both optimizers and the relative margin
             used to classify lower- and upper-bound hits.
         af_atol: Absolute tolerance for the counted-allele frequency (BIM A1).

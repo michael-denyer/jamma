@@ -866,10 +866,7 @@ class TestCompareAssocResults:
         assert "excluding 1 matching boundary values" in comparison["l_mle"].message
 
     def test_lambda_boundary_l_mle_upper_bound(self):
-        """l_mle at upper boundary (>= 1e4) is excluded but l_remle is not."""
-        # Upper bound applies only to l_mle (MLE), not l_remle (REML).
-        # This exercises the MLE-specific upper-bound check at compare.py:762-768.
-        # Use two SNPs so the excluded one can be filtered while the other is compared.
+        """compare_assoc_results exempts matching upper-bound MLE estimates."""
         actual = [
             _make_assoc(
                 rs="rs1", l_remle=0.5, l_mle=1e5, p_wald=0.01, p_lrt=0.02, p_score=0.05

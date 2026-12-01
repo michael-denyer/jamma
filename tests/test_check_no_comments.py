@@ -63,6 +63,20 @@ def _count(tmp_path: Path, files: dict[str, str]) -> int:
     return sum(baseline.values())
 
 
+def _extract_ids(script: Path, tmp_path: Path) -> list[str]:
+    inventory = tmp_path / "inventory.jsonl"
+    assert _run(script, "--extract", str(inventory)).returncode == 0
+    return [json.loads(line)["id"] for line in inventory.read_text().splitlines()]
+
+
+def _delete(
+    script: Path, tmp_path: Path, ids: list[str]
+) -> subprocess.CompletedProcess:
+    ids_file = tmp_path / "ids.txt"
+    ids_file.write_text("\n".join(ids))
+    return _run(script, "--delete", str(ids_file))
+
+
 def test_new_comment_fails_and_names_its_line(tmp_path):
     script = _seeded(tmp_path, {"a.py": "x = 1\n"})
     _write(tmp_path, {"a.py": "x = 1  # set x\n"})
@@ -231,17 +245,10 @@ def test_shell_comments(tmp_path, source, expected):
 def test_delete_leaves_shell_that_still_parses(tmp_path):
     source = 'x="$(echo "a # b")"  # trailing\ny=$\'it\\\'s\'  # trailing\n'
     script = _seeded(tmp_path, {"run.sh": source})
-    (tmp_path / "ids.txt").write_text("\n".join(_extract_ids(script, tmp_path)))
-    assert _run(script, "--delete", str(tmp_path / "ids.txt")).returncode == 0
+    assert _delete(script, tmp_path, _extract_ids(script, tmp_path)).returncode == 0
     after = (tmp_path / "run.sh").read_text()
     assert after == 'x="$(echo "a # b")"\ny=$\'it\\\'s\'\n'
     assert subprocess.run(["bash", "-n", str(tmp_path / "run.sh")]).returncode == 0
-
-
-def _extract_ids(script: Path, tmp_path: Path) -> list[str]:
-    inventory = tmp_path / "inventory.jsonl"
-    assert _run(script, "--extract", str(inventory)).returncode == 0
-    return [json.loads(line)["id"] for line in inventory.read_text().splitlines()]
 
 
 def test_delete_removes_blocks_and_leaves_the_code_unchanged(tmp_path):
@@ -258,9 +265,8 @@ def test_delete_removes_blocks_and_leaves_the_code_unchanged(tmp_path):
     script = _seeded(tmp_path, {"a.py": source})
     ids = _extract_ids(script, tmp_path)
     assert len(ids) == 3
-    (tmp_path / "ids.txt").write_text("\n".join(ids))
 
-    assert _run(script, "--delete", str(tmp_path / "ids.txt")).returncode == 0
+    assert _delete(script, tmp_path, ids).returncode == 0
 
     after = (tmp_path / "a.py").read_text()
     assert after.startswith("def f(x):")
@@ -270,15 +276,13 @@ def test_delete_removes_blocks_and_leaves_the_code_unchanged(tmp_path):
 
 def test_delete_drops_the_continued_line_of_a_c_comment(tmp_path):
     script = _seeded(tmp_path, {"b.c": "// note \\\nint b = 2;\nint c = 3;\n"})
-    (tmp_path / "ids.txt").write_text("\n".join(_extract_ids(script, tmp_path)))
-    assert _run(script, "--delete", str(tmp_path / "ids.txt")).returncode == 0
+    assert _delete(script, tmp_path, _extract_ids(script, tmp_path)).returncode == 0
     assert (tmp_path / "b.c").read_text() == "int c = 3;\n"
 
 
 def test_delete_with_a_stale_id_fails_and_writes_nothing(tmp_path):
     script = _seeded(tmp_path, {"a.py": "x = 1  # c\n"})
-    (tmp_path / "ids.txt").write_text("a.py:1:deadbeef\n")
-    result = _run(script, "--delete", str(tmp_path / "ids.txt"))
+    result = _delete(script, tmp_path, ["a.py:1:deadbeef"])
     assert result.returncode == 1
     assert "a.py:1:deadbeef" in result.stderr
     assert (tmp_path / "a.py").read_text() == "x = 1  # c\n"

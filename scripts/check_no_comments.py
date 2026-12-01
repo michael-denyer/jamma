@@ -39,6 +39,7 @@ import json
 import re
 import sys
 import tokenize
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -95,13 +96,16 @@ class Block:
         return f"{self.path}:{self.start_line}:{digest}"
 
 
+def _row_slices(lines: list[str], c: Comment) -> Iterator[tuple[int, str]]:
+    """Yield ``(row, text)`` for the part of each line the comment covers."""
+    for row in range(c.start_line, c.end_line + 1):
+        lo = c.start_col if row == c.start_line else 0
+        hi = c.end_col if row == c.end_line else len(lines[row - 1])
+        yield row, lines[row - 1][lo:hi]
+
+
 def _span_text(lines: list[str], c: Comment) -> str:
-    if c.start_line == c.end_line:
-        return lines[c.start_line - 1][c.start_col : c.end_col]
-    parts = [lines[c.start_line - 1][c.start_col :]]
-    parts.extend(lines[c.start_line : c.end_line - 1])
-    parts.append(lines[c.end_line - 1][: c.end_col])
-    return "\n".join(parts)
+    return "\n".join(text for _, text in _row_slices(lines, c))
 
 
 def python_comments(source: str) -> list[Comment]:
@@ -302,16 +306,14 @@ def blocks_for(rel: str, lines: list[str], comments: list[Comment]) -> list[Bloc
     blocks: list[Block] = []
     run: list[Comment] = []
     for c in comments:
-        if not _is_full_line(lines, c):
-            if run:
-                blocks.append(Block(rel, tuple(run), True))
-                run = []
-            blocks.append(Block(rel, (c,), False))
-            continue
-        if run and c.start_line != run[-1].end_line + 1:
+        full_line = _is_full_line(lines, c)
+        if run and (not full_line or c.start_line != run[-1].end_line + 1):
             blocks.append(Block(rel, tuple(run), True))
             run = []
-        run.append(c)
+        if full_line:
+            run.append(c)
+        else:
+            blocks.append(Block(rel, (c,), False))
     if run:
         blocks.append(Block(rel, tuple(run), True))
     return blocks
@@ -325,10 +327,8 @@ def comment_lines(lines: list[str], comments: list[Comment]) -> list[tuple[int, 
     """
     pieces: dict[int, list[str]] = collections.defaultdict(list)
     for c in comments:
-        for row in range(c.start_line, c.end_line + 1):
-            lo = c.start_col if row == c.start_line else 0
-            hi = c.end_col if row == c.end_line else len(lines[row - 1])
-            pieces[row].append(lines[row - 1][lo:hi].strip())
+        for row, text in _row_slices(lines, c):
+            pieces[row].append(text.strip())
     return [(row, " ".join(p)) for row, p in sorted(pieces.items())]
 
 
@@ -403,8 +403,10 @@ def delete_blocks(lines: list[str], blocks: list[Block]) -> list[str]:
             joined = before.rstrip() + " " + after.lstrip()
         elif before.strip():
             joined = before.rstrip()
+        elif after.strip():
+            joined = before + after.lstrip()
         else:
-            joined = before + after.lstrip() if after.strip() else ""
+            joined = ""
         if joined:
             out[first : last + 1] = [joined]
             continue

@@ -58,7 +58,7 @@ DIRECTIVE = re.compile(
 CODING = re.compile(r"^#.*?\bcoding[:=]\s*[-\w.]+")
 REASONED = re.compile(r"allow-[a-z-]+\s*:|#\s*justified\b")
 MAX_REASON_LINES = 3
-HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*['\"]?([A-Za-z_][A-Za-z0-9_]*)['\"]?")
+HEREDOC = re.compile(r"(?<!<)<<(?!<)(-?)\s*['\"]?([A-Za-z_][A-Za-z0-9_]*)['\"]?")
 SHELL_WORD_BREAK = " \t;|&()"
 
 
@@ -148,10 +148,11 @@ def shell_comments(source: str) -> list[Comment]:
     """
     found = []
     stack: list[str] = []
-    terminator = None
+    terminator: tuple[str, bool] | None = None
     for row, line in enumerate(source.split("\n"), start=1):
         if terminator is not None:
-            if line.strip() == terminator:
+            delimiter, strip_tabs = terminator
+            if (line.lstrip("\t") if strip_tabs else line) == delimiter:
                 terminator = None
             continue
         pending = None
@@ -191,7 +192,7 @@ def shell_comments(source: str) -> list[Comment]:
             elif (ch == "<" and not stack and pending is None) and (
                 match := HEREDOC.match(line, i)
             ):
-                pending = match.group(1)
+                pending = (match.group(2), match.group(1) == "-")
                 i = match.end()
                 continue
             i += 1

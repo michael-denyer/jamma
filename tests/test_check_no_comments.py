@@ -92,6 +92,19 @@ def test_directive_comments_are_exempt(tmp_path, line):
     assert result.returncode == 0, result.stderr
 
 
+def test_a_marker_reason_may_wrap_onto_the_lines_below(tmp_path):
+    source = (
+        "x = 1\n"
+        "# allow-patch: the reason starts here\n"
+        "# and wraps onto this line.\n"
+        "y = 2\n"
+        "# fmt: off\n"
+        "# this one is prose\n"
+    )
+    script = _tree(tmp_path, {"a.py": source}, {})
+    assert "a.py: 1 comment lines, baseline allows 0" in _run(script).stderr
+
+
 def test_comment_markers_inside_strings_are_code(tmp_path):
     files = {
         "a.py": 's = "# not a comment"\n',

@@ -49,6 +49,7 @@ DIRECTIVE = re.compile(
     r"|^#!|coding[:=]|shellcheck\s"
     r"|allow-(compile-flag-literal|home-path|patch|quiet)\b"
 )
+REASONED = re.compile(r"allow-[a-z-]+\s*:|#\s*justified\b")
 HEREDOC = re.compile(r"<<-?\s*['\"]?([A-Za-z_][A-Za-z0-9_]*)['\"]?")
 
 
@@ -96,12 +97,26 @@ def _span_text(lines: list[str], c: Comment) -> str:
 
 
 def python_comments(source: str) -> list[Comment]:
-    """Return every non-directive ``#`` comment in Python source."""
+    """Return every non-directive ``#`` comment in Python source.
+
+    A directive's reason may wrap onto the full-line comments directly below
+    it. Those continuation lines belong to the directive and are exempt too.
+    """
     found = []
+    lines = source.split("\n")
+    directive_row = -1
     for tok in tokenize.generate_tokens(io.StringIO(source).readline):
-        if tok.type == tokenize.COMMENT and not DIRECTIVE.search(tok.string):
-            row, col = tok.start
-            found.append(Comment(row, col, row, col + len(tok.string)))
+        if tok.type != tokenize.COMMENT:
+            continue
+        row, col = tok.start
+        full_line = not lines[row - 1][:col].strip()
+        if full_line and row == directive_row + 1:
+            directive_row = row
+            continue
+        if DIRECTIVE.search(tok.string):
+            directive_row = row if full_line and REASONED.search(tok.string) else -1
+            continue
+        found.append(Comment(row, col, row, col + len(tok.string)))
     return found
 
 

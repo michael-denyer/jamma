@@ -32,7 +32,6 @@ class TestToleranceConfig:
         assert config.pvalue_rtol == 1e-4
         assert config.kinship_rtol == 1e-8
         assert config.logl_rtol == 1e-6
-        # Lambda: Brent optimization convergence (max observed: 1.2e-5)
         assert config.lambda_rtol == 2e-5
         assert config.af_atol == 1e-3
         assert config.atol == 1e-12

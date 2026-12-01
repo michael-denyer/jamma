@@ -58,8 +58,16 @@ DIRECTIVE = re.compile(
 CODING = re.compile(r"^#.*?\bcoding[:=]\s*[-\w.]+")
 REASONED = re.compile(r"allow-[a-z-]+\s*:|#\s*justified\b")
 MAX_REASON_LINES = 3
-HEREDOC = re.compile(r"(?<!<)<<(?!<)(-?)\s*['\"]?([A-Za-z_][A-Za-z0-9_]*)['\"]?")
+HEREDOC_START = re.compile(r"(?<!<)<<(?!<)")
+HEREDOC = re.compile(
+    r"<<(-?)[ \t]*(?:'([^']*)'|\"([^\"\\]*)\"|([A-Za-z0-9_./:-]+))"
+    r"(?=[ \t;&|()<>]|$)"
+)
 SHELL_WORD_BREAK = " \t;|&()"
+
+
+class UnsupportedHeredoc(ValueError):
+    """The scanner cannot establish the heredoc's payload boundaries safely."""
 
 
 @dataclass(frozen=True)
@@ -145,23 +153,40 @@ def shell_comments(source: str) -> list[Comment]:
     while a ``#`` back at command level inside ``$(...)`` is a comment. A
     ``#`` starts a comment only at the start of a word, so ``$#`` and
     ``${#name}`` are code. Heredoc bodies are skipped; ``<<<`` is a
-    here-string, not a heredoc.
+    here-string, not a heredoc. Complete simple or quoted delimiters are
+    supported, including queued heredocs. Nested heredocs, combined or
+    escaped delimiter quoting, and continued body lines fail closed.
     """
     found = []
     stack: list[str] = []
-    terminator: tuple[str, bool] | None = None
+    heredocs: collections.deque[tuple[str, bool]] = collections.deque()
+    in_heredoc = False
     for row, line in enumerate(source.split("\n"), start=1):
-        if terminator is not None:
-            delimiter, strip_tabs = terminator
+        if in_heredoc:
+            if line.endswith("\\"):
+                raise UnsupportedHeredoc(f"Continued heredoc body at line {row}")
+            delimiter, strip_tabs = heredocs[0]
             if (line.lstrip("\t") if strip_tabs else line) == delimiter:
-                terminator = None
+                heredocs.popleft()
+                in_heredoc = bool(heredocs)
             continue
-        pending = None
+        continued = False
         i = 0
         while i < len(line):
             ch = line[i]
             top = stack[-1] if stack else None
-            if top == "'":
+            if top not in {"'", "$'"} and line.startswith("$((", i):
+                stack.extend(("arithmetic", "arithmetic"))
+                i += 2
+            elif top == "arithmetic":
+                if line.startswith("$(", i):
+                    stack.append("(")
+                    i += 1
+                elif ch == "(":
+                    stack.append("arithmetic")
+                elif ch == ")":
+                    stack.pop()
+            elif top == "'":
                 if ch == "'":
                     stack.pop()
             elif top == "$'":
@@ -171,6 +196,7 @@ def shell_comments(source: str) -> list[Comment]:
                     stack.pop()
             elif top == '"':
                 if ch == "\\":
+                    continued = i == len(line) - 1
                     i += 1
                 elif ch == '"':
                     stack.pop()
@@ -178,9 +204,13 @@ def shell_comments(source: str) -> list[Comment]:
                     stack.append("(")
                     i += 1
             elif ch == "\\":
+                continued = i == len(line) - 1
                 i += 1
             elif line.startswith("$'", i):
                 stack.append("$'")
+                i += 1
+            elif line.startswith("((", i):
+                stack.extend(("arithmetic", "arithmetic"))
                 i += 1
             elif ch in "'\"(":
                 stack.append(ch)
@@ -190,15 +220,19 @@ def shell_comments(source: str) -> list[Comment]:
                 if not DIRECTIVE.search(line[i:]):
                     found.append(Comment(row, i, row, len(line)))
                 break
-            elif (ch == "<" and not stack and pending is None) and (
-                match := HEREDOC.match(line, i)
-            ):
-                pending = (match.group(2), match.group(1) == "-")
+            elif ch == "<" and HEREDOC_START.match(line, i):
+                match = HEREDOC.match(line, i)
+                if stack or match is None:
+                    raise UnsupportedHeredoc(
+                        f"Unsupported heredoc syntax at line {row}"
+                    )
+                delimiter = next(s for s in match.groups()[1:] if s is not None)
+                heredocs.append((delimiter, match.group(1) == "-"))
                 i = match.end()
                 continue
             i += 1
-        if pending is not None and not stack:
-            terminator = pending
+        if heredocs and not stack and not continued:
+            in_heredoc = True
     return found
 
 
@@ -355,8 +389,11 @@ def scan(root: Path) -> dict[str, ScannedFile]:
             continue
         source = path.read_text(encoding="utf-8")
         lines = source.split("\n")
-        comments = comments_for(path, source)
         rel = display_path(path, root)
+        try:
+            comments = comments_for(path, source)
+        except UnsupportedHeredoc as error:
+            raise UnsupportedHeredoc(f"{rel}: {error}") from error
         result[rel] = ScannedFile(
             lines, blocks_for(rel, lines, comments), comment_lines(lines, comments)
         )
@@ -534,13 +571,20 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--delete", type=Path, metavar="IDS")
     args = parser.parse_args(argv)
     root = repo_root()
-    if args.update_baseline:
-        return update_baseline(root)
-    if args.extract:
-        return extract(root, args.extract)
-    if args.delete:
-        return delete(root, args.delete)
-    return check(root)
+    try:
+        if args.update_baseline:
+            return update_baseline(root)
+        if args.extract:
+            return extract(root, args.extract)
+        if args.delete:
+            return delete(root, args.delete)
+        return check(root)
+    except UnsupportedHeredoc as error:
+        return report(
+            "Cannot safely scan shell comments:",
+            [str(error)],
+            "No source files were changed. Simplify the heredoc before retrying.",
+        )
 
 
 if __name__ == "__main__":

@@ -355,6 +355,31 @@ def test_delete_refuses_unsupported_heredoc_without_writing_any_file(tmp_path, s
 
 
 @pytest.mark.parametrize(
+    "assignment",
+    [
+        "n=$((1 << 2)) # remove\n",
+        "(( n = 1 << 2 )) # remove\n",
+        'n="$((1 << 2))" # remove\n',
+        "n=$(((1 << 2))) # remove\n",
+        "n=$(($(printf 1 # remove\n) << 2))\n",
+    ],
+)
+def test_delete_handles_arithmetic_shifts_as_code(tmp_path, assignment):
+    script = _seeded(tmp_path, {"run.sh": assignment + 'printf "%s\\n" "$n"\n'})
+    path = tmp_path / "run.sh"
+    before = subprocess.run(["bash", str(path)], capture_output=True, check=True)
+    ids = _extract_ids(script, tmp_path)
+    assert len(ids) == 1
+
+    assert _delete(script, tmp_path, ids).returncode == 0
+
+    after = subprocess.run(["bash", str(path)], capture_output=True, check=True)
+    assert after.stdout == before.stdout == b"4\n"
+    assert after.stderr == before.stderr == b""
+    assert "# remove" not in path.read_text()
+
+
+@pytest.mark.parametrize(
     "source",
     [
         "printf '%s\\n' one \\\n# boundary\nprintf '%s\\n' two # keep\n",

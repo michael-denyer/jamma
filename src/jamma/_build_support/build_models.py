@@ -7,15 +7,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, TextIO
 
-# ---------------------------------------------------------------------------
-# Data constants — THE single source of truth. The three entry points
-# (hatch_build.py, _compile_jlinalg.py, _compile_accel.py) reach these through
-# the compile_and_link facade rather than importing them directly, but this
-# module owns the values: no flag literal may live elsewhere, which
-# scripts/check_compile_flag_literals.py enforces against the entry points.
-# ---------------------------------------------------------------------------
-
-# Default source names — callers supply their own source directory.
 BASELINE_SOURCES: tuple[str, ...] = (
     "platform.c",
     "pymodule.c",
@@ -24,14 +15,6 @@ BASELINE_SOURCES: tuple[str, ...] = (
     "snp_stats.c",
 )
 
-# LMM accelerator sources — callers supply their own source directory.
-# _lmm_accel.c owns import_array(); every other unit here must define
-# NO_IMPORT_ARRAY before including _lmm_support.h, or its NumPy C-API pointer
-# stays NULL and the first PyArray_* call segfaults. Both entry points that
-# build the accelerator (hatch_build.py, _compile_accel.py) read this tuple, so
-# a new source lands in the wheel and the dev rebuild together. macOS links
-# with -undefined dynamic_lookup, so a source missing from here does NOT fail
-# the link — it fails at import, or silently much later.
 LMM_ACCEL_SOURCES: tuple[str, ...] = (
     "_lmm_accel.c",
     "_lmm_accel_ncvt1.c",
@@ -43,16 +26,8 @@ LMM_ACCEL_SOURCES: tuple[str, ...] = (
     "_lmm_accel_bgen.c",
 )
 
-# LAPACK sources require strict IEEE 754 (-O2 -fno-fast-math) — no unrolling,
-# no fast-math — to match vendor LAPACK's numerical guarantees. Relaxing the
-# split (e.g. moving eigh.c into BASELINE_SOURCES or loosening LAPACK_CFLAGS)
-# breaks JAMMA-vs-GEMMA validation tolerances documented in AGENTS.md and
-# docs/GEMMA_EQUIVALENCE.md — p-values, effect sizes, and eigenvalues all drift.
 LAPACK_SOURCES: tuple[str, ...] = ("eigh.c",)
 
-# Base compile flags (shared by all non-LAPACK sources — no SIMD flags here).
-# -fno-finite-math-only is TRAILING on purpose so it overrides a user-supplied
-# -Ofast; see resolve_cflags_for's ordering comment.
 BASE_CFLAGS: tuple[str, ...] = (
     "-O3",
     "-ftree-vectorize",
@@ -65,12 +40,6 @@ BASE_CFLAGS: tuple[str, ...] = (
     "-std=c11",
 )
 
-# LAPACK compile flags: strict IEEE 754, -O2 only, NO unrolling, NO fast-math.
-# Do NOT relax to -O3/-ffast-math: vendor LAPACK (MKL / Accelerate) relies on
-# exact IEEE rounding for eigenvalue/eigenvector accuracy. A relaxed build
-# produces kinship/eigendecomp results that drift beyond JAMMA's validation
-# tolerances vs GEMMA (see AGENTS.md validation tolerances table,
-# docs/GEMMA_EQUIVALENCE.md).
 LAPACK_CFLAGS: tuple[str, ...] = (
     "-O2",
     "-fno-fast-math",
@@ -80,12 +49,8 @@ LAPACK_CFLAGS: tuple[str, ...] = (
     "-std=c11",
 )
 
-# Fixed-precision text formatting must preserve NaNs and signed zero, even
-# with user-supplied -Ofast. These flags follow the user extras.
 CXX_CFLAGS: tuple[str, ...] = ("-fno-fast-math", "-fPIC", "-std=c++17")
 
-# Every target in this tree is a Python extension module, so every link is a
-# shared-library link. Both entry points build one; nothing links an executable.
 SHARED_LINK_FLAGS: tuple[str, ...] = ("-shared", "-fPIC")
 
 # Platform-default link flags, placed before the OpenMP runtime on the link line.
@@ -96,11 +61,6 @@ LINK_FLAGS_BY_PLATFORM: dict[str, tuple[str, ...]] = {
 
 # Libraries every extension links, placed after the OpenMP runtime.
 LINK_LIBS: tuple[str, ...] = ("-lm",)
-
-
-# ---------------------------------------------------------------------------
-# BuildSpec — per-target description of one C extension build
-# ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -127,36 +87,26 @@ class BuildSpec:
     path does not read this field. Wheels stay portable by construction.
     """
 
-    # Location, relative to the package directory.
-    package_parts: tuple[str, ...]  # ("lmm",) / ("jlinalg",)
-    source_parts: tuple[str, ...]  # () / ("src",) — subdir holding the .c files
-    include_parts: tuple[tuple[str, ...], ...]  # extra -I dirs, e.g. (("include",),)
-    # Sources, by bare filename; ``lapack_sources`` is the strict-IEEE subset.
+    package_parts: tuple[str, ...]
+    source_parts: tuple[str, ...]
+    include_parts: tuple[tuple[str, ...], ...]
     sources: tuple[str, ...]
     lapack_sources: tuple[str, ...]
-    output_stem: str  # "_lmm_accel" / "_jlinalg" — EXT_SUFFIX appended at build
-    # Runtime load identity — used by _native._load_c_module and
-    # auto_recompile_c_extension when a stale/missing .so must be reimported or
-    # rebuilt. Stored rather than derived so tests can inject synthetic keys.
+    output_stem: str
     sys_module_key: str
     fallback_label: str
-    # Dev-mode-only base cflags. The wheel path never applies these.
-    dev_extra_cflags: tuple[str, ...] = ()  # ("-march=native",) / ()
-    reads_sentinel_env: bool = False  # honour JAMMA_SENTINEL_UB (accel only)
+    dev_extra_cflags: tuple[str, ...] = ()
+    reads_sentinel_env: bool = False
     # Symbols a valid, ABI-matched build always exports. Their absence means a
     # corrupt build rather than a stale one, so _load_c_module treats it as an
     # import failure and rebuilds. ABI equality is the real completeness check;
     # this is the belt-and-braces list the caller used to import by name.
     required_attrs: tuple[str, ...] = ()
-    # Libraries this target links beyond LINK_LIBS (the BGEN decoder's zlib).
     link_libs: tuple[str, ...] = ()
     language: Literal["c", "c++"] = "c"
     uses_openmp: bool = True
 
 
-# -march=native is host-specific, so portable builds must not carry it; it
-# lives in LMM_ACCEL_SPEC.dev_extra_cflags, which resolve_flags applies only
-# when dev_mode=True.
 LMM_ACCEL_SPEC = BuildSpec(
     package_parts=("lmm",),
     source_parts=(),
@@ -222,12 +172,6 @@ MATRIX_TEXT_SPEC = BuildSpec(
     uses_openmp=False,
 )
 
-# Opt-in sentinel macro for the sanitizer-workflow self-test. When
-# JAMMA_SENTINEL_UB is set, _lmm_accel.c's gated heap-OOB function
-# jamma_sentinel_oob is compiled in so ASAN can be proven to catch a real bug.
-# A -D preprocessor macro, not an -O/-f flag, so the compile-flag-literal lint
-# does not cover it; the named constant keeps it greppable. Wheel builds never
-# set the env var.
 _SENTINEL_UB_DEFINE = "-DJAMMA_SENTINEL_UB"
 
 
@@ -238,11 +182,6 @@ def _env_on(env: Mapping[str, str], name: str) -> bool:
     under PEP 517 build isolation.
     """
     return env.get(name, "").strip() not in ("", "0")
-
-
-# ---------------------------------------------------------------------------
-# BuildReport, BuildResult — the output channel and outcome of one build
-# ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -290,11 +229,6 @@ class BuildResult:
     @property
     def ok(self) -> bool:
         return self.phase == "ok"
-
-
-# ---------------------------------------------------------------------------
-# ResolvedFlags — every spec- and environment-dependent flag, resolved once
-# ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)

@@ -30,11 +30,6 @@ ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts/demonstrate_equivalence.py"
 
 
-# The report runs in about 8s standalone, but it shells out to a subprocess that
-# spins its own BLAS threads. Under the suite's `-n 3` xdist workers an unlucky
-# ordering co-schedules it with other heavy tests, oversubscribes the cores, and
-# pushes the run past the 120s default. Seed 11 hit that on three consecutive
-# weekly flaky-detect runs (#159), each a timeout rather than a tolerance failure.
 # justified: subprocess BLAS oversubscription under xdist, not slow test code (#159)
 @pytest.mark.timeout(300)
 # With the NumPy fallback forced, the report took 276 s of the 300 s under the
@@ -49,9 +44,6 @@ def test_equivalence_report_passes_all_tolerances():
     )
 
     if result.returncode != 0:
-        # The script logs heavily to stderr. Lead with the tolerance table rows
-        # so the actual failure is not buried under eigendecomp chatter; fall
-        # back to stderr only when the script died before reporting anything.
         failures = [ln.strip() for ln in result.stdout.splitlines() if "FAIL" in ln]
         detail = (
             "\n".join(failures)

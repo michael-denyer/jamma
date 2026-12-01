@@ -187,8 +187,6 @@ def run_loco(run: LocoRun, output_path: Path | None) -> LmmRunResult:
         )
 
     execution = run.execution
-    # The chromosome loop owns progress output; a per-chromosome banner would
-    # repeat once per chromosome.
     spec = LmmRunSpec(
         config=replace(config, show_progress=False),
         execution=execution,
@@ -223,10 +221,6 @@ def run_loco(run: LocoRun, output_path: Path | None) -> LmmRunResult:
         total_write_s = 0.0
 
         stack.callback(source.pairs.close)
-        # No enumerate() here. CPython's enumerate holds its previous result
-        # tuple, and through it the previous U, until the generator yields the
-        # next item, so chromosome c's eigenvectors would stay live through
-        # c+1's eigendecomposition.
         for chr_name, eigenvalues_np, U in source.pairs:
             chr_snp_indices = chromosomes[chr_name]
             logger.debug(

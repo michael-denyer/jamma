@@ -21,7 +21,6 @@ pytestmark = pytest.mark.tier0
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _SCRIPT = _REPO_ROOT / "scripts" / "check_doc_anchors.py"
 
-# alpha() is on line 4 and Beta on line 8. The tests below anchor at those.
 _MODULE = '''"""A stub module."""
 
 
@@ -54,8 +53,6 @@ def _run(tmp_path: Path, doc_body: str) -> subprocess.CompletedProcess[str]:
 
     for args in (
         ["init"],
-        # A committer identity is not configured in CI's checkout, and `add`
-        # alone does not need one; ls-files reads the index, so no commit.
         ["add", "docs/MAP.md", "src/stub.py"],
     ):
         subprocess.run(

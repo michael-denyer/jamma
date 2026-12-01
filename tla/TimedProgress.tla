@@ -2,7 +2,7 @@
 (* Copyright (c) 2026 Michael Denyer
    SPDX-License-Identifier: GPL-3.0-only
 
-   timed_progress, src/jamma/core/progress.py:142-231. Worker fn returns or
+   timed_progress, src/jamma/core/progress.py:142-222. Worker fn returns or
    raises at :191-194, publishes a result/error, notifies Event at :195-196,
    then exits. Consumer waits with a positive finite timeout at :204, polls
    at :207-215, finishes at :219-221, joins at :225-227 and reports the

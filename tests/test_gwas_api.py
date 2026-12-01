@@ -37,11 +37,10 @@ def test_gwas_basic(tmp_path: Path) -> None:
     assert result.timing.lmm_s >= 0
     assert result.timing.total_s > 0
 
-    # Check output file exists and is non-empty
     assoc_file = tmp_path / "result.assoc.txt"
     assert assoc_file.exists()
     lines = assoc_file.read_text().strip().splitlines()
-    assert len(lines) > 1  # Header + at least one data line
+    assert len(lines) > 1
 
 
 @pytest.mark.tier0
@@ -99,8 +98,7 @@ def test_gwas_loco_numpy_backend(tmp_path: Path) -> None:
     assert result.n_samples > 0
     assert result.n_snps_tested > 0
 
-    # Output file should exist and contain results
     assoc_file = tmp_path / "result.assoc.txt"
     assert assoc_file.exists()
     lines = assoc_file.read_text().strip().splitlines()
-    assert len(lines) > 1  # Header + data
+    assert len(lines) > 1

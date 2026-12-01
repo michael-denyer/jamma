@@ -25,27 +25,16 @@ from tests.fakes.assoc_files import (
 
 pytestmark = pytest.mark.tier0
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
-
-# Unique per-column sentinel values — a field-offset bug swaps columns, and
-# distinct values make swaps visible. Columns use 0.11, 0.22, 0.33, ...
 _SENTINEL_AF = 0.11
 _SENTINEL_BETA = 0.22
 _SENTINEL_SE = 0.33
-_SENTINEL_LOGL = -100.44  # negative to distinguish from positives
+_SENTINEL_LOGL = -100.44
 _SENTINEL_L_REMLE = 0.55
 _SENTINEL_L_MLE = 0.66
-_SENTINEL_P_WALD = 0.0077  # p-values distinct from other floats
+_SENTINEL_P_WALD = 0.0077
 _SENTINEL_P_LRT = 0.0088
 _SENTINEL_P_SCORE = 0.0099
-
-
-# ---------------------------------------------------------------------------
-# load_gemma_assoc
-# ---------------------------------------------------------------------------
 
 
 class TestLoadGemmaAssoc:
@@ -256,7 +245,7 @@ class TestLoadGemmaAssoc:
         assert r.p_wald == pytest.approx(_SENTINEL_P_WALD)
         assert r.p_lrt == pytest.approx(_SENTINEL_P_LRT)
         assert r.p_score == pytest.approx(_SENTINEL_P_SCORE)
-        assert r.logl_H1 is None  # all_tests (not all_tests_full)
+        assert r.logl_H1 is None
 
     def test_all_tests_full_format(self, tmp_path):
         """Parse all-tests-full format with logl_H1 column."""
@@ -373,11 +362,6 @@ class TestLoadGemmaAssoc:
             load_gemma_assoc(tmp_path / "nonexistent.assoc.txt")
 
 
-# ---------------------------------------------------------------------------
-# compare_assoc_results
-# ---------------------------------------------------------------------------
-
-
 class TestCompareAssocResults:
     """Tests for compare_assoc_results comparison logic."""
 
@@ -437,7 +421,7 @@ class TestCompareAssocResults:
         comparison = compare_assoc_results(actual, expected)
 
         assert comparison.passed is False
-        assert comparison.n_snps == 1  # reports len(actual)
+        assert comparison.n_snps == 1
         assert set(comparison.columns) == {"n_snps"}
         assert "SNP count mismatch" in comparison["n_snps"].message
         assert comparison["n_snps"].max_abs_diff == float("inf")
@@ -453,7 +437,6 @@ class TestCompareAssocResults:
 
         assert len(comparison.mismatched_snps) == 1
         assert "rs_X!=rs2" in comparison.mismatched_snps[0]
-        # The mismatched-ID list must force overall failure even if values match
         assert comparison.passed is False
 
     def test_score_test_with_real_difference_fails(self):
@@ -467,7 +450,6 @@ class TestCompareAssocResults:
                 p_score=0.05,
             ),
         ]
-        # Large p_score difference (50x): way beyond any reasonable tolerance
         expected = [
             _make_assoc(
                 rs="rs1",
@@ -517,7 +499,6 @@ class TestCompareAssocResults:
                 l_mle=0.8,
             ),
         ]
-        # Large p_lrt difference (25x): way beyond p_lrt_rtol (5e-3)
         expected = [
             _make_assoc(
                 rs="rs1",
@@ -573,7 +554,6 @@ class TestCompareAssocResults:
                 logl_H1=-100.0,
             ),
         ]
-        # Large p_score difference
         expected = [
             _make_assoc(
                 rs="rs1",
@@ -618,11 +598,9 @@ class TestCompareAssocResults:
         actual = [_make_assoc(rs="rs1", beta=0.55)]
         expected = [_make_assoc(rs="rs1", beta=0.5)]
 
-        # Default beta_rtol (1e-2) should fail (10% diff)
         default_result = compare_assoc_results(actual, expected)
         assert default_result["beta"].passed is False
 
-        # Relaxed config should pass
         relaxed = ToleranceConfig.relaxed()
         relaxed_result = compare_assoc_results(actual, expected, config=relaxed)
         assert relaxed_result["beta"].passed is True
@@ -847,8 +825,6 @@ class TestCompareAssocResults:
 
     def test_lambda_boundary_partial_in_all_tests(self):
         """Partial boundary lambda values: boundary excluded, rest compared."""
-        # All-tests mode to exercise the boundary branches at compare.py:729-753.
-        # Three SNPs: one at lower boundary (1e-5), two non-boundary (0.5).
         actual = [
             _make_assoc(
                 rs="rs1",
@@ -885,16 +861,12 @@ class TestCompareAssocResults:
         comparison = compare_assoc_results(actual, expected)
 
         assert comparison.passed is True
-        # Partial-boundary branch emits "excluding N boundary values"
         assert "excluding 1 matching boundary values" in comparison["l_remle"].message
         assert "l_mle" in comparison.columns
         assert "excluding 1 matching boundary values" in comparison["l_mle"].message
 
     def test_lambda_boundary_l_mle_upper_bound(self):
-        """l_mle at upper boundary (>= 1e4) is excluded but l_remle is not."""
-        # Upper bound applies only to l_mle (MLE), not l_remle (REML).
-        # This exercises the MLE-specific upper-bound check at compare.py:762-768.
-        # Use two SNPs so the excluded one can be filtered while the other is compared.
+        """compare_assoc_results exempts matching upper-bound MLE estimates."""
         actual = [
             _make_assoc(
                 rs="rs1", l_remle=0.5, l_mle=1e5, p_wald=0.01, p_lrt=0.02, p_score=0.05
@@ -915,7 +887,6 @@ class TestCompareAssocResults:
         comparison = compare_assoc_results(actual, expected)
 
         assert comparison.passed is True
-        # l_mle had one boundary value excluded; l_remle had none
         assert "l_mle" in comparison.columns
         assert "excluding 1 matching boundary values" in comparison["l_mle"].message
         assert "boundary" not in comparison["l_remle"].message.lower()

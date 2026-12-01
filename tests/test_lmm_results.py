@@ -18,10 +18,6 @@ from jamma.validation import load_gemma_assoc
 from tests.builders import make_runner_synthetic_data
 from tests.support import requires_c
 
-# ---------------------------------------------------------------------------
-# Lambda boundary diagnostic tests (REGR-03)
-# ---------------------------------------------------------------------------
-
 
 @pytest.mark.tier0
 class TestLambdaBoundaryDiagnostics:
@@ -64,8 +60,8 @@ class TestLambdaBoundaryDiagnostics:
         n_at_lmin, n_at_lmax = _count_lambda_boundary_hits(
             mode=MODE_SPECS[4], arrays=arrays, l_min=1e-5, l_max=1e5
         )
-        assert n_at_lmin == 1  # one REML lambda at l_min
-        assert n_at_lmax == 1  # one MLE lambda at l_max
+        assert n_at_lmin == 1
+        assert n_at_lmax == 1
 
     def test_empty_array_returns_zeros(self):
         """Empty lambda arrays return (0, 0) without error."""
@@ -81,24 +77,19 @@ class TestLambdaBoundaryDiagnostics:
         """_log_lambda_boundary_warning with lower-bound hits does not raise."""
         from jamma.lmm.chunk_runner_numpy import _log_lambda_boundary_warning
 
-        _log_lambda_boundary_warning(3, 0, 1e-5, 1e5)  # should not raise
+        _log_lambda_boundary_warning(3, 0, 1e-5, 1e5)
 
     def test_warning_upper_bound_does_not_crash(self):
         """_log_lambda_boundary_warning with upper-bound hits does not raise."""
         from jamma.lmm.chunk_runner_numpy import _log_lambda_boundary_warning
 
-        _log_lambda_boundary_warning(0, 2, 1e-5, 1e5)  # should not raise
+        _log_lambda_boundary_warning(0, 2, 1e-5, 1e5)
 
     def test_warning_no_hits_is_noop(self):
         """_log_lambda_boundary_warning with zero counts is a no-op."""
         from jamma.lmm.chunk_runner_numpy import _log_lambda_boundary_warning
 
-        _log_lambda_boundary_warning(0, 0, 1e-5, 1e5)  # should not raise
-
-
-# ---------------------------------------------------------------------------
-# Output path streaming tests (65-03)
-# ---------------------------------------------------------------------------
+        _log_lambda_boundary_warning(0, 0, 1e-5, 1e5)
 
 
 @pytest.mark.tier1
@@ -120,16 +111,13 @@ def test_output_path_streaming_matches_inmemory(lmm_mode, tmp_path):
         ),
     }
 
-    # In-memory run
     result_mem = run_lmm_association_numpy(kinship=kinship.copy(), **common_kwargs)
 
-    # Streaming run
     output_file = tmp_path / f"streamed_mode{lmm_mode}.assoc.txt"
     result_disk = run_lmm_association_numpy(
         kinship=kinship.copy(), output_path=output_file, **common_kwargs
     )
 
-    # Streaming result has empty associations but populated metadata
     assert result_disk.associations == [], (
         "Streaming mode should return empty associations"
     )
@@ -137,7 +125,6 @@ def test_output_path_streaming_matches_inmemory(lmm_mode, tmp_path):
         f"n_tested mismatch: {result_disk.n_tested} vs {len(result_mem.associations)}"
     )
 
-    # PVE and PVE SE should match
     assert result_disk.pve is not None
     assert result_mem.pve is not None
     np.testing.assert_allclose(
@@ -157,7 +144,6 @@ def test_output_path_streaming_matches_inmemory(lmm_mode, tmp_path):
             err_msg="PVE SE mismatch between streaming and in-memory",
         )
 
-    # Load streamed file and compare p-values
     assert output_file.exists(), f"Streamed output file not created: {output_file}"
     disk_results = load_gemma_assoc(output_file)
     assert len(disk_results) == len(result_mem.associations), (
@@ -165,9 +151,6 @@ def test_output_path_streaming_matches_inmemory(lmm_mode, tmp_path):
         f"expected {len(result_mem.associations)}"
     )
 
-    # Compare SNP identifiers and p-values.
-    # Text serialization loses ~7 digits of precision (%.6g format), so
-    # use rtol=1e-6 for file-round-tripped values.
     file_rtol = 1e-6
     for r_mem, r_disk in zip(result_mem.associations, disk_results, strict=True):
         assert r_mem.rs == r_disk.rs, f"SNP order mismatch: {r_mem.rs} vs {r_disk.rs}"
@@ -213,7 +196,6 @@ def test_output_path_streaming_all_filtered(tmp_path):
     genotypes, phenotypes, kinship, snp_info = make_runner_synthetic_data()
     output_file = tmp_path / "filtered.assoc.txt"
 
-    # Constant genotypes fail the polymorphism check, so nothing survives.
     result = run_lmm_association_numpy(
         genotypes=np.full_like(genotypes, 2.0),
         phenotypes=phenotypes,
@@ -230,11 +212,6 @@ def test_output_path_streaming_all_filtered(tmp_path):
 
     assert result.associations == []
     assert result.pve is None, "PVE should be None when no SNPs pass filter"
-
-
-# ---------------------------------------------------------------------------
-# Error message differentiation tests (68-02)
-# ---------------------------------------------------------------------------
 
 
 def _tiny_invariants(n_cvt: int, lmm_mode: LmmMode, n_samples: int = 8):

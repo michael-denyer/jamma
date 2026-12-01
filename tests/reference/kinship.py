@@ -71,7 +71,7 @@ def _filter_snps(
     n_filtered = int(np.sum(snp_mask))
 
     if n_filtered == 0:
-        return genotypes[:, :0], 0, n_snps  # Empty array
+        return genotypes[:, :0], 0, n_snps
 
     return genotypes[:, snp_mask], n_filtered, n_snps
 
@@ -128,8 +128,6 @@ def _compute_kinship_inmemory(
         )
 
     if check_memory:
-        # Kinship phase only: the accumulator plus the float64 genotype matrix.
-        # Callers that eigendecompose are gated by eigendecompose_kinship.
         required_gb = array_gb(n_samples, n_samples) + array_gb(n_samples, n_snps)
         memory.require(
             required_gb,

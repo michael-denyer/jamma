@@ -61,11 +61,6 @@ def _assert_orthogonality(
     return float(norm_off)
 
 
-# ---------------------------------------------------------------------------
-# Helper: generate random symmetric positive semi-definite matrix
-# ---------------------------------------------------------------------------
-
-
 def _random_spd(N: int, rng: np.random.Generator) -> np.ndarray:
     """Generate a random symmetric positive semi-definite matrix.
 

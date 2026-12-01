@@ -36,7 +36,6 @@ class TestHardwareContext:
     def test_hardware_context_types(self, get_hardware_context):
         """All values are JSON-serializable types."""
         ctx = get_hardware_context()
-        # Should not raise
         json.dumps(ctx)
 
     def test_hardware_context_cpu_model_nonempty(self, get_hardware_context):

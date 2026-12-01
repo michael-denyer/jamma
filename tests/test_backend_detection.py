@@ -29,14 +29,9 @@ def test_import_jamma_succeeds():
     assert hasattr(jamma, "__version__")
 
 
-# A machine with room for anything the small shapes below price, and one with
-# effectively none. Pinning the read lets the real ``memory.fits`` drive the
-# batch-versus-streaming decision.
 AMPLE_GB = 1000.0
 SCARCE_GB = 0.001
 
-# Shapes whose real price straddles AMPLE_GB: 100 samples x 1000 SNPs costs
-# well under a GB, 200k x 1M holds 1.6TB of genotypes alone.
 FITS_SHAPE = (100, 1000)
 OVERFLOWS_SHAPE = (200_000, 1_000_000)
 
@@ -48,8 +43,6 @@ def _pin_ram(available_gb: float):
 
 class TestExecutionMode:
     """Tests for ExecutionPlan and plan_association mode selection."""
-
-    # -- Auto selection --
 
     @requires_c
     def test_auto_c_ext_memory_sufficient_returns_numpy_batch(self):
@@ -97,8 +90,6 @@ class TestExecutionMode:
             plan = _select_mode(*OVERFLOWS_SHAPE)
         assert plan.mode == "streaming"
 
-    # -- Explicit backend selection --
-
     @requires_c
     def test_explicit_numpy_returns_numpy_batch(self):
         """explicit 'numpy' -> numpy-batch regardless of memory."""
@@ -112,8 +103,6 @@ class TestExecutionMode:
 
         config = PipelineConfig(bfile=Path("/tmp/test"), backend="numpy")
         assert config.backend == "numpy"
-
-    # -- Compound backend requests --
 
     @requires_c
     def test_explicit_numpy_streaming_returns_numpy_streaming(self):
@@ -147,8 +136,6 @@ class TestExecutionMode:
         assert result.n_snps_tested == 500
         assert result.assoc_path.exists()
 
-    # -- Input validation --
-
     def test_invalid_requested_backend_raises(self):
         """Unknown requested backend raises ValueError."""
         with pytest.raises(ValueError, match="Unknown backend"):
@@ -158,8 +145,6 @@ class TestExecutionMode:
         """Requesting 'jax' backend raises ValueError (removed backend)."""
         with pytest.raises(ValueError, match="Unknown backend"):
             _select_mode(100, 1000, backend="jax")  # type: ignore[bad-argument-type]
-
-    # -- ExecutionPlan invariants --
 
     def test_runner_name_property(self):
         """ExecutionPlan.runner_name returns 'numpy-{mode}'."""
@@ -202,16 +187,12 @@ class TestExecutionMode:
     @requires_c
     def test_plan_reevaluation_mode_change_allowed(self):
         """Mode change (same backend) during re-evaluation is allowed."""
-        # The same shape planned twice on a machine that lost its memory
-        # between the calls: numpy-batch first, numpy-streaming second.
         with _pin_ram(AMPLE_GB):
             plan1 = _select_mode(*FITS_SHAPE)
         with _pin_ram(SCARCE_GB):
             plan2 = _select_mode(*FITS_SHAPE)
         assert plan1.mode == "batch"
         assert plan2.mode == "streaming"
-
-    # -- n_cvt-aware selection --
 
     @requires_c
     def test_batch_quote_prices_the_selected_dispatch_path(self):
@@ -245,7 +226,7 @@ class TestExecutionMode:
         assert bare.price(eigen=None).association_gb == pytest.approx(
             array_gb(n_samples, n_samples)
             + array_gb(n_samples, n_snps)
-            + array_gb(n_samples, min(chunks.chunk_size, n_snps))  # the read's copy
+            + array_gb(n_samples, min(chunks.chunk_size, n_snps))
             + chunks.n_buffers * array_gb(n_samples, chunks.chunk_size)
         )
 
@@ -255,9 +236,7 @@ class TestExecutionMode:
             plan_n_cvt4 = _select_mode(1000, 10000, n_cvt=4)
             plan_n_cvt1 = _select_mode(1000, 10000, n_cvt=1)
 
-        # n_cvt=4 without C general -> falls through to numpy-batch fallback
         assert plan_n_cvt4.mode == "batch"
-        # n_cvt=1 still uses numpy-batch (C extension handles n_cvt=1)
         assert plan_n_cvt1.mode == "batch"
 
     @requires_c

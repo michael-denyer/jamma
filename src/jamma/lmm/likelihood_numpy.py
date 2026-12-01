@@ -26,14 +26,7 @@ from jamma.lmm.reml_score import (
 )
 from jamma.lmm.uab import _batch_compute_pab_varying_numpy, _fill_pab_recursion
 
-# The objective handed to the golden-section refinement: per-SNP log-lambdas
-# (n_snps,) in, per-SNP log-likelihoods (n_snps,) out.
 _BatchLoglFn = Callable[[np.ndarray], np.ndarray]
-
-
-# ---------------------------------------------------------------------------
-# Likelihood finishers
-# ---------------------------------------------------------------------------
 
 
 def _logl_const(m: int) -> float:
@@ -117,11 +110,6 @@ def _mle_logl(Pab: np.ndarray, logdet_h: np.ndarray, n: int) -> np.ndarray:
     return _logl_const(n) - 0.5 * logdet_h - 0.5 * n * np.log(_guarded_p_yy(Pab))
 
 
-# ---------------------------------------------------------------------------
-# Pab at per-SNP lambdas and on the shared grid
-# ---------------------------------------------------------------------------
-
-
 def _batch_pab_at_lambda_numpy(
     n_cvt: int,
     lambda_vals: np.ndarray,
@@ -173,16 +161,10 @@ def _batch_grid_pab_numpy(
     Hi_eval_grid = 1.0 / v_temp
     logdet_h = np.sum(np.log(np.abs(v_temp)), axis=1)
 
-    # Row 0 as one BLAS gemm: contract n_samples -> (n_grid, n_snps, n_index).
     Pab = np.zeros((n_grid, n_snps, n_cvt + 2, n_index), dtype=np.float64)
     Pab[:, :, 0, :] = np.tensordot(Hi_eval_grid, Uab_batch, axes=([1], [1]))
     _fill_pab_recursion(Pab, table, n_cvt)
     return Pab, logdet_h[:, None]
-
-
-# ---------------------------------------------------------------------------
-# Golden section optimizer
-# ---------------------------------------------------------------------------
 
 
 def _batch_golden_section_bracket_numpy(
@@ -217,16 +199,15 @@ def _batch_golden_section_bracket_numpy(
         optimal log-lambda, the coarse grid bracket it was refined from, and
         whether the refined bracket left both coarse endpoints.
     """
-    phi = 0.6180339887498949  # golden ratio - 1
+    phi = 0.6180339887498949
 
-    # Find best grid point per SNP and bracket
     safe_logls = np.where(np.isnan(grid_logls), -np.inf, grid_logls)
-    best_idx = np.argmax(safe_logls, axis=0)  # (n_snps,)
+    best_idx = np.argmax(safe_logls, axis=0)
     idx_low = np.maximum(best_idx - 1, 0)
     idx_high = np.minimum(best_idx + 1, len(log_lambdas) - 1)
 
-    a = log_lambdas[idx_low]  # (n_snps,)
-    b = log_lambdas[idx_high]  # (n_snps,)
+    a = log_lambdas[idx_low]
+    b = log_lambdas[idx_high]
     coarse_a = a.copy()
     coarse_b = b.copy()
 
@@ -234,15 +215,13 @@ def _batch_golden_section_bracket_numpy(
         vals = compute_batch_fn(log_lams)
         return np.where(np.isnan(vals), -np.inf, vals)
 
-    # Initial probe points
     c = b - phi * (b - a)
     d = a + phi * (b - a)
     fc = _safe_eval(c)
     fd = _safe_eval(d)
 
-    # Golden section iterations (Python for loop, vectorized over SNPs)
     for _ in range(n_iter):
-        keep_left = fc > fd  # (n_snps,) boolean
+        keep_left = fc > fd
 
         new_a = np.where(keep_left, a, c)
         new_b = np.where(keep_left, d, b)
@@ -255,8 +234,6 @@ def _batch_golden_section_bracket_numpy(
 
         a, b, c, d, fc, fd = new_a, new_b, new_c, new_d, new_fc, new_fd
 
-    # A bracket that still touches a coarse endpoint can be monotone.
-    # Refine every enclosed peak, independent of likelihood rounding.
     interior = (a > coarse_a) & (b < coarse_b)
     return (a + b) / 2.0, coarse_a, coarse_b, interior
 
@@ -299,7 +276,6 @@ def golden_section_optimize_lambda_numpy(
     df = eigenvalues.shape[0] - n_cvt - 1
     logdet_iab = _logdet_diag(Iab_batch)
 
-    # Stage 1: Coarse grid search
     grid_logls = _reml_logl(
         *_batch_grid_pab_numpy(n_cvt, np.exp(log_lambdas), eigenvalues, Uab_batch),
         logdet_iab,
@@ -312,7 +288,6 @@ def golden_section_optimize_lambda_numpy(
         )
         return _reml_logl(Pab, logdet_h, logdet_iab, df), Pab
 
-    # Stage 2: Golden section refinement, then one evaluation at the optimum.
     log_opt, coarse_a, coarse_b, interior = _batch_golden_section_bracket_numpy(
         lambda log_lams: reml_at(log_lams)[0], grid_logls, log_lambdas, n_iter
     )
@@ -325,8 +300,6 @@ def golden_section_optimize_lambda_numpy(
             n_cvt, values, eigenvalues, Uab_batch[indices]
         ),
     )
-    # A SNP whose likelihood is NaN at every grid point reports l_min, as the
-    # C refiners do for a fully degenerate SNP.
     log_opt = np.where(np.all(np.isnan(grid_logls), axis=0), log_lambdas[0], log_opt)
     opt_logls, Pab_final = reml_at(log_opt)
     return np.exp(log_opt), opt_logls, Pab_final
@@ -364,7 +337,6 @@ def golden_section_optimize_lambda_mle_numpy(
     log_lambdas = np.linspace(np.log(l_min), np.log(l_max), n_grid)
     n = eigenvalues.shape[0]
 
-    # Stage 1: Coarse grid search
     grid_logls = _mle_logl(
         *_batch_grid_pab_numpy(n_cvt, np.exp(log_lambdas), eigenvalues, Uab_batch),
         n,
@@ -378,7 +350,6 @@ def golden_section_optimize_lambda_mle_numpy(
             n,
         )
 
-    # Stage 2: Golden section refinement, then one evaluation at the optimum.
     log_opt, coarse_a, coarse_b, interior = _batch_golden_section_bracket_numpy(
         mle_at, grid_logls, log_lambdas, n_iter
     )

@@ -34,8 +34,6 @@ def _beta_se_from_pab(
     Returns:
         Tuple of (beta, se, is_valid) each shape (n_snps,).
     """
-    # Match the native statistic when the fitted Schur complement lost
-    # positive semidefiniteness in a nearly exact fit.
     is_valid = (P_XX > 0) & (Px_YY >= 0)
     safe_P_XX = np.where(is_valid, P_XX, 1.0)
 
@@ -44,8 +42,6 @@ def _beta_se_from_pab(
         tau = df / Px_YY
         variance = 1.0 / (tau * safe_P_XX)
         se = np.where(is_valid, np.sqrt(variance), np.nan)
-        # The square root can be representable even when its square, or
-        # the reciprocal of its square, has gone out of range.
         rescale = is_valid & (
             (variance < np.finfo(float).tiny) | ~np.isfinite(variance)
         )
@@ -166,21 +162,17 @@ def batch_calc_score_stats_numpy(
     idx_yy = table.idx_yy
     df = n_samples - n_cvt - 1
 
-    # Batch Pab with shared null Hi_eval
     with np.errstate(over="ignore"):
         Pab_batch = batch_compute_pab_numpy(n_cvt, Hi_eval_null, Uab_batch)
 
-    # Score test: extract at level n_cvt (covariates only, NOT genotype)
     P_yy = Pab_batch[:, n_cvt, idx_yy]
     P_yy = replace_zero_p_yy(P_yy)
     P_xx = Pab_batch[:, n_cvt, idx_xx]
     P_xy = Pab_batch[:, n_cvt, idx_xy]
 
-    # Px_yy for beta/se computation
     Px_yy = Pab_batch[:, n_cvt + 1, idx_yy]
     overflow = np.isneginf(Px_yy) & (P_xx > 0) & np.isfinite(P_yy)
     if np.any(overflow):
-        # The Schur update squared P_xy before dividing by P_xx.
         with np.errstate(over="ignore"):
             projection = P_xy[overflow] / np.sqrt(P_xx[overflow])
             Px_yy[overflow] = P_yy[overflow] - projection * projection
@@ -188,7 +180,6 @@ def batch_calc_score_stats_numpy(
 
     beta, se, is_valid = _beta_se_from_pab(P_xx, P_xy, Px_yy, df)
 
-    # Score F-statistic: F = n * P_xy^2 / (P_yy * P_xx)
     valid = is_valid & (P_yy > 0) & np.isfinite(P_yy) & np.isfinite(P_xx)
     with np.errstate(over="ignore", under="ignore", invalid="ignore", divide="ignore"):
         numerator = n_samples * (P_xy * P_xy)
@@ -228,6 +219,5 @@ def batch_lrt_pvalues_numpy(
     lrt_stats = 2.0 * (logls_mle - logl_H0)
     lrt_stats = np.maximum(lrt_stats, 0.0)
     p_lrts = chi2_sf_batch(lrt_stats)
-    # Propagate NaN from MLE optimization failures (degenerate SNPs)
     p_lrts = np.where(np.isnan(logls_mle), np.nan, p_lrts)
     return p_lrts

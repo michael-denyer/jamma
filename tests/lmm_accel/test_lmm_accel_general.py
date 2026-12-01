@@ -53,7 +53,6 @@ def test_general_ncvt_workspace_lifecycle(synthetic_covariate_data_ncvt2):
     r1 = accel.require().compute_lmm_chunk_c(ws, utg_t[:mid], 1)
     assert r1["lambdas"].shape == (mid,)
 
-    # Reuse the same workspace for the second chunk.
     r2 = accel.require().compute_lmm_chunk_c(ws, utg_t[mid:], 1)
     assert r2["lambdas"].shape == (n_snps - mid,)
 
@@ -223,9 +222,6 @@ def test_general_ncvt_degenerate_snps(synthetic_covariate_data_ncvt2):
     """C-GEN-06: Constant genotypes produce NaN beta/se/p-value for n_cvt>1."""
     data = synthetic_covariate_data_ncvt2
 
-    # A constant genotype rotates to an all-zero UtG column, which drives xx to
-    # zero and so P_XX to zero. Zeroing the row is how the fused kernel, which
-    # builds Uab from UtG itself, is given a degenerate SNP.
     utg_t = data.utg_t.copy()
     utg_t[[0, 2]] = 0.0
 

@@ -40,7 +40,7 @@ class TestIncrementalAssocWriter:
         output_path = tmp_path / "test.assoc.txt"
 
         with IncrementalAssocWriter(output_path, MODE_SPECS[1]):
-            pass  # Just open and close
+            pass
 
         content = output_path.read_text()
         assert content.startswith("chr\trs\tps\tn_miss")
@@ -56,7 +56,7 @@ class TestIncrementalAssocWriter:
 
         content = output_path.read_text()
         lines = content.strip().split("\n")
-        assert len(lines) == 2  # Header + 1 result
+        assert len(lines) == 2
         assert "rs12345" in lines[1]
         assert writer.count == 1
 
@@ -69,7 +69,7 @@ class TestIncrementalAssocWriter:
 
         content = output_path.read_text()
         lines = content.strip().split("\n")
-        assert len(lines) == 11  # Header + 10 results
+        assert len(lines) == 11
         assert writer.count == 10
 
     def test_write_arrays_batch_method(
@@ -106,10 +106,8 @@ class TestIncrementalAssocWriter:
 
             open_handle(writer).flush = counting_flush
             writer.write_arrays_batch(*sample_results.as_call_args())
-            # Count flushes only during write_arrays_batch, not __exit__
             batch_flush_count = flush_count
 
-        # Constant flush count per batch (tell + explicit), not N per-SNP
         n = len(sample_results)
         assert batch_flush_count <= 2, f"Expected <=2 flushes, got {batch_flush_count}"
         assert batch_flush_count < n, (
@@ -131,9 +129,8 @@ class TestIncrementalAssocWriter:
             )
 
         assert writer.count == 0
-        # File should only contain header
         lines = output_path.read_text().strip().split("\n")
-        assert len(lines) == 1  # Header only
+        assert len(lines) == 1
 
     def test_creates_parent_directories(
         self, tmp_path: Path, sample_result: SampleBatch
@@ -161,7 +158,6 @@ class TestIncrementalAssocWriter:
             with _inject_write_failure(writer, message="Disk full", fail_on=1):
                 with patch("jamma.lmm.assoc_output.time.sleep") as mock_sleep:
                     writer.write_arrays_batch(*sample_result.as_call_args())
-                    # Should have slept once with 0.1s (first retry backoff)
                     mock_sleep.assert_called_once_with(0.1)
 
         assert writer.count == 1
@@ -186,8 +182,6 @@ class TestIncrementalAssocWriter:
         """Non-OSError exceptions propagate immediately without retries."""
         output_path = tmp_path / "test.assoc.txt"
 
-        # float(None) raises TypeError while the row is formatted, before any
-        # bytes are written: a non-OSError formatting failure.
         b = sample_result
         arrays = {**b.arrays, "betas": np.array([None] * len(b))}
 
@@ -198,7 +192,6 @@ class TestIncrementalAssocWriter:
                         b.snp_indices, b.snp_info, b.afs, b.miss_counts, arrays
                     )
 
-            # time.sleep should NOT have been called
             mock_sleep.assert_not_called()
 
     def test_cleanup_on_context_exit_with_error(
@@ -276,7 +269,6 @@ class TestIncrementalAssocWriter:
 
         assert writer.count == len(sample_results)
 
-        # Verify file content is complete and not duplicated
         lines = output_path.read_text().strip().split("\n")
         assert len(lines) == 1 + len(sample_results), (
             f"Expected header + {len(sample_results)} results, got {len(lines)} lines"
@@ -308,7 +300,6 @@ class TestIncrementalAssocWriter:
                     mock_sleep.assert_called_once_with(0.1)
 
         assert writer.count == 1
-        # Verify file has header + 1 result
         lines = output_path.read_text().strip().split("\n")
         assert len(lines) == 2
 
@@ -334,7 +325,6 @@ class TestIncrementalAssocWriter:
                     ):
                         writer.write_arrays_batch(*sample_result.as_call_args())
 
-            # No retry sleeps should have occurred
             mock_sleep.assert_not_called()
 
         assert sorted(p.name for p in tmp_path.iterdir()) == []
@@ -353,17 +343,14 @@ class TestIncrementalAssocWriter:
         with patch("jamma.lmm.assoc_output.time.sleep"):
             with pytest.raises(OSError):
                 with IncrementalAssocWriter(output_path, MODE_SPECS[1]) as writer:
-                    # Write first result successfully
                     writer.write_arrays_batch(
                         *sample_results.slice_one(0).as_call_args()
                     )
                     assert writer.count == 1
 
-                    # Now make all subsequent writes fail permanently
                     with _inject_write_failure(
                         writer, message="Disk full", always=True
                     ):
-                        # This should fail after retries and clean up
                         writer.write_arrays_batch(
                             *sample_results.slice_one(1).as_call_args()
                         )
@@ -474,7 +461,6 @@ class TestIncrementalAssocWriter:
 
             with patch("jamma.lmm.assoc_output.time.sleep") as mock_sleep:
                 writer.write_arrays_batch(*sample_result.as_call_args())
-                # Should have slept once with first retry backoff delay
                 mock_sleep.assert_called_once_with(0.1)
 
         assert writer.count == 1
@@ -498,7 +484,6 @@ class TestIncrementalAssocWriter:
                     original_write = open_handle(writer).write
 
                     def eperm_write(data):
-                        # Only fail on data lines (which contain tabs), not the header
                         if "\t" in data:
                             err = OSError("Operation not permitted")
                             err.errno = errno.EPERM
@@ -507,7 +492,6 @@ class TestIncrementalAssocWriter:
 
                     open_handle(writer).write = eperm_write
 
-                    # Also make seek fail to trigger _cleanup_partial
                     def failing_seek(cookie: int, whence: int = 0) -> int:
                         raise OSError("Seek failed")
 
@@ -574,12 +558,10 @@ class TestIncrementalAssocWriter:
 
                 def debris_then_succeed(data: str) -> int:
                     nonlocal data_attempts
-                    if "\t" not in data:  # header, not a result line
+                    if "\t" not in data:
                         return original_write(data)
                     data_attempts += 1
                     if data_attempts == 1:
-                        # Longer than the real line, so a missing truncate
-                        # leaves a tail behind that overwriting cannot cover.
                         original_write(debris)
                         raise OSError(errno.EIO, "I/O error")
                     return original_write(data)
@@ -761,7 +743,7 @@ class TestAssocPublication:
                 with IncrementalAssocWriter(destination, MODE_SPECS[1]) as writer:
                     writer.write_arrays_batch(*sample_result.as_call_args())
                     raise error()
-        del writer  # Cleanup on finalization must not undo retention either.
+        del writer
 
         recovered = [p for p in tmp_path.iterdir() if p.is_file() and p != destination]
         assert len(recovered) == 1
@@ -784,7 +766,7 @@ class TestAssocPublication:
             with IncrementalAssocWriter(destination, spec) as writer:
                 with contextlib.suppress(IndexError):
                     writer.write_arrays_batch(
-                        snp_indices=np.array([99]),  # out of bounds for snp_info
+                        snp_indices=np.array([99]),
                         snp_info=snp_info,
                         afs=np.array([0.2]),
                         miss_counts=np.array([0]),

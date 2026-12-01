@@ -43,7 +43,6 @@ def test_shutdown_interrupt_waits_for_borrowed_matrix(tmp_path: Path) -> None:
                     ) in {"concurrent.futures.thread", "jamma.core.thread_pool"}:
                         os.kill(os.getpid(), signal.SIGINT)
                         signal_sent.set()
-                        # Keep the borrow live until the writer has handled SIGINT.
                         time.sleep(0.2)
                         return
                     frame = frame.f_back

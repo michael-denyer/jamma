@@ -24,21 +24,14 @@ from jamma._build_support.build_models import LMM_ACCEL_SOURCES
 
 _LMM_DIR = Path(__file__).resolve().parents[1] / "src/jamma/lmm"
 
-#: The header that owns ``#include <Python.h>`` for the accelerator.
 _PYTHON_OWNER = '#include "_lmm_support.h"'
 
-#: The accelerator family units, read from the build manifest rather than
-#: copied. A new ``_lmm_accel_*.c`` added to ``LMM_ACCEL_SOURCES`` is covered
-#: by these guards the moment it can reach a build, so a unit cannot ship
-#: outside the include-order and NumPy-C-API checks.
 _ACCEL_UNITS: tuple[str, ...] = tuple(
     name for name in LMM_ACCEL_SOURCES if name.startswith("_lmm_accel")
 )
 
-#: The unit that registers the module and owns ``import_array()``.
 _MODULE_UNIT = "_lmm_accel.c"
 
-#: The family units that must borrow the module unit's C-API pointer.
 _FAMILY_UNITS: tuple[str, ...] = tuple(n for n in _ACCEL_UNITS if n != _MODULE_UNIT)
 
 _INCLUDE = re.compile(r'^\s*#\s*include\s+([<"][^>"]+[>"])', re.MULTILINE)

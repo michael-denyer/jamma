@@ -36,13 +36,8 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 _SCRIPT_DIR = _REPO_ROOT / "scripts"
 _MANIFEST = _REPO_ROOT / "tests" / "fixtures" / "MANIFEST.toml"
 
-# Rows with %ROOT% paths, %OUTDIR% paths, no -outdir, and the one row GEMMA
-# runs from inside its fixture directory. The LOCO rows end in a digit and stay
-# out: they need the JAMMA kinship step first.
 _ONLY = "gemma_*[!0-9]"
 
-# Records where it started and what it was called with. Like GEMMA, it writes
-# to ./output when the command names no -outdir.
 _GEMMA_STAND_IN_C = """
 #include <stdio.h>
 #include <stdlib.h>
@@ -79,7 +74,7 @@ class LocalRun(NamedTuple):
     """One run of the generator's local runner, keyed by output prefix."""
 
     outroot: Path
-    started_in: dict[str, Path]  # relative to outroot
+    started_in: dict[str, Path]
     command: dict[str, str]
 
 
@@ -116,8 +111,6 @@ def local_run(
         ],
         check=True,
         cwd=_REPO_ROOT,
-        # The script reads the manifest through `uv run`. Without UV_NO_SYNC
-        # that would re-sync the environment the suite is running in.
         env={**os.environ, "ARGV_RECORD": str(record), "UV_NO_SYNC": "1"},
     )
     run = LocalRun(outroot, {}, {})
@@ -191,7 +184,7 @@ def test_a_gemma_path_relative_to_the_caller_still_runs(
             "--gemma-path",
             f"./{gemma_stand_in.name}",
             "--only",
-            "gemma_[ls][rc]*",  # gemma_lrt and gemma_score: both workdir shapes
+            "gemma_[ls][rc]*",
             "--outroot",
             str(outroot),
         ],

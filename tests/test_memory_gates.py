@@ -160,11 +160,8 @@ class TestBatchPreflightPricesItsDispatchPath:
         """
         import numpy as np
 
-        # Use a real 3-column covariate file so n_cvt=3 reaches the
-        # preflight through the normal pipeline code path.
         bfile = SYNTHETIC.bfile
 
-        # Read sample count from .fam to build a matching covariate file.
         fam_path = bfile.with_suffix(".fam")
         n_samples = sum(1 for _ in fam_path.open())
 
@@ -174,8 +171,6 @@ class TestBatchPreflightPricesItsDispatchPath:
 
         with tempfile.TemporaryDirectory() as tmpdir:
             cov_path = Path(tmpdir) / "covariates.txt"
-            # GEMMA-format covariates: intercept column + 2 real covariates
-            # (total 3 columns → n_cvt = 3).
             rng = np.random.default_rng(0)
             cov_data = np.column_stack(
                 [
@@ -190,7 +185,7 @@ class TestBatchPreflightPricesItsDispatchPath:
                 bfile=bfile,
                 covariate_file=cov_path,
                 check_memory=True,
-                backend="numpy",  # force batch branch, not streaming
+                backend="numpy",
                 output_dir=Path(tmpdir),
                 show_progress=False,
             )
@@ -221,7 +216,7 @@ class TestBatchPreflightPricesItsDispatchPath:
 
         n_samples = 100
         n_snps = 20
-        expected_n_cvt = 4  # 3 real covariates + intercept column
+        expected_n_cvt = 4
 
         rng = np.random.default_rng(0)
         genotypes = rng.normal(size=(n_samples, n_snps)).astype(np.float64)
@@ -230,8 +225,6 @@ class TestBatchPreflightPricesItsDispatchPath:
         covariates = np.column_stack(
             [np.ones(n_samples)] + [rng.normal(size=n_samples) for _ in range(3)]
         ).astype(np.float64)
-        # snp_info is not touched before planning, so an empty list is
-        # safe: the sentinel raises before any iteration.
         snp_info: list = []
         plans: list[ExecutableAssociationPlan] = []
 
@@ -344,8 +337,6 @@ class TestNumpyFallbackKinshipMemory:
     per-call scratch at these sizes and scales with nothing in the estimate.
     """
 
-    # Python object headers on the transient arrays. Measured at 1416 bytes and
-    # flat in n; the budget it guards is expressed in GB.
     _HEADER_SLACK_BYTES = 64 << 10
 
     @staticmethod
@@ -372,7 +363,7 @@ class TestNumpyFallbackKinshipMemory:
 
         K = np.zeros((n, n))
         X = np.ascontiguousarray(np.random.default_rng(1).standard_normal((n, batch)))
-        accumulate_kinship(K, X)  # warm BLAS so its one-time state is excluded
+        accumulate_kinship(K, X)
 
         gc.collect()
         tracemalloc.start()

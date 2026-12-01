@@ -20,10 +20,6 @@ pytestmark = pytest.mark.tier0
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _WORKFLOWS_DIR = _REPO_ROOT / ".github" / "workflows"
 
-# fingerprint.yml and kinship-digest.yml each rebuild from nothing on both
-# the PR head and the merge base within one job, checking out the base
-# mid-job, so neither can route through one setup-jamma call. They are the
-# only files allowed a bare `uv sync`, and it must pass --locked.
 _ALLOWED_BARE_UV_SYNC = frozenset(
     {"fingerprint.yml", "kinship-digest.yml", "assoc-digest.yml"}
 )

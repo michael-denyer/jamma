@@ -42,7 +42,6 @@ from tests.support import require_fixture
 
 pytestmark = pytest.mark.tier1
 
-# GEMMA reference values, from mouse_hs1940_all.log.txt (intercept-only)
 GEMMA_SE_PVE = 0.0327788
 GEMMA_N_ANALYZED = 1410
 
@@ -92,9 +91,6 @@ def mouse_null_model():
     kinship = read_kinship_matrix(MOUSE.kinship, n_samples=n_samples)
     phenotypes = read_fam_phenotypes(MOUSE.fam)
 
-    # 530 of the 1940 mouse_hs1940 phenotypes are missing. GEMMA drops those
-    # samples before eigendecomposition; keeping them makes Uty, and then
-    # every likelihood value derived from it, NaN.
     valid_mask = compute_valid_mask(phenotypes, None)
     n_samples = int(valid_mask.sum())
     assert n_samples == GEMMA_N_ANALYZED, (
@@ -124,9 +120,6 @@ def mouse_null_model():
     }
 
 
-# --- calc_ppab tests ---
-
-
 class TestCalcPPab:
     """Tests for calc_ppab (second-order projected Pab)."""
 
@@ -144,7 +137,6 @@ class TestCalcPPab:
         Pab = calc_pab(n_cvt, Hi_eval, Uab)
         PPab = calc_ppab(n_cvt, HiHi_eval, Uab, Pab)
 
-        # Row 0 should be direct weighted dot products
         expected_row0 = HiHi_eval @ Uab
         np.testing.assert_allclose(PPab[0, :], expected_row0, rtol=1e-12)
 
@@ -174,7 +166,6 @@ class TestCalcPPab:
         Hi_eval = 1.0 / (lam * eigenvalues + 1.0)
         HiHi_eval = Hi_eval * Hi_eval
 
-        # Build Uab for n_cvt=2 with 2 covariates
         UtW = rng.standard_normal((n, 2))
         Uty = rng.standard_normal(n)
         Uab = compute_Uab(UtW, Uty, Utx=None)
@@ -188,7 +179,6 @@ class TestCalcPPab:
         """When Pab[p-1, ww] == 0, recursion uses ps2_ab unchanged."""
         n = 10
         n_cvt = 1
-        # Create degenerate data where covariate is zero -> Pab[0, ww] = 0
         UtW = np.zeros((n, 1))
         Uty = np.ones(n)
         Uab = compute_Uab(UtW, Uty, Utx=None)
@@ -201,12 +191,8 @@ class TestCalcPPab:
         Pab = calc_pab(n_cvt, Hi_eval, Uab)
         PPab = calc_ppab(n_cvt, HiHi_eval, Uab, Pab)
 
-        # Should not raise; PPab row 1 falls back to ps2_ab
         assert PPab.shape == (3, 6)
         assert np.all(np.isfinite(PPab))
-
-
-# --- calc_pppab tests ---
 
 
 class TestCalcPPPab:
@@ -262,14 +248,10 @@ class TestCalcPPPab:
 
         Pab = calc_pab(n_cvt, Hi_eval, Uab)
         PPab = calc_ppab(n_cvt, HiHi_eval, Uab, Pab)
-        # This should work — PPPab depends on both Pab and PPab
         PPPab = calc_pppab(n_cvt, HiHiHi_eval, Uab, Pab, PPab)
 
         assert PPPab is not None
         assert np.all(np.isfinite(PPPab))
-
-
-# --- reml_log_likelihood_dev2 tests ---
 
 
 class TestRemlLogLikelihoodDev2:
@@ -298,10 +280,8 @@ class TestRemlLogLikelihoodDev2:
 
         dev2 = reml_log_likelihood_dev2(lam, eigenvalues, data["Uab"], data["n_cvt"])
 
-        # dev2 should be negative at maximum
         assert dev2 < 0, f"Expected negative dev2, got {dev2}"
 
-        # Delta method: se(lambda) then se(pve)
         se_lambda = np.sqrt(-1.0 / dev2)
         trace_G = np.sum(eigenvalues) / n
         pve_se = trace_G / (trace_G * lam + 1.0) ** 2 * se_lambda
@@ -377,7 +357,6 @@ class TestRemlLogLikelihoodDev2:
             data["lambda_remle"], data["eigenvalues"], data["Uab"], data["n_cvt"]
         )
         assert dev2 < 0
-        # se(pve) should be a reasonable positive value
         se_lambda = np.sqrt(-1.0 / dev2)
         assert se_lambda > 0
         assert np.isfinite(se_lambda)
@@ -392,8 +371,6 @@ class TestRemlLogLikelihoodDev2:
 
         dev2_analytical = reml_log_likelihood_dev2(lam, eigenvalues, Uab, n_cvt)
 
-        # Central finite differences with h ~ O(eps^{1/4}) * lambda
-        # for optimal second-derivative accuracy
         h = lam * 1e-3
         f_plus = reml_log_likelihood(lam + h, eigenvalues, Uab, n_cvt)
         f_center = reml_log_likelihood(lam, eigenvalues, Uab, n_cvt)
@@ -426,8 +403,6 @@ class TestRemlLogLikelihoodDev2:
         f_minus = reml_log_likelihood(lam - h, eigenvalues, Uab, n_cvt)
         dev2_numerical = (f_plus - 2.0 * f_center + f_minus) / (h * h)
 
-        # assert_allclose treats NaN as equal to NaN, so without this the whole
-        # test passes vacuously when the fixture feeds in unfiltered data.
         assert np.isfinite(dev2_analytical), f"analytical dev2={dev2_analytical}"
         assert np.isfinite(dev2_numerical), f"numerical dev2={dev2_numerical}"
 
@@ -449,10 +424,7 @@ class TestRemlLogLikelihoodDev2:
         eigenvalues = rng.uniform(0.1, 2.0, size=n)
         lam = 1.0
 
-        # Construct data where y is exactly in the covariate span
-        # so P_yy ≈ 0 after projection
         UtW = rng.standard_normal((n, 1))
-        # y = W @ beta exactly — after projection, residual is zero
         Uty = UtW[:, 0] * 3.0
         Uab = compute_Uab(UtW, Uty, Utx=None)
 
@@ -482,7 +454,6 @@ class TestRemlLogLikelihoodDev2:
         dev2 = reml_log_likelihood_dev2(1e-5, eigenvalues, Uab, n_cvt)
         assert np.isfinite(dev2), f"dev2 should be finite at lambda=1e-5, got {dev2}"
 
-        # se_lambda should also be computable (dev2 should be negative)
         if dev2 < 0:
             se_lambda = np.sqrt(-1.0 / dev2)
             assert np.isfinite(se_lambda)
@@ -508,7 +479,7 @@ class TestRemlLogLikelihoodDev2:
         lam = data["lambda_remle"]
         eigenvalues = data["eigenvalues"]
         Uab = data["Uab"]
-        n_cvt = 1  # analytical path; n_cvt=1 uses closed-form formula
+        n_cvt = 1
 
         dev2_analytical = reml_log_likelihood_dev2(lam, eigenvalues, Uab, n_cvt)
         dev2_finite_diff = finite_difference_dev2(lam, eigenvalues, Uab, n_cvt)
@@ -523,9 +494,6 @@ class TestRemlLogLikelihoodDev2:
                 f"approximation error exceeds 0.5% bound"
             ),
         )
-
-
-# --- finite_difference_dev2 tests ---
 
 
 class TestFiniteDifferenceDev2:
@@ -545,7 +513,6 @@ class TestFiniteDifferenceDev2:
 
         dev2 = finite_difference_dev2(lam, eigenvalues, Uab, n_cvt)
 
-        # Independent verification with a different step size
         h = lam * 1e-3
         f_plus = reml_log_likelihood(lam + h, eigenvalues, Uab, n_cvt)
         f_center = reml_log_likelihood(lam, eigenvalues, Uab, n_cvt)
@@ -580,12 +547,8 @@ class TestFiniteDifferenceDev2:
         Uty = rng.standard_normal(n)
         Uab = compute_Uab(UtW, Uty, Utx=None)
 
-        # Force lambda near lower bound
         dev2 = finite_difference_dev2(1e-5, eigenvalues, Uab, n_cvt, l_min=1e-5)
         assert np.isfinite(dev2), f"dev2 should be finite near l_min, got {dev2}"
-
-
-# --- compute_and_log_pve multi-covariate tests ---
 
 
 class TestComputeAndLogPveMultiCvt:
@@ -618,7 +581,6 @@ class TestComputeAndLogPveMultiCvt:
 
         _, pve_se = compute_and_log_pve(eigenvalues, UtW, Uty, n_cvt)
 
-        # Independent verification via direct stencil with different step size
         lam, _ = compute_null_model_lambda(eigenvalues, UtW, Uty, n_cvt)
         Uab = compute_Uab(UtW, Uty, Utx=None)
         h = lam * 1e-3

@@ -75,8 +75,6 @@ def _worker(
         logl_H0=0.0 if mode == 4 else None,
     )
 
-    # Exercise the full working set once before any timed command. A small
-    # warmup leaves first-touch and OpenMP effects in the first measurement.
     compute_lmm_chunk_c(workspace, utg_t, n_threads)
     print("ready", flush=True)
     for command in sys.stdin:

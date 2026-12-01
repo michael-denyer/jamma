@@ -40,9 +40,6 @@ CONTAINER_TARGET = ROOT / "docker" / "requirements-container.txt"
 NUMPY_MKL_TARGET = ROOT / "docker" / "requirements-numpy-mkl.txt"
 BUILD_TARGET = ROOT / "docker" / "requirements-build.txt"
 
-# Linux x86_64 runtime closure of the custom ILP64 NumPy wheel's MKL dependency,
-# installed from PyPI. Resolve against PyPI for the Python 3.12 Debian image when
-# bumping MKL. Each hash is the manylinux_2_28_x86_64 wheel's sha256.
 MKL_PINS = (
     (
         "mkl==2026.2.1",
@@ -67,16 +64,6 @@ MKL_PINS = (
     ),
 )
 
-# Installed from the ILP64 index (https://michael-denyer.github.io/numpy-mkl).
-# Each hash is the cp312 manylinux x86_64 wheel's sha256. The numpy version must
-# equal the [build-system].requires pin in pyproject.toml, so the extensions
-# never build against newer headers than the runtime provides;
-# tests/test_dockerfile_provenance.py enforces that equality.
-#
-# The index's weekly build republishes the newest mkl-service under a new
-# release tag with different bytes, and the index then serves that file for the
-# same version, so a hash pinned through the index breaks every week. Pin the
-# file of one release by URL instead; a new release never changes it.
 NUMPY_MKL_PINS = (
     (
         "numpy==2.4.6",
@@ -90,7 +77,6 @@ NUMPY_MKL_PINS = (
     ),
 )
 
-# Installed separately from the ILP64 index, so it must not appear here.
 EXCLUDED_FROM_LOCK = frozenset({"numpy"})
 
 CONTAINER_HEADER = """\

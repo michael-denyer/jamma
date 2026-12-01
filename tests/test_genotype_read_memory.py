@@ -32,9 +32,7 @@ pytestmark = pytest.mark.tier0
 N_INPUT = 1000
 N_VARIANTS = 1000
 HALF = np.arange(0, N_INPUT, 2)
-# Few analysed rows: the read, not the statistics kernel, sets the peak.
 TENTH = np.arange(0, N_INPUT, 10)
-# Interpreter and metadata allocations, far below one 8 MB block.
 SLACK = 1_000_000
 
 ENCODINGS = pytest.mark.parametrize(
@@ -110,7 +108,6 @@ def test_statistics_quote_covers_the_read_and_the_kernel(files, kind, rows, kern
         genotype_encoding=dataset.encoding,
         stats_block_size=N_VARIANTS,
     )
-    # U is priced in the same phase but not allocated by the read.
     quote_gb = plan.price(eigen=None).statistics_gb - array_gb(n, n)
 
     def stats():
@@ -144,7 +141,6 @@ def test_loco_quote_covers_the_kinship_pass(files, kind):
         for _chr, _kinship in stream:
             pass
 
-    # One chromosome per pass: S_full, K_loco_buf and one S_chr, plus the chunk.
     assert _peak(run) <= retained.while_consuming_gb * 1e9 + SLACK
 
 
@@ -153,7 +149,6 @@ def test_bgen_statistics_are_gated_before_the_read(tmp_path):
     n, m = 1000, 12000
     one = np.zeros((n, 3))
     one[np.arange(n), np.arange(n) % 3] = 1
-    # Every variant shares one row of memory; write_bgen only reads it.
     probabilities = np.broadcast_to(one, (m, n, 3))
     probabilities.flags.writeable = True
     bgen = write_bgen(tmp_path / "source.bgen", probabilities)

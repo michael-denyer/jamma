@@ -77,8 +77,6 @@ SELF_EXCLUDE: frozenset[str] = frozenset(
     }
 )
 
-# Commands where ``-q`` unambiguously means "quiet". Extend as new tools
-# land in CI. Ordering matters for the regex — longest match first.
 COMMANDS_WITH_Q_AS_QUIET: tuple[str, ...] = (
     "pip",
     "uv",
@@ -94,7 +92,6 @@ COMMANDS_WITH_Q_AS_QUIET: tuple[str, ...] = (
     "git",
 )
 
-# --quiet / --silent: unambiguous silencing flags.
 LONG_QUIET_PATTERN = re.compile(r"(?<![A-Za-z0-9_])--(quiet|silent)(?![A-Za-z0-9_-])")
 
 # -q / -s following a known command on the same line. Multiline shell
@@ -106,7 +103,6 @@ SHORT_Q_PATTERN = re.compile(
     r"[^\n]*?(?<![A-Za-z0-9_])-q(?![A-Za-z0-9_=])",
 )
 
-# git commit --no-verify, --no-gpg-sign, -c commit.gpgsign=false.
 HOOK_SKIP_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("--no-verify", re.compile(r"(?<![A-Za-z0-9_])--no-verify(?![A-Za-z0-9_-])")),
     ("--no-gpg-sign", re.compile(r"(?<![A-Za-z0-9_])--no-gpg-sign(?![A-Za-z0-9_-])")),
@@ -134,10 +130,7 @@ def _iter_target_files(argv_files: list[str]) -> list[Path]:
     return [
         path
         for path in tracked_files(*DEFAULT_PATHSPECS)
-        if path.relative_to(root).as_posix() not in SELF_EXCLUDE
-        # The index still lists a file deleted from the worktree without
-        # `git rm`. Reading it would fail the gate for an unrelated reason.
-        and path.is_file()
+        if path.relative_to(root).as_posix() not in SELF_EXCLUDE and path.is_file()
     ]
 
 

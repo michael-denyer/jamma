@@ -53,8 +53,6 @@ def decode_bgen_probabilities_c(
     info_rows: npt.NDArray[np.bool_] | None = None,
     info_sums: npt.NDArray[np.int64] | None = None,
 ) -> tuple[int, str] | None: ...
-
-# Test-only entry points. Not part of the computational API.
 def _workspace_bytes_c(workspace: object) -> tuple[int, int]: ...
 def _get_aligned_alloc_test_ptr(n: int) -> int:
     """Return the address of an ``alloc_aligned_doubles(n)`` buffer.

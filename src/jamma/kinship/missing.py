@@ -48,13 +48,11 @@ def impute_and_center(X: ArrayLike) -> np.ndarray:
         >>> # Mean of column 0 is (0+2)/2 = 1.0 (excluding NaN)
         >>> # NaN is replaced with 1.0, then column is centered
     """
-    # nanmean materializes a float copy of the entire input. Reduce through
-    # boolean masks instead, keeping scratch to two bytes per genotype.
     inplace = isinstance(X, np.ndarray) and X.flags.writeable
     X = np.asarray(X)
     if not np.issubdtype(X.dtype, np.inexact):
         X = X.astype(np.float64)
-        inplace = True  # The conversion owns its new buffer.
+        inplace = True
     nan_mask = np.isnan(X)
     observed = ~nan_mask
     counts = observed.sum(axis=0)
@@ -68,10 +66,8 @@ def impute_and_center(X: ArrayLike) -> np.ndarray:
     )
     del observed
 
-    # All-missing columns have mean zero and contribute nothing after centering.
     snp_means = np.nan_to_num(snp_means, nan=0.0)
 
-    # In-place path: writable numpy arrays avoid an O(N*M) copy
     if inplace:
         np.copyto(X, snp_means, where=nan_mask)
         np.subtract(X, snp_means, out=X)
@@ -79,7 +75,6 @@ def impute_and_center(X: ArrayLike) -> np.ndarray:
             X[..., constant] = 0.0
         return X
 
-    # Copy-based path for immutable or non-writable arrays
     X_imputed = np.where(nan_mask, snp_means, X)
     centered = X_imputed - snp_means
     if np.any(constant):
@@ -124,18 +119,12 @@ def impute_center_and_standardize(X: np.ndarray) -> np.ndarray:
     dtype = values.dtype if np.issubdtype(values.dtype, np.inexact) else np.float64
     X_centered = impute_and_center(np.array(values, dtype=dtype, copy=True))
 
-    # Compute variance AFTER imputation (matching GEMMA):
-    # var(X) = mean((X - mu)^2), computed via einsum to avoid O(N*M) X**2 allocation
-    # einsum('ij,ij->j') computes sum of squared elements per column without
-    # materializing the full squared matrix intermediate.
     n_samples = X_centered.shape[0]
     snp_var = np.einsum("ij,ij->j", X_centered, X_centered, optimize=True) / n_samples
-    snp_var = snp_var[np.newaxis, :]  # shape (1, n_snps) to broadcast with X_centered
+    snp_var = snp_var[np.newaxis, :]
 
-    # Standard deviation
     snp_sd = np.sqrt(snp_var)
 
-    # Normalize the existing buffer; no full division result or where copy.
     nonzero = snp_sd > 0
     with np.errstate(invalid="ignore", divide="ignore"):
         np.divide(X_centered, snp_sd, out=X_centered, where=nonzero)

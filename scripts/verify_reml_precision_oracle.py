@@ -18,8 +18,6 @@ import numpy as np
 
 def profiled_reml(eigenvalues, covariate, phenotype, genotype):
     """Return a dense, intercept-plus-SNP REML objective in log(lambda)."""
-    # mp.mpf(float) preserves the exact binary64 input value, rather than
-    # interpreting its shorter, rounded decimal display as the input.
     d, w, y, g = (
         [mp.mpf(float(value)) for value in array]
         for array in (eigenvalues, covariate, phenotype, genotype)

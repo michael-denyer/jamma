@@ -90,11 +90,6 @@ def test_drift_is_detected(tmp_path: Path) -> None:
     """
     checker = _load_checker()
     fixtures = checker.tracked_fixtures()
-    # Not a skip. Everything under tests/fixtures/ is committed and listed in
-    # the manifest, so an empty list means the checker stopped finding tracked
-    # files, which is the gate silently doing nothing. #149 replaced the fixture
-    # skip guards; this one survived because its reason did not use the phrase
-    # the old runtime backstop matched on.
     assert fixtures, (
         "tracked_fixtures() found nothing, so the drift gate has no input. "
         "tests/fixtures/ is committed, so this is a broken checker, not an "
@@ -108,14 +103,12 @@ def test_drift_is_detected(tmp_path: Path) -> None:
         f'[file."{rel}"]\nsha256 = "0" * 64\n'.replace('"0" * 64', '"' + "0" * 64 + '"')
     )
 
-    # Patch MANIFEST_PATH to point at the bogus file for one call.
     real_path = checker.MANIFEST_PATH
     checker.MANIFEST_PATH = bogus_manifest
     try:
         rc = checker.main([])
     finally:
         checker.MANIFEST_PATH = real_path
-        # Restore stderr — checker writes to it on failure.
         sys.stderr.flush()
 
     assert rc != 0, "Drifted manifest should make the gate fail (returncode 0 = bug)"

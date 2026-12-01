@@ -35,10 +35,6 @@ from jamma._build_support.openmp_detect import (
 
 pytestmark = pytest.mark.tier0
 
-# ---------------------------------------------------------------------------
-# Darwin: brew probe
-# ---------------------------------------------------------------------------
-
 
 def test_darwin_brew_timeout_returns_empty_and_logs():
     """A wedged ``brew`` must not hang the build — the 10s timeout trips and
@@ -90,11 +86,6 @@ def test_darwin_brew_not_found_returns_empty_and_logs():
     assert any("brew not found" in msg.lower() for msg in logs), (
         f"missing-brew reason must be logged; got {logs!r}"
     )
-
-
-# ---------------------------------------------------------------------------
-# Linux: numpy ImportError during libiomp5 probe
-# ---------------------------------------------------------------------------
 
 
 def test_libiomp5_candidate_prefers_runtime_over_debug_helper(tmp_path):
@@ -152,13 +143,8 @@ def test_find_libiomp5_logs_numpy_import_error(monkeypatch):
 
     monkeypatch.setattr(builtins, "__import__", _fake_import)
 
-    # System paths will also be absent in most CI containers; the return
-    # value is either a Path or None, both valid — we only care that the
-    # numpy-failure log was emitted and the call didn't raise.
     result = _find_libiomp5(BuildReport(detail=logs.append, warn=logs.append))
 
-    # May be None (no system libiomp5) or a Path (system install present).
-    # Both outcomes are valid; the contract is "don't crash".
     assert result is None or hasattr(result, "name")
     assert any("numpy import failed" in msg for msg in logs), (
         f"numpy ImportError must be logged; got {logs!r}"
@@ -280,11 +266,6 @@ def test_find_libiomp5_env_pin_to_missing_file_raises(tmp_path, monkeypatch):
         _find_libiomp5(_silent_report())
 
 
-# ---------------------------------------------------------------------------
-# Linux: clang probe error paths
-# ---------------------------------------------------------------------------
-
-
 def test_openmp_flags_for_libiomp5_clang_timeout_falls_back_to_gcc(
     monkeypatch, tmp_path
 ):
@@ -295,7 +276,6 @@ def test_openmp_flags_for_libiomp5_clang_timeout_falls_back_to_gcc(
 
     import jamma._build_support.openmp_detect as mod
 
-    # Pretend clang exists on PATH.
     monkeypatch.setattr(mod.shutil, "which", lambda _name: "/usr/bin/clang")
 
     def _fake_run(*_args, **_kwargs):
@@ -320,7 +300,6 @@ def test_openmp_flags_for_libiomp5_clang_timeout_falls_back_to_gcc(
     assert any("probe failed" in msg for msg in logs), (
         f"clang probe failure must be logged; got {logs!r}"
     )
-    # GCC+libiomp5 is a known-crashy config; the warning must surface.
     assert any("GOMP compatibility" in msg for msg in warns), (
         f"GCC+libiomp5 fallback warning missing; got {warns!r}"
     )

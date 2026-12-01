@@ -10,8 +10,6 @@ from jamma.lmm import accel
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 
-# Shared plumbing every scripts/check_*.py lint imports. install_lint_script()
-# below copies it alongside whichever lint a test is driving.
 _LINT_COMMON = _REPO_ROOT / "scripts" / "_lint_common.py"
 
 # The one C-extension seam every LMM test drives through. Replaces 26
@@ -38,8 +36,6 @@ def sanitizer_runtime_loaded() -> bool:
     return hasattr(ctypes.CDLL(None), "__asan_init")
 
 
-# Child processes inherit the preloaded runtime and run several times slower
-# under it, even when they load no instrumented code.
 skip_under_sanitizer = pytest.mark.skipif(
     sanitizer_runtime_loaded(),
     reason="AddressSanitizer runtime loaded: the subprocess outruns its timeout",

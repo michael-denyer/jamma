@@ -53,11 +53,11 @@ def _default_bench_file() -> Path:
 class _BenchmarkRequired(TypedDict):
     """Required fields — always available at every call site."""
 
-    timestamp: str  # ISO 8601 UTC
+    timestamp: str
     jamma_version: str
     n_samples: int
     n_snps: int
-    backend: str  # see ExecutionPlan.runner_name
+    backend: str
 
 
 class BenchmarkRecord(_BenchmarkRequired, total=False):

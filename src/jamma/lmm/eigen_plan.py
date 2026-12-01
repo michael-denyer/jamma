@@ -31,8 +31,7 @@ def forced_numpy_fallback() -> bool:
 
 def _dsyevd_workspace_gb(n: int) -> float:
     """DSYEVD workspace in GB: (1+6N+2N^2) float64s + (3+5N) int64s (upper bound)."""
-    lwork_bytes = (1 + 6 * n + 2 * n * n) * 8  # float64
-    # int64 on ILP64, int32 on LP64; use 8 to avoid underestimating
+    lwork_bytes = (1 + 6 * n + 2 * n * n) * 8
     liwork_bytes = (3 + 5 * n) * 8
     return (lwork_bytes + liwork_bytes) / 1e9
 
@@ -43,8 +42,8 @@ def _dsyevr_workspace_gb(n: int) -> float:
     DSYEVR (MRRR algorithm) uses O(N) workspace vs DSYEVD's O(N^2).
     At 125k samples: ~0.036 GB vs ~250 GB (excludes isuppz, 2*N ints, negligible).
     """
-    lwork_bytes = max(1, 26 * n) * 8  # float64
-    liwork_bytes = max(1, 10 * n) * 8  # int64 (ILP64 upper bound)
+    lwork_bytes = max(1, 26 * n) * 8
+    liwork_bytes = max(1, 10 * n) * 8
     return (lwork_bytes + liwork_bytes) / 1e9
 
 

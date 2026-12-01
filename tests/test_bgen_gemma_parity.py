@@ -59,7 +59,6 @@ def test_kinship_matches_gemma(tmp_path: Path):
 )
 def test_association_matches_gemma(tmp_path: Path, lmm_mode: int, run: str):
     require_fixture(*BGEN_PARITY.paths)
-    # A copy, so reading the text kinship leaves no .npy sidecar in fixtures.
     kinship = tmp_path / BGEN_PARITY.kinship.name
     shutil.copyfile(BGEN_PARITY.kinship, kinship)
     _jamma(

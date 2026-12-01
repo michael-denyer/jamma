@@ -96,8 +96,6 @@ def admits(
         budget_gb: User-set ceiling in GB, or None for no ceiling.
         resident_gb: Storage already resident and included in required_gb.
     """
-    # ``not >`` rather than ``<=``: the public kinship and eigen functions take
-    # an unvalidated budget, and a NaN one has always been ignored, not refused.
     within_budget = budget_gb is None or not required_gb > budget_gb
     return within_budget and fits(max(0.0, required_gb - resident_gb), available_gb)
 

@@ -54,8 +54,6 @@ def test_dense_oracle_rejects_rank_deficiency():
 
 @pytest.mark.tier0
 def test_oracle_import_boundary():
-    # Explicit handoff requirement. A value-only test cannot establish source
-    # independence: importing the same formula would reproduce the same error.
     source = Path(dense_oracle.__file__).read_text()
     imports = []
     for node in ast.walk(ast.parse(source)):
@@ -140,13 +138,9 @@ def test_fixture_recipe_reproduces_inputs(tmp_path):
     case = load_manifest()["cases"][0]
     source, _ = verify_reference(case)
     model = materialize(case, tmp_path)
-    # Raw PLINK must encode the same IDs, phenotypes and dosages as the model.
     fam = np.loadtxt(tmp_path / "tiny.fam", dtype=str)
     np.testing.assert_array_equal(fam[:, 5].astype(float), model["phenotype"])
     assert fam.shape == (case["n_samples"], 6)
-    # Genotypes and IDs are RNG-only. Phenotype generation uses NumPy
-    # factorization and is not a bit-level cross-LAPACK fixture gate.
-    # Numerical comparisons always read the immutable committed FAM instead.
     for suffix in ("bed", "bim"):
         assert (tmp_path / f"tiny.{suffix}").read_bytes() == (
             source / f"tiny.{suffix}"

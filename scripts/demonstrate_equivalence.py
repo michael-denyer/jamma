@@ -23,7 +23,6 @@ from pathlib import Path
 
 import numpy as np
 
-# Project root
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT))
@@ -45,7 +44,6 @@ from tests import fixture_paths  # noqa: E402
 from tests.builders import read_plink_genotypes  # noqa: E402
 from tests.reference.kinship import compute_centered_kinship  # noqa: E402
 
-# Common runner config knobs, merged with each spec's mode at the call site.
 RUNNER_CONFIG_KWARGS = {
     "n_grid": 50,
     "n_refine": 20,
@@ -54,7 +52,6 @@ RUNNER_CONFIG_KWARGS = {
 }
 
 
-# --- Dataset configurations ---
 @dataclass
 class TestSpec:
     """One LMM mode test to run."""
@@ -79,14 +76,11 @@ class DatasetConfig:
     prepend_intercept: bool = False
 
 
-# Synthetic dataset
 SYNTHETIC = DatasetConfig(
     name="gemma_synthetic (100 samples, 500 SNPs)",
     plink_prefix=fixture_paths.SYNTHETIC.bfile,
     kinship_path=fixture_paths.SYNTHETIC.kinship,
     covariate_path=fixture_paths.SYNTHETIC.covariates,
-    # Golden section vs Brent: ~6.6e-5 per 20-iteration bracket, same value
-    # the tier1 suite uses on this dataset.
     tolerances=ToleranceConfig(lambda_rtol=5e-5),
     tests=[
         TestSpec("Wald (-lmm 1)", fixture_paths.SYNTHETIC.ref("wald"), 1),
@@ -113,7 +107,7 @@ MOUSE_HS1940 = DatasetConfig(
     plink_prefix=fixture_paths.MOUSE.bfile,
     kinship_path=fixture_paths.MOUSE.kinship,
     covariate_path=fixture_paths.MOUSE.covariates,
-    compare_kinship=False,  # GEMMA kinship used as input, not compared
+    compare_kinship=False,
     # covariates.txt lacks intercept column; CI tests prepend it
     prepend_intercept=True,
     tolerances=fixture_paths.NUMPY_GEMMA_TOLERANCES,
@@ -156,8 +150,6 @@ class SectionTiming:
     n_snps: int
 
 
-# Report order for the AssocComparisonResult columns, with the ToleranceConfig
-# field each one is judged against.
 _ASSOC_COLUMNS = (
     ("beta", "beta_rtol"),
     ("se", "se_rtol"),
@@ -170,7 +162,6 @@ _ASSOC_COLUMNS = (
     ("logl_H1", "logl_rtol"),
 )
 
-# Which p-value the scientific-equivalence block reads, per LMM mode.
 _PRIMARY_P_FIELD = {2: "p_lrt", 3: "p_score"}
 
 
@@ -300,7 +291,6 @@ def run_dataset(
     all_passed = True
     timings: list[SectionTiming] = []
 
-    # Check if dataset exists
     bed_path = config.plink_prefix.with_suffix(".bed")
     if not bed_path.exists():
         print(
@@ -313,7 +303,6 @@ def run_dataset(
     print(f"  DATASET: {config.name}")
     print(f"{'#' * 70}")
 
-    # Load data
     genotypes = read_plink_genotypes(config.plink_prefix)
     phenotypes = _load_phenotypes(config.plink_prefix.with_suffix(".fam"))
     snp_info = GenotypeDataset.open_plink(config.plink_prefix).variants
@@ -327,7 +316,6 @@ def run_dataset(
         if config.prepend_intercept:
             covariates = np.hstack([np.ones((covariates.shape[0], 1)), covariates])
 
-    # Kinship comparison (only for datasets where we validated it)
     section_num = section_offset + 1
     if config.compare_kinship:
         print_section(f"{section_num}. Kinship Matrix")
@@ -344,10 +332,6 @@ def run_dataset(
         if not k_result.passed:
             all_passed = False
 
-    # LMM mode tests
-    # Note: eigendecomp is NOT pre-computed because the runner filters samples
-    # (removing missing phenotypes) before eigendecomposing. Passing pre-computed
-    # eigenvalues from the full kinship causes dimension mismatches.
     for i, spec in enumerate(config.tests):
         section_num = section_offset + 2 + i
 
@@ -364,9 +348,6 @@ def run_dataset(
         run_result = run_lmm_association_numpy(
             genotypes=genotypes,
             phenotypes=phenotypes,
-            # eigendecompose_kinship consumes its input, reusing the buffer for
-            # the eigenvectors, so each section needs its own copy. Sharing one
-            # array made every section after the first decompose eigenvectors.
             kinship=ref_kinship.copy(),
             snp_info=snp_info,
             covariates=covar,
@@ -406,7 +387,6 @@ def main():
     all_timings: list[SectionTiming] = []
     all_passed = True
 
-    # Run both datasets
     for i, config in enumerate([SYNTHETIC, MOUSE_HS1940]):
         offset = sum(1 + len(c.tests) for c in [SYNTHETIC, MOUSE_HS1940][:i])
         passed, timings = run_dataset(config, offset)
@@ -414,11 +394,9 @@ def main():
         if not passed:
             all_passed = False
 
-    # Performance summary
     total_elapsed = time.perf_counter() - total_start
     print_performance_summary(all_timings, total_elapsed)
 
-    # Verdict
     print(f"\n{'=' * 70}")
     if all_passed:
         print("  VERDICT: ALL FIELDS PASS TOLERANCES")

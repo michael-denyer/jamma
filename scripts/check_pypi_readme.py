@@ -26,9 +26,6 @@ import sys
 from _lint_common import repo_root, report
 from readme_renderer.markdown import render
 
-# readme_renderer emits its own heading permalinks as "#user-content-<slug>",
-# and those targets do exist. Any other fragment link is README-authored and
-# dead, because the renderer prefixes every heading id it emits.
 LIVE_ON_PYPI = ("http://", "https://", "mailto:", "#user-content-")
 
 
@@ -37,8 +34,6 @@ def pypi_long_description() -> str:
     result = subprocess.run(
         [sys.executable, "-m", "hatch_fancy_pypi_readme"],
         cwd=repo_root(),
-        # stdout only: hatch_fancy_pypi_readme's own error text has to reach
-        # the terminal when check=True raises, or the failure is undiagnosable.
         stdout=subprocess.PIPE,
         text=True,
         check=True,

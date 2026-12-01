@@ -296,14 +296,7 @@ def _run_general_ncvt_c_vs_python(case: GeneralCase) -> None:
     )
 
 
-# Deviation of every C kernel here from its NumPy counterpart, measured on the
-# fixtures in this package, peaks at 1.1e-13. 1e-10 leaves three orders of
-# headroom for a different compiler and CPU in CI.
 C_VS_NUMPY_RTOL = 1e-10
-# Except the MLE lambda. It is an argmin on a surface that is flat for
-# weak-signal SNPs, so the two golden-section implementations land 2.4e-5 to
-# 3.8e-5 apart while the p-value they feed still agrees to 1e-12. This is the
-# band AGENTS.md records as lambda_rtol.
 LAMBDA_MLE_RTOL = 5e-5
 
 

@@ -294,11 +294,6 @@ class PipelineConfig:
             raise ValueError(
                 f"backend must be one of {VALID_BACKENDS}, got {self.backend!r}"
             )
-        # Build the LmmConfig now and discard it: its __post_init__ owns every
-        # rule for the knobs this config carries, and the LOCO branch reaches
-        # the runners without building one. Constructing it here is what makes
-        # an invalid knob fail at config time instead of after kinship and
-        # eigendecomposition — or, on the NumPy fallback, not at all.
         self.lmm_config()
         # Range and emptiness are checked here rather than in
         # PipelineRunner.validate_inputs: an out-of-range column index is a
@@ -341,16 +336,12 @@ class PipelineConfig:
                     raise ValueError(
                         f"-cat column indices must be >= 1 (1-indexed), got {col}"
                     )
-        # LOCO + multi-phenotype guard
         if self.loco and len(self.phenotype_columns) > 1:
             raise ValueError(
                 "LOCO mode (-loco) does not support multi-phenotype "
                 "(-n with multiple columns). "
                 "Run each phenotype separately."
             )
-        # LOCO writes a per-chromosome eigen cache keyed by eigen_dir; without
-        # a directory it lands in output_dir. The non-LOCO write_eigen path
-        # writes to output_dir directly and never consults eigen_dir.
         if self.loco and self.write_eigen and self.eigen_dir is None:
             object.__setattr__(self, "eigen_dir", self.output_dir)
         self.source()

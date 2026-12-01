@@ -9,7 +9,6 @@ from loguru import logger
 
 from jamma.utils.logging import setup_logging
 
-# Chromosome ordering: numeric first (by integer value), then special (X, Y, XY, MT)
 _CHR_SPECIAL_ORDER = {"X": 23, "Y": 24, "XY": 25, "MT": 26, "M": 26}
 
 

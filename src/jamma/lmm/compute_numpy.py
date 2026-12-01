@@ -27,7 +27,7 @@ from jamma.lmm.stats import (
 )
 from jamma.lmm.uab import batch_compute_iab_numpy
 
-MAX_C_N_CVT = 100  # Must match MAX_N_CVT in _lmm_types.h
+MAX_C_N_CVT = 100
 
 
 def compute_wald_numpy(

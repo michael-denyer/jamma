@@ -35,8 +35,6 @@ FENCE = re.compile(r"^```mermaid\n(.*?)^```", re.DOTALL | re.MULTILINE)
 # standalone PNG has to carry one, and PyPI's page is always light.
 BACKGROUND = "#1a1a2e"
 
-# 2x for legible text on high-DPI displays; keeps the PNG well under the
-# repo's 500 KB check-added-large-files cap.
 SCALE = "2"
 
 

@@ -51,8 +51,6 @@ def test_one_consumer_thread_scope_wraps_every_solve(monkeypatch, exit_kind):
     def inputs() -> Iterator[tuple[str, np.ndarray]]:
         yield "1", np.eye(8)
         if exit_kind == "input_error":
-            # Wait until the pool has dequeued the first solve, or cancel_futures
-            # could discard it before it runs and `observed` would be empty.
             assert started.wait(5)
             raise RuntimeError("input failed")
         yield "2", np.ones((8, 7)) if exit_kind == "solve_error" else np.eye(8)
@@ -116,8 +114,6 @@ def test_reused_stream_buffer_is_copied_and_inputs_stay_bounded(monkeypatch):
             barrier.wait(timeout=5)
         return eigendecompose_kinship_in_scope(K, **kwargs)
 
-    # The NumPy driver has a separate output, so a finished solve's input is
-    # dead and only the solves in flight can hold one.
     plan = plan_eigen_driver(
         16,
         100,

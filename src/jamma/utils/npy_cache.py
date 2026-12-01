@@ -25,8 +25,6 @@ def sidecar_npy_path(txt_path: Path) -> Path:
         (".cXX.txt", ".sXX.txt", ".eigenD.txt", ".eigenU.txt")
     ) or (txt_path.suffix == ".txt" and ".loco.cXX.chr" in txt_path.stem):
         return txt_path.with_suffix(".npy")
-    # A separate directory keeps custom names disjoint from every generated
-    # GEMMA name, including LOCO outputs with arbitrary chromosome labels.
     return txt_path.parent / "jamma-arrays" / f"{txt_path.name}.npy"
 
 

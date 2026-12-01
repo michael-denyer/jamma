@@ -27,11 +27,6 @@ from jamma.lmm.dispatch import DispatchPath
 from jamma.lmm.pab import compute_Uab
 from jamma.lmm.workspace import WorkspaceSpec
 
-# Matrix sizes the jlinalg BLAS tests sweep. The values were chosen around
-# the MR/MC/KC blocking of the own-BLAS kernel deleted at 663a22b; they are
-# kept because a spread of powers of two with both neighbours and a few
-# primes is what vendor BLAS blocking still trips on. The eigh list stops at
-# 200 because eigendecomposition is O(N^3).
 BOUNDARY_SIZES = [
     1,
     3,

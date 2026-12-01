@@ -150,7 +150,6 @@ class GenotypeBlock:
         self.end = end
         self._values: np.ndarray | None = values
         self._encoding = encoding
-        # The quantised probabilities behind a PROBABILITIES block's dosages.
         self._probabilities = probabilities
 
     def _live_values(self) -> np.ndarray:
@@ -329,8 +328,6 @@ class _MatrixReader:
             if stats_only:
                 yield self._genotypes[:, selected]
             else:
-                # Make the owned C-order output directly; no float32 gather
-                # or Fortran-order conversion stays live across the yield.
                 yield np.array(
                     self._genotypes[:, selected], dtype=np.float64, order="C"
                 )
@@ -636,8 +633,6 @@ class GenotypeDataset:
         cols = self._resolve_columns(columns, block_size)
         blocks = self._blocks(cols, block_size, stats_only=False, info_rows=info_rows)
         if progress is not None:
-            # Wrap consume-once blocks, so the progress iterator's reference
-            # cannot keep the original arrays alive after dosages() is taken.
             blocks = progress_iterator(
                 blocks,
                 total=(len(cols) + block_size - 1) // block_size,

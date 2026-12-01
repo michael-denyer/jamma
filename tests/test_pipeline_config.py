@@ -169,7 +169,7 @@ class TestValidateInputs:
                 check_memory=False,
             )
             runner = PipelineRunner(config)
-            runner.validate_inputs()  # Should not raise
+            runner.validate_inputs()
 
     def test_missing_kinship_file(self, tmp_path: Path) -> None:
         """validate_inputs raises FileNotFoundError for missing kinship file."""
@@ -251,8 +251,6 @@ class TestCheckMemory:
         assert result.driver == "DSYEVD-inplace"
         assert result.required_gb == pytest.approx(0.000248832)
         quote = plan.price(eigen=None)
-        # U plus the NumPy statistics working set over the file's 500 SNPs,
-        # 0.00008 + 3.25 * 0.0004: a short file never reads a full block.
         assert quote.statistics_gb == pytest.approx(0.00138)
         assert quote.total_peak_gb == pytest.approx(0.013741536)
 
@@ -353,7 +351,7 @@ class TestPipelineConfigLambdaBounds:
             check_memory=False,
         )
         runner = PipelineRunner(config)
-        runner.validate_inputs()  # Should not raise
+        runner.validate_inputs()
         assert config.l_min == 1e-3
         assert config.l_max == 1e3
 
@@ -485,18 +483,12 @@ class TestMultiPhenotypeConfig:
         assert config.phenotype_columns == (1,)
 
 
-# ---------------------------------------------------------------------------
-# Flag interaction tests (unit-level)
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.tier0
 class TestFlagInteractions:
     """Verify flag validation rules for eigen reuse."""
 
     def test_validate_d_without_u_raises(self, tmp_path: Path) -> None:
         """Eigenvalue file without eigenvector file raises ValueError."""
-        # Create a dummy eigenvalue file
         d_path = tmp_path / "test.eigenD.txt"
         d_path.write_text("1.0\n2.0\n")
 
@@ -566,7 +558,6 @@ class TestFlagInteractions:
             kinship_file=None,
             check_memory=False,
         )
-        # Should NOT raise -- kinship is optional with eigen files
         PipelineRunner(config).validate_inputs()
 
 

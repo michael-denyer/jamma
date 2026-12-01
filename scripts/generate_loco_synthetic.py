@@ -33,14 +33,9 @@ from pathlib import Path
 
 import numpy as np
 
-# ---------------------------------------------------------------------------
-# Configuration
-# ---------------------------------------------------------------------------
-
 N_SAMPLES = 100
 N_SNPS = 500
 
-# Chromosome distribution
 CHR_COUNTS = {"1": 200, "2": 150, "3": 150}
 
 EFFECT_SIZE = 0.5
@@ -48,13 +43,7 @@ SEED = 42
 
 OUTPUT_DIR = Path(__file__).parent.parent / "tests" / "fixtures" / "gemma_loco"
 
-# write_loco_kinship_fixtures imports from the tests package. Running this file
-# as a script puts scripts/ on sys.path, not the repository root.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
-# ---------------------------------------------------------------------------
-# Generation
-# ---------------------------------------------------------------------------
 
 
 def generate_synthetic_plink() -> None:
@@ -63,45 +52,32 @@ def generate_synthetic_plink() -> None:
 
     rng = np.random.default_rng(SEED)
 
-    # ---- SNP metadata -------------------------------------------------------
-    # Build per-SNP metadata in chromosome order
     chromosomes: list[str] = []
     for chrom, count in CHR_COUNTS.items():
         chromosomes.extend([chrom] * count)
 
     snp_ids = [f"rs{j:04d}" for j in range(N_SNPS)]
 
-    # Unique bp positions across all SNPs (1000-step spacing)
     bp_positions = list(range(1000, 1000 + N_SNPS * 1000, 1000))
 
-    # ---- Genotype simulation ------------------------------------------------
-    # Sample MAF uniformly in [0.1, 0.5] per SNP
     mafs = rng.uniform(0.1, 0.5, size=N_SNPS)
 
-    # Compute HW equilibrium allele probabilities for dosage 0, 1, 2
-    # P(g=0) = (1-maf)^2, P(g=1) = 2*maf*(1-maf), P(g=2) = maf^2
     p0 = (1 - mafs) ** 2
     p1 = 2 * mafs * (1 - mafs)
-    # p2 = mafs**2  (implicitly: 1 - p0 - p1)
 
-    # Sample genotypes for each sample/SNP via multinomial
     genotypes = np.zeros((N_SAMPLES, N_SNPS), dtype=np.int8)
     for j in range(N_SNPS):
         probs = [p0[j], p1[j], 1.0 - p0[j] - p1[j]]
         dosages = rng.choice([0, 1, 2], size=N_SAMPLES, p=probs)
         genotypes[:, j] = dosages
 
-    # ---- Phenotype ----------------------------------------------------------
-    # Causal SNP is rs0000 (index 0 on chr 1)
     phenotypes = EFFECT_SIZE * genotypes[:, 0].astype(np.float64) + rng.normal(
         0, 1, N_SAMPLES
     )
 
-    # ---- Sample IDs ---------------------------------------------------------
     fam_ids = [f"FAM{i:03d}" for i in range(N_SAMPLES)]
     ind_ids = [f"IND{i:03d}" for i in range(N_SAMPLES)]
 
-    # ---- Write PLINK files --------------------------------------------------
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     bed_path = OUTPUT_DIR / "test.bed"
 
@@ -124,8 +100,6 @@ def generate_synthetic_plink() -> None:
         },
     )
 
-    # ---- Write GEMMA annotation file ----------------------------------------
-    # Format: SNP_ID <tab> bp_position <tab> chromosome (no header)
     annotation_path = OUTPUT_DIR / "test_snps.txt"
     with open(annotation_path, "w") as f:
         for snp_id, bp_pos, chrom in zip(  # noqa: B905 -- all same length
@@ -133,7 +107,6 @@ def generate_synthetic_plink() -> None:
         ):
             f.write(f"{snp_id}\t{bp_pos}\t{chrom}\n")
 
-    # ---- Summary ------------------------------------------------------------
     print("Generated LOCO synthetic dataset:")
     print(f"  Samples : {N_SAMPLES}")
     print(f"  SNPs    : {N_SNPS}")

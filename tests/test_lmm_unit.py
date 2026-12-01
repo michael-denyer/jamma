@@ -26,7 +26,6 @@ class TestEigendecomposition:
     def test_eigendecompose_positive_semidefinite(self):
         """Eigenvalues of valid kinship matrix are non-negative."""
         rng = np.random.default_rng(42)
-        # Create positive semi-definite matrix
         X = rng.standard_normal((50, 100))
         K = X @ X.T / X.shape[1]
 
@@ -58,12 +57,10 @@ class TestEigendecomposition:
         rng = np.random.default_rng(42)
         X = rng.standard_normal((30, 50))
         K = X @ X.T / X.shape[1]
-        # eigendecomp overwrites K in-place; save copy
         K_original = K.copy()
 
         eigenvalues, U = eigendecompose_kinship(K)
 
-        # Reconstruct K from eigendecomposition
         K_reconstructed = U @ np.diag(eigenvalues) @ U.T
 
         assert np.allclose(K_original, K_reconstructed, rtol=1e-10)
@@ -76,20 +73,16 @@ class TestEigendecomposition:
 
         _, U = eigendecompose_kinship(K)
 
-        # U.T @ U should be identity
         assert np.allclose(U.T @ U, np.eye(U.shape[1]), rtol=1e-10)
 
     def test_eigendecompose_thresholding(self):
         """Small eigenvalues are zeroed."""
-        # Create matrix with some very small eigenvalues
-        # Note: eigenvalues are returned sorted in ascending order
         eigenvalues = np.array([1e-15, 1e-12, 0.5, 1.0])
-        U = np.eye(4)  # Simple orthogonal matrix
+        U = np.eye(4)
         K = U @ np.diag(eigenvalues) @ U.T
 
         result_eigenvalues, _ = eigendecompose_kinship(K, threshold=1e-10)
 
-        # Values below threshold should be zeroed (indices 0 and 1 are smallest)
         assert result_eigenvalues[0] == 0.0, "1e-15 should be zeroed"
         assert result_eigenvalues[1] == 0.0, "1e-12 should be zeroed"
         assert result_eigenvalues[2] > 0.4, "0.5 should be preserved"
@@ -157,7 +150,6 @@ class TestEigendecomposition:
         n = 10_000
         rng = np.random.default_rng(0)
         K = rng.standard_normal((n, n))
-        # Force a large asymmetry by zeroing the upper triangle completely.
         K[np.triu_indices(n, k=1)] = 0.0
 
         warning_messages: list[str] = []
@@ -184,7 +176,7 @@ class TestEigendecomposition:
         n = 10_000
         rng = np.random.default_rng(1)
         A = rng.standard_normal((n, n))
-        K = (A + A.T) / 2  # Exactly symmetric
+        K = (A + A.T) / 2
 
         warning_messages: list[str] = []
 
@@ -208,10 +200,8 @@ class TestUabComputation:
         """Uab matrix has correct shape (2D: n_samples x n_index)."""
         n_samples = 50
         n_cvt = 1
-        # n_index = (n_cvt + 3) * (n_cvt + 2) / 2
         n_index = (n_cvt + 3) * (n_cvt + 2) // 2
 
-        # compute_Uab takes UtW, Uty, Utx (already rotated)
         UtW = np.ones((n_samples, n_cvt))
         rng = np.random.default_rng(42)
         Uty = rng.standard_normal(n_samples)
@@ -219,7 +209,6 @@ class TestUabComputation:
 
         Uab = compute_Uab(UtW, Uty, Utx)
 
-        # New API returns 2D matrix (n_samples, n_index)
         assert Uab.shape == (n_samples, n_index)
 
     def test_compute_uab_symmetric_indexing(self):
@@ -231,11 +220,8 @@ class TestUabComputation:
         Uty = rng.standard_normal(n_samples)
         Utx = rng.standard_normal(n_samples)
 
-        # Just verify it runs and returns expected size
         _ = compute_Uab(UtW, Uty, Utx)
 
-        # Check symmetry: index(a,b) == index(b,a)
-        # Using new API with n_cvt parameter
         idx_12 = get_ab_index(1, 2, n_cvt)
         idx_21 = get_ab_index(2, 1, n_cvt)
         assert idx_12 == idx_21, "Index should be symmetric"
@@ -250,7 +236,6 @@ class TestPabComputation:
         n_cvt = 1
         rng = np.random.default_rng(42)
 
-        # Create valid Uab from rotated data
         X = rng.standard_normal((n_samples, 100))
         K = X @ X.T / X.shape[1]
         eigenvalues = np.linalg.eigvalsh(K)
@@ -266,14 +251,11 @@ class TestPabComputation:
 
         Uab = compute_Uab(UtW, Uty, Utx)
 
-        # Hi_eval = 1 / (lambda * eigenvalues + 1)
         lambda_val = 1.0
         Hi_eval = 1.0 / (lambda_val * eigenvalues + 1.0)
 
         Pab = calc_pab(n_cvt, Hi_eval, Uab)
 
-        # Pab is 2D: (n_cvt+2, n_index), check row 0 diagonal elements
-        # For n_cvt=1: indices 1, 2, 3 are the diagonal elements
         idx_11 = get_ab_index(1, 1, n_cvt)
         idx_22 = get_ab_index(2, 2, n_cvt)
         idx_33 = get_ab_index(3, 3, n_cvt)
@@ -292,7 +274,6 @@ class TestRemlLogLikelihood:
         n_cvt = 1
         rng = np.random.default_rng(42)
 
-        # Create valid Uab from rotated data
         X = rng.standard_normal((n_samples, 100))
         K = X @ X.T / X.shape[1]
         eigenvalues = np.linalg.eigvalsh(K)
@@ -315,19 +296,15 @@ class TestRemlLogLikelihood:
 
     def test_reml_unimodal(self):
         """REML function should be unimodal (for optimization)."""
-        # Use realistic eigenvalues from a valid kinship matrix
-        # These are typical values: mostly positive, spread across orders of magnitude
         rng = np.random.default_rng(42)
         n_samples = 50
         n_cvt = 1
 
-        # Simulate eigenvalues from a kinship matrix (like X @ X.T / n_snps)
         X = rng.standard_normal((n_samples, 100))
         K = X @ X.T / X.shape[1]
         eigenvalues = np.linalg.eigvalsh(K)
-        eigenvalues = np.maximum(eigenvalues, 1e-10)  # Threshold small values
+        eigenvalues = np.maximum(eigenvalues, 1e-10)
 
-        # Create valid Uab from rotated data
         U = np.linalg.eigh(K)[1]
         y = rng.standard_normal(n_samples)
         W = np.ones((n_samples, 1))
@@ -338,15 +315,12 @@ class TestRemlLogLikelihood:
 
         Uab = compute_Uab(UtW, Uty, Utx)
 
-        # Sample at multiple lambda values across the optimization range
         lambdas = np.logspace(-4, 4, 50)
         logls = [
             reml_log_likelihood_alt(lam, eigenvalues, Uab, n_cvt) for lam in lambdas
         ]
 
-        # Find maximum (REML returns positive log-likelihood)
         max_idx = np.argmax(logls)
-        # Should have a clear maximum somewhere
         assert logls[max_idx] > logls[0] or logls[max_idx] > logls[-1], (
             "REML should have a maximum value"
         )
@@ -381,7 +355,6 @@ class TestFDistributionSF:
 
     def test_f_sf_known_value(self):
         """Test against known F-distribution value."""
-        # F(1, 10) at x=4.965 gives p ≈ 0.05
         p = f_sf(4.965, 1.0, 10.0)
         assert np.isclose(p, 0.05, atol=0.01), f"Expected p≈0.05, got {p}"
 
@@ -458,33 +431,24 @@ class TestGetAbIndex:
     def test_get_ab_index_symmetric(self):
         """Index is symmetric: index(a,b) == index(b,a)."""
         n_cvt = 1
-        for a in range(1, 4):  # GEMMA uses 1-based indexing
+        for a in range(1, 4):
             for b in range(1, 4):
                 assert get_ab_index(a, b, n_cvt) == get_ab_index(b, a, n_cvt)
 
     def test_get_ab_index_known_values(self):
         """Test known index values for n_cvt=1."""
         n_cvt = 1
-        # For n_cvt=1, cols = 3
-        # The GEMMA formula: (2 * cols - a1 + 2) * (a1 - 1) / 2 + b1 - a1
-        # where a1 <= b1
 
-        # index(1,1): (2*3 - 1 + 2) * (1 - 1) / 2 + 1 - 1 = 0
         assert get_ab_index(1, 1, n_cvt) == 0
 
-        # index(1,2): (2*3 - 1 + 2) * (1 - 1) / 2 + 2 - 1 = 1
         assert get_ab_index(1, 2, n_cvt) == 1
 
-        # index(1,3): (2*3 - 1 + 2) * (1 - 1) / 2 + 3 - 1 = 2
         assert get_ab_index(1, 3, n_cvt) == 2
 
-        # index(2,2): (2*3 - 2 + 2) * (2 - 1) / 2 + 2 - 2 = 3
         assert get_ab_index(2, 2, n_cvt) == 3
 
-        # index(2,3): (2*3 - 2 + 2) * (2 - 1) / 2 + 3 - 2 = 4
         assert get_ab_index(2, 3, n_cvt) == 4
 
-        # index(3,3): (2*3 - 3 + 2) * (3 - 1) / 2 + 3 - 3 = 5
         assert get_ab_index(3, 3, n_cvt) == 5
 
 

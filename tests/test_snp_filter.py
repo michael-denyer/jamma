@@ -69,7 +69,6 @@ class TestComputeHwePvalues:
 
         pvalues = compute_hwe_pvalues(n_aa, n_ab, n_bb)
         assert not np.isnan(pvalues[0])
-        # Degenerate SNPs pass HWE by convention (chi_sq=0 -> p=1.0)
         assert pvalues[0] >= 0.99
 
     def test_hwe_known_value(self):
@@ -133,7 +132,6 @@ class TestFilterComposition:
         geno = self._make_polymorphic_genotypes(10, 20)
         n_samples = geno.shape[0]
 
-        # Compute basic stats and filter mask
         miss_counts = np.sum(np.isnan(geno), axis=0)
         with np.errstate(invalid="ignore"):
             col_means = np.nanmean(geno, axis=0)
@@ -150,23 +148,18 @@ class TestFilterComposition:
             miss_threshold=1.0,
         )
 
-        # Create SNP list restriction: only indices 0, 5, 10, 15
         snps_indices = np.array([0, 5, 10, 15])
         snp_list_mask = np.zeros(20, dtype=bool)
         snp_list_mask[snps_indices] = True
         combined = snp_mask & snp_list_mask
 
-        # Only SNPs in list AND passing filter survive
         passing_indices = np.where(combined)[0]
         for idx in passing_indices:
             assert idx in snps_indices
-            assert snp_mask[idx]  # Must also pass base filter
+            assert snp_mask[idx]
 
     def test_hwe_filter_composition(self):
         """HWE filter removes deviating SNPs from mask."""
-        # 4 SNPs: 2 in perfect HWE, 2 with extreme deviation
-        # Perfect HWE: p=q=0.5 -> n_aa=25, n_ab=50, n_bb=25
-        # Extreme deviation: all hom, no het -> n_aa=50, n_ab=0, n_bb=50
         n_aa = np.array([25, 50, 25, 50])
         n_ab = np.array([50, 0, 50, 0])
         n_bb = np.array([25, 50, 25, 50])
@@ -174,22 +167,17 @@ class TestFilterComposition:
         hwe_pvalues = compute_hwe_pvalues(n_aa, n_ab, n_bb)
         hwe_pass = hwe_pvalues >= 0.001
 
-        # SNPs 0 and 2 should pass, 1 and 3 should fail
         assert hwe_pass[0]
         assert not hwe_pass[1]
         assert hwe_pass[2]
         assert not hwe_pass[3]
 
-        # Compose with an all-True base mask
         base_mask = np.ones(4, dtype=bool)
         combined = base_mask & hwe_pass
         assert np.sum(combined) == 2
 
     def test_snp_list_and_hwe_compose(self):
         """Both SNP list and HWE filters active simultaneously (AND semantics)."""
-        # 6 SNPs: indices 0-5
-        # SNP list: only 0, 2, 4
-        # HWE: SNPs 0 and 4 pass, SNP 2 fails (extreme deviation)
         n_aa = np.array([25, 25, 50, 25, 25, 50])
         n_ab = np.array([50, 50, 0, 50, 50, 0])
         n_bb = np.array([25, 25, 50, 25, 25, 50])
@@ -204,7 +192,6 @@ class TestFilterComposition:
         base_mask = np.ones(6, dtype=bool)
         combined = base_mask & snp_list_mask & hwe_pass
 
-        # Only SNPs 0 and 4 should survive (in list AND pass HWE)
         surviving = np.where(combined)[0]
         np.testing.assert_array_equal(surviving, [0, 4])
 
@@ -222,7 +209,6 @@ class TestComputeSnpStats:
         genotypes = np.array(
             [[0.0, np.nan], [1.0, np.nan], [2.0, np.nan]], dtype=np.float32
         )
-        # Treat RuntimeWarning as an error; if the fix is correct, no exception
         with warnings.catch_warnings():
             warnings.simplefilter("error", RuntimeWarning)
             col_means, miss_counts, col_vars = compute_snp_stats(genotypes)
@@ -233,9 +219,7 @@ class TestComputeSnpStats:
             [[0.0, np.nan], [1.0, np.nan], [2.0, np.nan]], dtype=np.float32
         )
         col_means, miss_counts, col_vars = compute_snp_stats(genotypes)
-        # First column: mean=1.0, var=2/3
         assert col_means[0] == pytest.approx(1.0)
-        # Second column: all-NaN, should yield 0.0
         assert col_means[1] == 0.0
         assert col_vars[1] == 0.0
         assert miss_counts[1] == 3
@@ -244,11 +228,9 @@ class TestComputeSnpStats:
         """compute_snp_stats returns correct mean, miss count, var for normal data."""
         genotypes = np.array([[0.0, 2.0], [np.nan, 2.0], [2.0, 2.0]], dtype=np.float32)
         col_means, miss_counts, col_vars = compute_snp_stats(genotypes)
-        # Column 0: values 0, 2 (NaN excluded) -> mean=1.0, miss=1, var=1.0
         assert col_means[0] == pytest.approx(1.0)
         assert miss_counts[0] == 1
         assert col_vars[0] == pytest.approx(1.0)
-        # Column 1: values 2, 2, 2 -> mean=2.0, miss=0, var=0.0
         assert col_means[1] == pytest.approx(2.0)
         assert miss_counts[1] == 0
         assert col_vars[1] == pytest.approx(0.0)
@@ -343,13 +325,11 @@ class TestHweProperties:
         """Genotype counts exactly at HWE frequencies should have high p-values."""
         from jamma.genotype.snp_filter import compute_hwe_pvalues
 
-        # p = 0.5 -> expected: AA=0.25n, AB=0.5n, BB=0.25n
         n_aa = n // 4
         n_ab = n // 2
         n_bb = n - n_aa - n_ab
 
         pval = compute_hwe_pvalues(np.array([n_aa]), np.array([n_ab]), np.array([n_bb]))
-        # Should not be significant (p > 0.01 for near-equilibrium)
         assert pval[0] > 0.01, (
             f"Near-HWE counts got low p-value {pval[0]}: ({n_aa},{n_ab},{n_bb})"
         )
@@ -365,11 +345,9 @@ class TestHweProperties:
         """Monomorphic SNPs (only one genotype class) should return p=1.0."""
         from jamma.genotype.snp_filter import compute_hwe_pvalues
 
-        # All AA
         pval = compute_hwe_pvalues(np.array([100]), np.array([0]), np.array([0]))
         assert pval[0] == 1.0, f"All-AA got p={pval[0]}, expected 1.0"
 
-        # All BB
         pval = compute_hwe_pvalues(np.array([0]), np.array([0]), np.array([100]))
         assert pval[0] == 1.0, f"All-BB got p={pval[0]}, expected 1.0"
 
@@ -389,10 +367,8 @@ class TestHweProperties:
         n_ab = rng.integers(0, 200, size=n_snps)
         n_bb = rng.integers(0, 200, size=n_snps)
 
-        # Vectorized
         pvals_vec = compute_hwe_pvalues(n_aa, n_ab, n_bb)
 
-        # Scalar (one at a time)
         pvals_scalar = np.array(
             [
                 compute_hwe_pvalues(

@@ -246,7 +246,6 @@ class TestEdgeCases:
         write_matrix_parallel(matrix, nested_path)
 
         assert nested_path.exists()
-        # Verify content is correct
         savetxt_path = tmp_path / "savetxt.txt"
         expected = _savetxt_bytes(matrix, savetxt_path)
         assert nested_path.read_bytes() == expected
@@ -264,12 +263,9 @@ class TestFailureHandling:
         succeed.
         """
         rng = np.random.default_rng(42)
-        # Create a valid float64 matrix but large enough for parallel path
         matrix = rng.standard_normal((600, 10))
         out_path = tmp_path / "should_not_exist.txt"
 
-        # Trigger worker error via invalid format string: "%s%s" causes
-        # TypeError in the worker, wrapped as RuntimeError with row context.
         with pytest.raises(RuntimeError, match="_format_rows_to_file failed"):
             write_matrix_parallel(matrix, out_path, fmt="%s%s", n_workers=2)
 
@@ -283,13 +279,10 @@ class TestFailureHandling:
         output_dir.mkdir()
         out_path = output_dir / "matrix.txt"
 
-        # During write, temp dir should appear as .jamma_mwrite_* in output_dir
         write_matrix_parallel(matrix, out_path, n_workers=2)
 
-        # After completion, temp dir should be cleaned up
         remaining = list(output_dir.glob(".jamma_mwrite_*"))
         assert not remaining, f"Temp dirs not cleaned up: {remaining}"
-        # Output file should exist
         assert out_path.exists()
 
     def test_temp_file_cleaned_after_success(self, tmp_path: Path) -> None:
@@ -355,8 +348,6 @@ class TestAtomicPublication:
         out_path = tmp_path / "kinship.txt"
         out_path.write_bytes(self.OLD_BYTES)
 
-        # 3 rows is below min_rows_for_parallel (500), so this hits the
-        # np.savetxt path; "%q" raises ValueError during formatting.
         with pytest.raises(ValueError, match="format"):
             write_matrix_parallel(np.ones((3, 3)), out_path, fmt="%q")
 
@@ -377,17 +368,12 @@ class TestAtomicPublication:
         def raise_on_replace(self: Path, target: object) -> None:
             raise OSError("injected publication failure")
 
-        # Patch Path.replace, the call the publish step actually makes. Patching
-        # os.replace only worked via Path.replace's internal delegation, so it
-        # broke when matrix_writer stopped importing os at all.
         monkeypatch.setattr(Path, "replace", raise_on_replace)
         with pytest.raises(OSError, match="injected publication failure"):
             write_matrix_parallel(matrix, out_path, n_workers=2)
 
         assert out_path.read_bytes() == self.OLD_BYTES
-        leftovers = [
-            p for p in tmp_path.iterdir() if p != out_path
-        ]  # temp dir, memmap, chunks, publication temp
+        leftovers = [p for p in tmp_path.iterdir() if p != out_path]
         assert not leftovers, f"Temp artifacts not cleaned up: {leftovers}"
 
     def test_success_replaces_old_destination_atomically(self, tmp_path: Path) -> None:
@@ -402,7 +388,6 @@ class TestAtomicPublication:
             write_matrix_parallel(matrix, out_path, n_workers=2)
             expected = _savetxt_bytes(matrix, tmp_path / f"ref_{name}")
             assert out_path.read_bytes() == expected
-            # Publication temps and .jamma_mwrite_* dirs all start with "."
             leftovers = [p for p in tmp_path.iterdir() if p.name.startswith(".")]
             assert not leftovers, f"Temp artifacts not cleaned up: {leftovers}"
 
@@ -428,13 +413,9 @@ class TestWorkerCap:
         matrix = rng.standard_normal((600, 10))
         out_path = tmp_path / "output.txt"
 
-        # write_matrix_parallel should cap at MAX_WORKERS internally.
-        # Verify by checking the output is correct (proves it ran) and
-        # that the constant is in effect (tested above).
         write_matrix_parallel(matrix, out_path)
         assert out_path.exists()
 
-        # Verify byte-identical to savetxt (correctness under cap)
         savetxt_path = tmp_path / "savetxt.txt"
         np.savetxt(savetxt_path, matrix, fmt="%.10g", delimiter="\t")
         assert out_path.read_bytes() == savetxt_path.read_bytes()

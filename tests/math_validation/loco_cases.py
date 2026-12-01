@@ -43,7 +43,6 @@ def load_loco_manifest(path: Path = MANIFEST) -> dict:
 def _arrays() -> tuple[np.ndarray, np.ndarray, list[str], list[str]]:
     rng = np.random.default_rng(20260906)
     x = rng.integers(0, 3, size=(40, 9)).astype(float)
-    # Keep every chromosome informative, including the singleton chromosome.
     x[:, 8] = np.resize([0, 1, 2, 1], 40)
     y = 0.7 * x[:, 0] - 0.45 * x[:, 8] + rng.normal(0, 0.8, 40)
     chromosomes = ["1"] * 4 + ["2"] * 4 + ["3"]

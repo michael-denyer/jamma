@@ -20,10 +20,8 @@ def setup_logging(
         log_file: Optional path to log file. If provided, DEBUG-level
             logs are written with JSON serialization.
     """
-    # Remove default handler
     logger.remove()
 
-    # Console handler — stdout for Databricks visibility (stderr may be buffered)
     level = "DEBUG" if verbose else "INFO"
     logger.add(
         sys.stdout,
@@ -32,7 +30,6 @@ def setup_logging(
         colorize=True,
     )
 
-    # File handler with JSON (DEBUG level)
     if log_file:
         logger.add(
             log_file,

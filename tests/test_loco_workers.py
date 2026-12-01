@@ -58,7 +58,6 @@ def test_worker_budget_charges_each_owned_input_once():
     )
 
     assert plan.workers == 2
-    # Two DSYEVD-inplace peaks of 2.4 GB, each already holding its 0.8 GB input.
     assert plan.consumer_gb == pytest.approx(2 * 2.400880032)
 
 
@@ -70,15 +69,15 @@ def test_worker_budget_charges_each_owned_input_once():
         # 2.4 GB, so W workers peak at 3.2 + 2.4 * W when association (0.8)
         # is under one driver peak: 5.6, 8.0, 10.4, ... A 5.0 GB association
         # replaces one driver peak: 3.2 + 2.4 * (W - 1) + 5.0.
-        (6, 22, 8, 8.8, None, 0.8, 1),  # 8.0 + 0.8 margin is not under 8.8
-        (1, 22, 8, 100, None, 0.8, 1),  # requested one stays one
-        (6, 3, 8, 100, None, 0.8, 3),  # chromosome cap
-        (6, 22, 4, 100, None, 0.8, 4),  # core cap
-        (6, 22, 8, 100, 9, 0.8, 2),  # 8.0 within a 9 GB budget, 10.4 is not
-        (6, 22, 8, 1, None, 0.8, 1),  # nothing fits; the floor is one
-        (6, 22, 8, 100, 9, 5.0, 1),  # 3.2 + 2.4 + 5.0 = 10.6 over budget
+        (6, 22, 8, 8.8, None, 0.8, 1),
+        (1, 22, 8, 100, None, 0.8, 1),
+        (6, 3, 8, 100, None, 0.8, 3),
+        (6, 22, 4, 100, None, 0.8, 4),
+        (6, 22, 8, 100, 9, 0.8, 2),
+        (6, 22, 8, 1, None, 0.8, 1),
+        (6, 22, 8, 100, 9, 5.0, 1),
         (6, 22, 8, 100, 9, 6.0, 1),
-        (10**12, 3, 8, 100, 9, 0.8, 2),  # absurd requests do not hang
+        (10**12, 3, 8, 100, 9, 0.8, 2),
     ],
 )
 def test_worker_plan_respects_memory_and_execution_caps(
@@ -116,12 +115,6 @@ def test_worker_plan_respects_memory_and_execution_caps(
     assert plan.consumer_gb >= association
 
 
-# ---------------------------------------------------------------------------
-# The concurrent generator, driven through its ``solve`` parameter
-# ---------------------------------------------------------------------------
-
-# Chromosome name -> matrix order. The order is the only thing a ``solve``
-# stand-in can see of the chromosome it was handed, so it doubles as its tag.
 _ORDER_BY_CHR = {"1": 8, "2": 9, "3": 10}
 
 
@@ -169,8 +162,6 @@ def test_computed_eigen_pairs_overlaps_workers_and_keeps_chromosome_order(monkey
     class TrackedFuture(Future):
         def set_result(self, result) -> None:
             super().set_result(result)
-            # Signaling inside solve would release chromosome 1 before this
-            # future finishes, leaving the completion order scheduler-dependent.
             if result[0] == "3":
                 chr3_done.set()
 
@@ -299,7 +290,6 @@ def test_close_skips_the_join_only_while_a_keyboard_interrupt_unwinds(interrupte
             assert not finished.is_set(), "close joined the in-flight solve"
         else:
             assert next(pairs)[0] == "1"
-            # A close cancels a solve no worker has started, so wait for it.
             assert entered.wait(5), "chromosome 2 never started solving"
             threading.Timer(0.2, release.set).start()
             pairs.close()
@@ -309,11 +299,6 @@ def test_close_skips_the_join_only_while_a_keyboard_interrupt_unwinds(interrupte
         for worker in _eigen_worker_threads():
             worker.join(10)
     assert not _eigen_worker_threads()
-
-
-# ---------------------------------------------------------------------------
-# run_lmm_loco wiring
-# ---------------------------------------------------------------------------
 
 
 def _loco_run(workers: int, monkeypatch):

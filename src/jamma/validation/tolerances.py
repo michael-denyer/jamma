@@ -96,7 +96,9 @@ class ToleranceConfig:
             Per-SNP MLE logl_H1 matches GEMMA at its 7 printed digits on
             mouse_hs1940.
         lambda_rtol: Relative tolerance for lambda (variance ratio).
-            Max observed: 1.2e-5 from Brent convergence differences.
+            The maximum observed difference was 1.2e-5. JAMMA uses a
+            golden-section search with safeguarded score refinement for
+            interior REML optima. GEMMA uses GSL's Brent optimizer.
         lambda_boundary: Bounds used by both optimizers and the relative margin
             used to classify lower- and upper-bound hits.
         af_atol: Absolute tolerance for the counted-allele frequency (BIM A1).
@@ -117,33 +119,16 @@ class ToleranceConfig:
         1e-10
     """
 
-    # Beta: max observed 8.5e-3 due to lambda sensitivity (0.35x amplification)
-    # and GEMMA output precision (6 sig figs). Scientific significance unaffected.
     beta_rtol: float = 1e-2
-    # Beta floor in standard errors: max observed |diff|/se 7.7e-6 (2026-09-14).
-    # Below this a beta is round-off on a null effect, not a discrepancy.
     beta_se_floor: float = 1e-4
-    # SE: follows beta sensitivity pattern
     se_rtol: float = 1e-5
-    # P-values (Wald/Score): CDF implementation differences (Cephes betainc vs GSL)
-    # Max observed: 4.1e-5. Scientific thresholds (0.05, 0.01, etc.) unaffected.
     pvalue_rtol: float = 1e-4
-    # LRT p-values: wider than Wald/Score due to chi-squared distribution
-    # magnifying small log-likelihood differences, especially with covariates.
     p_lrt_rtol: float = 5e-3
-    # Kinship: direct matrix computation, tightest tolerance
     kinship_rtol: float = 1e-8
-    # Log-likelihood: REML logl max observed 3.2e-7. Per-SNP MLE logl_H1 matches
-    # GEMMA at its 7 printed digits on mouse_hs1940.
     logl_rtol: float = 1e-6
-    # Lambda: Brent optimization convergence. Max observed: 1.2e-5
     lambda_rtol: float = DEFAULT_LAMBDA_RTOL
-    # Optimizer bounds and classification tolerance for boundary exemptions.
     lambda_boundary: LambdaBoundaryPolicy = field(default_factory=LambdaBoundaryPolicy)
     af_atol: float = 1e-3
-    # Absolute tolerance floor for near-zero comparisons.
-    # Values smaller than atol are considered equal regardless of relative difference.
-    # Used by np.allclose: |a-b| <= atol + rtol*|b|
     atol: float = 1e-12
 
     @classmethod
@@ -181,14 +166,14 @@ class ToleranceConfig:
             ToleranceConfig with looser tolerances (10x looser than default).
         """
         return cls(
-            beta_rtol=0.1,  # 10x looser than default (1e-2)
-            beta_se_floor=1e-3,  # 10x looser than default (1e-4)
-            se_rtol=1e-4,  # 10x looser than default (1e-5)
-            pvalue_rtol=1e-3,  # 10x looser than default (1e-4)
-            p_lrt_rtol=5e-2,  # 10x looser than default (5e-3)
-            kinship_rtol=1e-6,  # 100x looser than default (1e-8)
-            logl_rtol=1e-5,  # 10x looser than default (1e-6)
-            lambda_rtol=2e-4,  # 10x looser than default (2e-5)
+            beta_rtol=0.1,
+            beta_se_floor=1e-3,
+            se_rtol=1e-4,
+            pvalue_rtol=1e-3,
+            p_lrt_rtol=5e-2,
+            kinship_rtol=1e-6,
+            logl_rtol=1e-5,
+            lambda_rtol=2e-4,
             lambda_boundary=LambdaBoundaryPolicy(rtol=2e-4),
-            atol=1e-10,  # 100x looser than default (1e-12)
+            atol=1e-10,
         )

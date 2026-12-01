@@ -58,9 +58,6 @@ class JoiningThreadPoolExecutor(ThreadPoolExecutor):
             future.add_done_callback(lambda _completed: settle(cancel=True))
             return future
         except BaseException:
-            # submit can enqueue work before starting a thread raises. Mark an
-            # unstarted callable settled so it cannot later borrow its inputs.
-            # A callable already running settles itself when it finishes.
             settle(cancel=True)
             raise
 
@@ -73,17 +70,12 @@ class JoiningThreadPoolExecutor(ThreadPoolExecutor):
             try:
                 if cancel_futures:
                     with self._completion:
-                        # Settle queued wrappers before the library cancels
-                        # their Futures. SIGINT can otherwise interrupt
-                        # Future.cancel after its state changes but before
-                        # its completion callbacks run.
                         self._outstanding = {
                             token: entry
                             for token, entry in self._outstanding.items()
                             if entry[0] == "running"
                         }
                         self._completion.notify_all()
-                # Cancelled queued Futures also run their completion callbacks.
                 super().shutdown(wait=False, cancel_futures=cancel_futures)
                 with self._completion:
                     while True:

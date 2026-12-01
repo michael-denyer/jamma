@@ -31,24 +31,9 @@ from tests.builders import read_plink_genotypes
 from tests.fixture_paths import SYNTHETIC
 from tests.support import requires_c
 
-# ---------------------------------------------------------------------------
-# Sanitizer-aware tolerances
-# ---------------------------------------------------------------------------
-
-# Optimized builds compute batch and streaming mode-1/mode-4 results that are
-# bitwise-identical (max relative difference 0.0). Under the ASAN/UBSAN build
-# (JAMMA_SANITIZE set), the C extension is instrumented and compiled without
-# vectorization, so the SoA-split and full-Uab accumulation orders drift by up
-# to ~2e-10 on isolated elements. Widen the batch/streaming equivalence rtol
-# for that build only; optimized CI keeps the strict bitwise-parity bound.
 _SANITIZER_BUILD = bool(os.environ.get("JAMMA_SANITIZE", "").strip())
 _FP_PARITY_RTOL_MODE1 = 1e-8 if _SANITIZER_BUILD else 1e-12
 _FP_PARITY_RTOL_MODE4 = 1e-8 if _SANITIZER_BUILD else 1e-10
-
-
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.tier0
@@ -188,10 +173,6 @@ def synthetic_data_with_covariates(synthetic_data):
     return dataset, phenotypes, covariates, eigenvalues, eigenvectors
 
 
-# ---------------------------------------------------------------------------
-# SC-01: GEMMA Parity Tests
-# ---------------------------------------------------------------------------
-
 _SYNTHETIC_MODE_REFS = [
     pytest.param(1, SYNTHETIC.ref("wald"), id="wald"),
     pytest.param(2, SYNTHETIC.ref("lrt"), id="lrt"),
@@ -215,7 +196,7 @@ class TestNumpyStreamingGemmaParity:
             config=LmmConfig(
                 lmm_mode=lmm_mode, show_progress=False, check_memory=False
             ),
-            chunk_size=200,  # Force multi-chunk (500 SNPs total)
+            chunk_size=200,
         )
         results = run_result.associations
         assert len(results) > 0, "Expected results"
@@ -230,11 +211,6 @@ class TestNumpyStreamingGemmaParity:
         )
 
 
-# ---------------------------------------------------------------------------
-# SC-02: Batch Equivalence Tests
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.tier1
 class TestBatchEquivalence:
     """NumPy streaming results match NumPy batch within BLAS tolerance (SC-02)."""
@@ -243,7 +219,6 @@ class TestBatchEquivalence:
         """Wald results match between batch and streaming within BLAS tolerance."""
         dataset, _kinship, phenotypes, eigenvalues, eigenvectors = synthetic_eigen
 
-        # Batch run
         batch_result = run_lmm_association_numpy(
             genotypes=read_plink_genotypes(SYNTHETIC.bfile),
             phenotypes=phenotypes,
@@ -255,7 +230,6 @@ class TestBatchEquivalence:
         )
         batch_assoc = batch_result.associations
 
-        # Streaming run
         stream_result = run_lmm_association_numpy_streaming(
             dataset=dataset,
             phenotypes=phenotypes,
@@ -337,7 +311,6 @@ class TestStreamingCovariates:
             synthetic_data_with_covariates
         )
 
-        # Batch run (pre-computed eigen for identical path)
         batch_result = run_lmm_association_numpy(
             genotypes=read_plink_genotypes(SYNTHETIC.bfile),
             phenotypes=phenotypes,
@@ -350,7 +323,6 @@ class TestStreamingCovariates:
         )
         batch_assoc = batch_result.associations
 
-        # Streaming run
         stream_result = run_lmm_association_numpy_streaming(
             dataset=dataset,
             phenotypes=phenotypes,
@@ -408,7 +380,6 @@ class TestStreamingCovariates:
             synthetic_data_with_covariates
         )
 
-        # Many small chunks
         small_result = run_lmm_association_numpy_streaming(
             dataset=dataset,
             phenotypes=phenotypes,
@@ -420,7 +391,6 @@ class TestStreamingCovariates:
             chunk_size=50,
         )
 
-        # Single chunk
         big_result = run_lmm_association_numpy_streaming(
             dataset=dataset,
             phenotypes=phenotypes,
@@ -447,11 +417,6 @@ class TestStreamingCovariates:
         )
 
 
-# ---------------------------------------------------------------------------
-# SC-03: Streaming Mechanics Tests
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.tier1
 class TestStreamingMechanics:
     """Disk-streaming write and in-memory accumulation (SC-03)."""
@@ -470,17 +435,13 @@ class TestStreamingMechanics:
             output_path=out_file,
         )
 
-        # Result should have empty associations but n_tested populated
         assert result.associations == []
         assert result.n_tested > 0
 
-        # Output file should exist with correct line count
         assert out_file.exists()
         lines = out_file.read_text().strip().split("\n")
-        # First line is header, rest are data
         assert len(lines) == result.n_tested + 1
 
-        # Load and verify count matches
         loaded = load_gemma_assoc(out_file)
         assert len(loaded) == result.n_tested
 
@@ -538,11 +499,6 @@ class TestStreamingMechanics:
         assert result.pve_se > 0
 
 
-# ---------------------------------------------------------------------------
-# SC-04: Chunking Edge Case Tests
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.tier1
 class TestChunkingEdgeCases:
     """Single-chunk and small-chunk edge cases produce identical results (SC-04)."""
@@ -567,7 +523,7 @@ class TestChunkingEdgeCases:
             eigenvalues=eigenvalues,
             eigenvectors=eigenvectors,
             config=LmmConfig(lmm_mode=1, show_progress=False, check_memory=False),
-            chunk_size=100_000,  # Larger than total SNPs
+            chunk_size=100_000,
         )
 
         batch_p = np.array([r.p_wald for r in batch_result.associations])
@@ -594,7 +550,7 @@ class TestChunkingEdgeCases:
             eigenvalues=eigenvalues,
             eigenvectors=eigenvectors,
             config=LmmConfig(lmm_mode=1, show_progress=False, check_memory=False),
-            chunk_size=50,  # Many small chunks
+            chunk_size=50,
         )
 
         batch_p = np.array([r.p_wald for r in batch_result.associations])
@@ -619,11 +575,6 @@ class TestChunkingEdgeCases:
         assert result.n_tested == 0
 
 
-# ---------------------------------------------------------------------------
-# SC-05: Pipeline Machinery Tests
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.tier1
 class TestStreamingPipeline:
     """Pipeline overlapping rotation/compute in NumPy streaming runner (SC-05)."""
@@ -637,7 +588,6 @@ class TestStreamingPipeline:
 
         dataset, _kinship, phenotypes, eigenvalues, eigenvectors = synthetic_eigen
 
-        # Capture DEBUG log output
         log_buffer = io.StringIO()
         sink_id = _logger.add(log_buffer, level="DEBUG", format="{message}")
         try:
@@ -663,7 +613,6 @@ class TestStreamingPipeline:
         """Pipeline (chunk_size=1) matches sequential (chunk_size=100_000)."""
         dataset, _kinship, phenotypes, eigenvalues, eigenvectors = synthetic_eigen
 
-        # Sequential: single chunk (no pipeline)
         seq_result = run_lmm_association_numpy_streaming(
             dataset=dataset,
             phenotypes=phenotypes,
@@ -674,7 +623,6 @@ class TestStreamingPipeline:
             chunk_size=100_000,
         )
 
-        # Pipeline: many chunks
         pipe_result = run_lmm_association_numpy_streaming(
             dataset=dataset,
             phenotypes=phenotypes,
@@ -722,7 +670,6 @@ class TestStreamingPipeline:
         """Pipeline with output_path produces same disk results as sequential."""
         dataset, _kinship, phenotypes, eigenvalues, eigenvectors = synthetic_eigen
 
-        # Sequential: single chunk -> disk
         seq_file = tmp_path / "seq.assoc.txt"
         seq_result = run_lmm_association_numpy_streaming(
             dataset=dataset,
@@ -735,7 +682,6 @@ class TestStreamingPipeline:
             output_path=seq_file,
         )
 
-        # Pipeline: many chunks -> disk
         pipe_file = tmp_path / "pipe.assoc.txt"
         pipe_result = run_lmm_association_numpy_streaming(
             dataset=dataset,
@@ -771,7 +717,6 @@ class TestStreamingPipeline:
         """Pipeline (chunk_size=1) with lmm_mode=4 matches sequential."""
         dataset, _kinship, phenotypes, eigenvalues, eigenvectors = synthetic_eigen
 
-        # Sequential: single chunk
         seq_result = run_lmm_association_numpy_streaming(
             dataset=dataset,
             phenotypes=phenotypes,
@@ -782,7 +727,6 @@ class TestStreamingPipeline:
             chunk_size=100_000,
         )
 
-        # Pipeline: many chunks
         pipe_result = run_lmm_association_numpy_streaming(
             dataset=dataset,
             phenotypes=phenotypes,

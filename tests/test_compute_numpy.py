@@ -60,10 +60,6 @@ def _numpy_only():
 
 pytestmark = pytest.mark.tier0
 
-# C against NumPy rather than C against C, so the bound is set by accumulation
-# order over 1940 samples rather than by two orderings of the same code.
-# Measured worst case on this fixture is 5.1e-9, on the Score p-values of the
-# batch that carries the degenerate SNPs.
 _C_VS_NUMPY_RTOL = 1e-7
 
 
@@ -79,44 +75,33 @@ def mouse_data():
     K = read_kinship_matrix(MOUSE.kinship)
 
     n_samples = genotypes.shape[0]
-    # n_cvt=2, so the general kernels of the fused workspace are exercised.
     n_cvt = 2
 
-    # Eigendecomposition
     eigenvalues, U = np.linalg.eigh(K)
 
-    # Generate synthetic phenotype with genetic signal (ensures finite MLE null)
     rng = np.random.default_rng(42)
-    # y = K @ beta + noise, where beta is random — ensures non-degenerate null
     phenotypes = K @ rng.standard_normal(n_samples) * 0.5 + rng.standard_normal(
         n_samples
     )
 
-    # Intercept plus one covariate, so the general workspace has a genuine
-    # invariant block to keep separate from the varying one.
     W = np.column_stack([np.ones(n_samples), rng.standard_normal(n_samples)])
     UtW = U.T @ W
     Uty = U.T @ phenotypes
 
-    # Get a small subset of SNPs for parity tests (first 50)
     n_test_snps = min(50, genotypes.shape[1])
     geno_subset = genotypes[:, :n_test_snps].astype(np.float64)
 
-    # Mean-impute
     col_means = np.nanmean(geno_subset, axis=0)
     missing = np.isnan(geno_subset)
     if missing.any():
         geno_subset = np.where(missing, col_means[None, :], geno_subset)
 
-    # Rotate
     UtG = U.T @ geno_subset
     utg_t = np.ascontiguousarray(UtG.T)
 
-    # Build full Uab
     Uab_batch = batch_compute_uab_numpy(n_cvt, UtW, Uty, UtG.T)
     uab_inv_soa = compute_uab_invariant_soa(UtW, Uty, n_cvt=n_cvt)
 
-    # Null model MLE for Score/LRT
     lambda_null_mle, logl_H0 = compute_null_model_mle(eigenvalues, UtW, Uty, n_cvt)
     Hi_eval_null = 1.0 / (lambda_null_mle * eigenvalues + 1.0)
 
@@ -182,7 +167,6 @@ class TestScoreSplitParity:
     def test_score_split_parity(self, mouse_data):
         """Score-only general workspace vs full-Uab C: betas, ses, p_scores match."""
         d = mouse_data
-        # Full-Uab reference, via NumPy
         with _numpy_only():
             full_result = compute_score_numpy(
                 d["n_cvt"],
@@ -224,7 +208,6 @@ class TestLrtSplitParity:
         l_min, l_max = 1e-5, 1e5
         n_grid, n_refine = 50, 20
 
-        # Full-Uab reference, via NumPy
         with _numpy_only():
             full_result = compute_lrt_numpy(
                 d["n_cvt"],
@@ -264,7 +247,6 @@ def degenerate_data(mouse_data):
     d = mouse_data
     n_samples = d["n_samples"]
 
-    # Load the original rotated genotypes for the first 10 well-conditioned SNPs
     genotypes = read_plink_genotypes(MOUSE.bfile)
     K = read_kinship_matrix(MOUSE.kinship)
     eigenvalues, U = np.linalg.eigh(K)
@@ -275,13 +257,11 @@ def degenerate_data(mouse_data):
     if missing.any():
         geno_subset = np.where(missing, col_means[None, :], geno_subset)
 
-    # Inject degenerate columns: all-zero genotype produces P_xx=0 exactly
-    # (zero vector after eigenrotation). Also add a near-zero-variance column.
     const_cols = np.column_stack(
         [
-            np.zeros(n_samples),  # zero vector → P_xx = 0 → NaN
-            np.zeros(n_samples),  # second zero column for robustness
-            np.zeros(n_samples),  # third zero column
+            np.zeros(n_samples),
+            np.zeros(n_samples),
+            np.zeros(n_samples),
         ]
     )
     geno_with_degen = np.column_stack([geno_subset, const_cols])
@@ -313,8 +293,8 @@ def degenerate_data(mouse_data):
         "uab_inv_soa": uab_inv_soa,
         "Hi_eval_null": Hi_eval_null,
         "logl_H0": logl_H0,
-        "n_normal": 10,  # first 10 are well-conditioned
-        "n_degenerate": 3,  # last 3 are constant
+        "n_normal": 10,
+        "n_degenerate": 3,
     }
 
 
@@ -335,7 +315,6 @@ class TestDegenerateSplitParity:
             )
         general_result = _general_score_only_result(d)
 
-        # Well-conditioned SNPs must match
         n = d["n_normal"]
         np.testing.assert_allclose(
             general_result["p_scores"][:n],
@@ -344,7 +323,6 @@ class TestDegenerateSplitParity:
             err_msg="Score normal SNPs: general workspace vs full-Uab mismatch",
         )
 
-        # Degenerate SNPs must be NaN in both paths
         assert np.all(np.isnan(full_result["p_scores"][n:])), (
             "Batch Score should return NaN for constant-genotype SNPs"
         )
@@ -371,7 +349,6 @@ class TestDegenerateSplitParity:
             )
         general_result = _general_lrt_only_result(d, l_min, l_max, n_grid, n_refine)
 
-        # Well-conditioned SNPs must match
         n = d["n_normal"]
         np.testing.assert_allclose(
             general_result["p_lrts"][:n],
@@ -380,8 +357,6 @@ class TestDegenerateSplitParity:
             err_msg="LRT normal SNPs: general workspace vs batch mismatch",
         )
 
-        # Degenerate SNPs: LRT finds no signal (LR≈0, p≈1). Both paths
-        # must agree — NaN pattern and finite values must match exactly.
         np.testing.assert_allclose(
             general_result["p_lrts"][n:],
             full_result["p_lrts"][n:],
@@ -396,11 +371,6 @@ class TestDegenerateSplitParity:
             equal_nan=True,
             err_msg="LRT degenerate lambdas_mle: general workspace vs batch mismatch",
         )
-
-
-# ---------------------------------------------------------------------------
-# Plan 53-03 Task 2: compute_wald_numpy dispatch tests
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture
@@ -438,7 +408,6 @@ def test_vectorized_general_uab_parity(n_cvt):
     Uty = rng.standard_normal(n_samples)
     UtG = rng.standard_normal((n_samples, n_snps))
 
-    # Reference: per-SNP loop (the old implementation)
     table = build_index_table(n_cvt)
     n_index = table.n_index
     Uab_ref = np.zeros((n_snps, n_samples, n_index), dtype=np.float64)
@@ -449,7 +418,6 @@ def test_vectorized_general_uab_parity(n_cvt):
         for a_col, b_col, idx in table.uab_pairs:
             Uab_ref[snp_idx, :, idx] = vectors[:, a_col] * vectors[:, b_col]
 
-    # Vectorized implementation
     Uab_vec = _batch_compute_uab_general_numpy(n_cvt, UtW, Uty, UtG.T)
 
     np.testing.assert_allclose(
@@ -496,15 +464,10 @@ def test_batch_compute_uab_numpy_rejects_wrong_layout():
     n_samples, n_snps = 50, 10
     UtW = rng.standard_normal((n_samples, 1))
     Uty = rng.standard_normal(n_samples)
-    UtG = rng.standard_normal((n_samples, n_snps))  # wrong layout for this fn
+    UtG = rng.standard_normal((n_samples, n_snps))
 
     with pytest.raises(ValueError, match="Pass \\(n_snps, n_samples\\)"):
         batch_compute_uab_numpy(1, UtW, Uty, UtG)
-
-
-# ---------------------------------------------------------------------------
-# Mode dispatch for compute_lmm_chunk_numpy
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture
@@ -553,15 +516,12 @@ def test_compute_lmm_chunk_numpy_all_modes(chunk_dispatch_data, monkeypatch):
     ):
         assert set(result) == {c.array_key for c in get_spec(mode).stat_columns}
 
-    # Mode 4 takes beta/se from Wald, logl_H1 from LRT, and p_score from Score.
     for key in ("betas", "ses", "lambdas", "pwalds"):
         np.testing.assert_array_equal(result4[key], result1[key])
     for key in ("logls", "lambdas_mle", "p_lrts"):
         np.testing.assert_array_equal(result4[key], result2[key])
     np.testing.assert_array_equal(result4["p_scores"], result3["p_scores"])
 
-    # GEMMA gives logl_H1 two mode-specific meanings: REML for Wald mode 1,
-    # and the alternative-model MLE likelihood calculated by LRT for mode 4.
     mle = golden_section_optimize_lambda_mle_numpy(
         1, eigenvalues, Uab_batch, n_iter=20
     )[1]

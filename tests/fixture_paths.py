@@ -155,8 +155,6 @@ class BgenParityDataset:
 
 _BGEN = FIXTURES / "bgen_parity"
 
-# Built by scripts/generate_bgen_parity_inputs.py from GEMMA's mouse_hs1940
-# example; GEMMA ran on mouse_bgen.geno.txt.gz, the BIMBAM copy.
 BGEN_PARITY = BgenParityDataset(
     bgen=_BGEN / "mouse_bgen.bgen",
     phenotypes=_BGEN / "mouse_bgen.pheno.txt",
@@ -167,12 +165,6 @@ BGEN_PARITY = BgenParityDataset(
     },
 )
 
-# NumPy backend versus GEMMA on mouse_hs1940, with the analysed kinship centred
-# as GEMMA does. Fields are held to the documented ToleranceConfig defaults
-# except two mouse-scale relaxations: pvalue_rtol covers p_score at n=1410 (the
-# Cephes-vs-GSL F-CDF difference is ~1.1e-4 there), and lambda_rtol covers the
-# golden-section MLE optimum (~2.4e-5 vs GEMMA's Brent). See
-# docs/GEMMA_EQUIVALENCE.md.
 NUMPY_GEMMA_TOLERANCES = ToleranceConfig(
     lambda_rtol=5e-5,
     pvalue_rtol=2e-4,

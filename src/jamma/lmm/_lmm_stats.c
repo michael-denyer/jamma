@@ -127,8 +127,6 @@ static double beta_standard_error(double tau, double px_yy, double p_xx, int df)
 {
     double variance = 1.0 / (tau * p_xx);
     if (variance < DBL_MIN || !isfinite(variance)) {
-        /* Take roots first when the variance or its reciprocal is out of
-         * range. The standard error itself can still be representable. */
         return sqrt(px_yy) / sqrt((double)df) / sqrt(p_xx);
     }
     return sqrt(variance);
@@ -143,7 +141,6 @@ int wald_stats(
 )
 {
     if (p.Px_yy < 0.0) {
-        /* A negative Schur complement cannot be a residual variance. */
         *beta_out   = (double)NAN;
         *se_out     = (double)NAN;
         *f_stat_out = (double)NAN;

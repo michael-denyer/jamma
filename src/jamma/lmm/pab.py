@@ -21,10 +21,6 @@ _P_YY_ZERO_REPLACEMENT = 1e-8
 """Stands in for an exactly zero P_yy, as GEMMA v0.98.5's LogRL_f/LogL_f do.
 Mirrors P_YY_ZERO_REPLACEMENT in _lmm_types.h."""
 
-# One thread-local flag deduplicates the negative-P_yy warning within a single
-# LMM run. The batch likelihood fires guard_p_yy hundreds of times per run
-# (once per grid eval plus golden section iteration per chunk), which buried
-# the meaningful first warning under identical log spam.
 _p_yy_state = threading.local()
 
 
@@ -255,11 +251,8 @@ def calc_pab(
     table = build_index_table(n_cvt)
     Pab = np.zeros((n_cvt + 2, table.n_index), dtype=np.float64)
 
-    # Row 0: Vectorized weighted dot products
     Pab[0, :] = Hi_eval @ Uab
 
-    # Rows 1 to n_cvt+1: Recursive projection, the same walk as
-    # uab._fill_pab_recursion
     for p in range(1, n_cvt + 2):
         for _a, _b, index_ab, index_aw, index_bw, index_ww in table.pab_recursion[p]:
             ps_ab = Pab[p - 1, index_ab]

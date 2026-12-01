@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import numpy as np
 
-# GCTA sets INFO to 1 below this 2*theta*(1-theta).
 _MONOMORPHIC_VARIANCE = 1e-50
 
 
@@ -57,7 +56,6 @@ def info_from_quantised(
     dosage_sum = e.sum(axis=0)
     dosage2_sum = np.einsum("ij,ij->j", e, e)
     del e
-    # GCTA's fij_sum accumulates 2*P11; its bracket adds it to the dosage sum.
     fij_sum = 2 * (q11 * present).sum(axis=0, dtype=np.int64)
     return info_from_sums(dosage_sum, dosage2_sum, dosage_sum + fij_sum, n, bit_depth)
 
@@ -84,7 +82,6 @@ def info_from_sums(
     Returns:
         float64 ``(k,)`` INFO, as ``info_from_quantised`` documents it.
     """
-    # Floating point from here follows Geno.cpp exactly, operation by operation.
     mask = ((1 << bit_depth.astype(np.int64)) - 1).astype(np.float64)
     valid_n = n.astype(np.float64)
     with np.errstate(divide="ignore", invalid="ignore"):

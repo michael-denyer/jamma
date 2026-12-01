@@ -60,20 +60,13 @@ from _lint_common import (
     tracked_files,
 )
 
-# LICENSE.md is upstream GPL boilerplate. Everything else the other two doc
-# checkers ignore (.venv, .planning, .beads, .claude, .code-review-graph,
-# node_modules, dist, build, target, CLAUDE.md, AGENTS.md) is gitignored, so
-# git excludes it by construction and there is no list here to drift from
-# .markdownlint-cli2.jsonc's "ignores" or lychee.toml's "exclude_path".
 SKIP_FILES: frozenset[str] = frozenset({"LICENSE.md"})
 
 PY_SUFFIXES: frozenset[str] = frozenset({".py", ".pyi"})
 C_SUFFIXES: frozenset[str] = frozenset({".c", ".h"})
 
 LINK = re.compile(r"\[([^\]]*)\]\(([^)\s]+?)#L(\d+)\)")
-# A backticked identifier, optionally written with a trailing "()".
 BACKTICKED = re.compile(r"`([A-Za-z_][A-Za-z0-9_.]*)(?:\(\))?`")
-# Anything that reads as a path or filename rather than a symbol.
 FILENAME_LIKE = re.compile(r"/|\.(?:py|pyi|c|h|md|toml|yml|yaml|sh|json|txt)$")
 C_DEFINITION = re.compile(
     r"^(?:[A-Za-z_][A-Za-z0-9_ *]*\b(?P<fn>[A-Za-z_][A-Za-z0-9_]*)\s*\("
@@ -156,17 +149,12 @@ def _check_anchor(
     if not target.exists():
         return f"{where}: {rel} does not exist"
 
-    # errors="replace": an anchor target is a file the docs merely point
-    # at, so undecodable bytes in one are not this lint's business. The
-    # markdown files it owns are read strictly, through read_batch below.
     lines = read_lines(target, errors="replace")
     if want > len(lines):
         return (
             f"{where}: {rel}#L{want} is past the end of the file ({len(lines)} lines)"
         )
 
-    # Both languages reduce to the same two views: what is defined on the
-    # anchored line, and where each name is actually defined.
     if target.suffix in PY_SUFFIXES:
         by_line = _python_definitions("\n".join(lines), target)
     elif target.suffix in C_SUFFIXES:
@@ -176,7 +164,6 @@ def _check_anchor(
             if name is not None:
                 by_line.setdefault(n, set()).add(name)
     else:
-        # Not source. Existence and range are all we can honestly assert.
         return None
 
     names_here = by_line.get(want, set())

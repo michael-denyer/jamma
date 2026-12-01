@@ -70,8 +70,6 @@ def _cancel_during_signal() -> None:
 
 
 def test_cancellation_callback_interrupt_does_not_hang() -> None:
-    # A pre-fix shutdown blocks forever even after running_work finishes. Keep
-    # the regression bounded and kill that child without stranding pytest.
     result = subprocess.run(
         [sys.executable, str(Path(__file__).resolve())],
         capture_output=True,

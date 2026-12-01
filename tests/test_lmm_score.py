@@ -26,19 +26,15 @@ def _create_test_data(n_samples: int = 100, n_cvt: int = 1, seed: int = 42):
     """
     rng = np.random.default_rng(seed)
 
-    # Create valid kinship matrix
     X = rng.standard_normal((n_samples, 200))
     K = X @ X.T / X.shape[1]
 
-    # Eigendecomposition
     eigenvalues, U = eigendecompose_kinship(K)
 
-    # Create phenotype, covariates, genotype
     y = rng.standard_normal(n_samples)
-    W = np.ones((n_samples, n_cvt))  # Intercept-only covariate
-    x = rng.standard_normal(n_samples)  # Random genotype
+    W = np.ones((n_samples, n_cvt))
+    x = rng.standard_normal(n_samples)
 
-    # Rotate to eigenspace
     Uty = U.T @ y
     UtW = U.T @ W
     Utx = U.T @ x
@@ -82,15 +78,12 @@ class TestNullModelLambda:
         """Null model uses Uab without genotype (Utx=None)."""
         data = _create_test_data(n_samples=80, n_cvt=1, seed=123)
 
-        # Compute Uab without genotype
         Uab_no_geno = compute_Uab(data["UtW"], data["Uty"], Utx=None)
 
-        # Verify Uab has zeros in genotype columns
-        # For n_cvt=1: indices 1, 3, 4 involve genotype (WX, XX, XY)
         n_cvt = data["n_cvt"]
-        idx_wx = get_ab_index(1, 2, n_cvt)  # WX = (1,2)
-        idx_xx = get_ab_index(2, 2, n_cvt)  # XX = (2,2)
-        idx_xy = get_ab_index(2, 3, n_cvt)  # XY = (2,3)
+        idx_wx = get_ab_index(1, 2, n_cvt)
+        idx_xx = get_ab_index(2, 2, n_cvt)
+        idx_xy = get_ab_index(2, 3, n_cvt)
 
         assert np.allclose(Uab_no_geno[:, idx_wx], 0.0), (
             "WX column should be zero without genotype"
@@ -102,10 +95,9 @@ class TestNullModelLambda:
             "XY column should be zero without genotype"
         )
 
-        # Verify non-genotype columns are NOT zero
-        idx_ww = get_ab_index(1, 1, n_cvt)  # WW = (1,1)
-        idx_wy = get_ab_index(1, 3, n_cvt)  # WY = (1,3)
-        idx_yy = get_ab_index(3, 3, n_cvt)  # YY = (3,3)
+        idx_ww = get_ab_index(1, 1, n_cvt)
+        idx_wy = get_ab_index(1, 3, n_cvt)
+        idx_yy = get_ab_index(3, 3, n_cvt)
 
         assert not np.allclose(Uab_no_geno[:, idx_ww], 0.0), (
             "WW column should be non-zero"
@@ -137,7 +129,6 @@ class TestNullModelLambda:
         n_cvt = 3
         rng = np.random.default_rng(42)
 
-        # Create valid kinship matrix
         X = rng.standard_normal((n_samples, 200))
         K = X @ X.T / X.shape[1]
 
@@ -146,9 +137,9 @@ class TestNullModelLambda:
         y = rng.standard_normal(n_samples)
         W = np.column_stack(
             [
-                np.ones(n_samples),  # Intercept
-                rng.standard_normal(n_samples),  # Covariate 1
-                rng.standard_normal(n_samples),  # Covariate 2
+                np.ones(n_samples),
+                rng.standard_normal(n_samples),
+                rng.standard_normal(n_samples),
             ]
         )
 
@@ -169,19 +160,15 @@ class TestScoreTestMath:
         """Score test p-values should be in [0, 1]."""
         data = _create_test_data(n_samples=100, n_cvt=1, seed=42)
 
-        # Compute null model lambda
         lambda_null, _ = compute_null_model_lambda(
             data["eigenvalues"], data["UtW"], data["Uty"], data["n_cvt"]
         )
 
-        # Compute Uab WITH genotype
         Uab = compute_Uab(data["UtW"], data["Uty"], data["Utx"])
 
-        # Compute Pab with null lambda
         Hi_eval = 1.0 / (lambda_null * data["eigenvalues"] + 1.0)
         Pab = calc_pab(data["n_cvt"], Hi_eval, Uab)
 
-        # Compute Score test
         beta, se, p_score = calc_score_test(Pab, data["n_cvt"], data["n_samples"])
 
         assert 0.0 <= p_score <= 1.0, f"P-value {p_score} not in [0, 1]"
@@ -202,29 +189,21 @@ class TestScoreTestMath:
         Hi_eval = 1.0 / (lambda_null * data["eigenvalues"] + 1.0)
         Pab = calc_pab(n_cvt, Hi_eval, Uab)
 
-        # Get the indices we expect Score test to use
         index_yy = get_ab_index(n_cvt + 2, n_cvt + 2, n_cvt)
         index_xx = get_ab_index(n_cvt + 1, n_cvt + 1, n_cvt)
         index_xy = get_ab_index(n_cvt + 2, n_cvt + 1, n_cvt)
 
-        # Score test uses level n_cvt (after projecting out covariates only)
         P_yy_score = Pab[n_cvt, index_yy]
         P_xx_score = Pab[n_cvt, index_xx]
         P_xy_score = Pab[n_cvt, index_xy]
 
-        # Wald test uses level n_cvt+1 (after projecting out covariates AND genotype)
-        # For P_yy only - P_xx and P_xy are at n_cvt for both
         Px_yy_wald = Pab[n_cvt + 1, index_yy]
 
-        # Verify Score test would use these values
-        # F = n * P_xy^2 / (P_yy * P_xx)
         n = data["n_samples"]
         f_stat_expected = n * (P_xy_score**2) / (P_yy_score * P_xx_score)
 
-        # Compute actual Score test result
         _, _, p_score = calc_score_test(Pab, n_cvt, n)
 
-        # Verify F-statistic produces the same p-value
         df = n - n_cvt - 1
         p_expected = f_sf(f_stat_expected, 1.0, float(df))
 
@@ -232,7 +211,6 @@ class TestScoreTestMath:
             f"P-values differ: {p_score} vs {p_expected}"
         )
 
-        # Also verify Wald uses different Px_yy (just to confirm difference)
         assert P_yy_score != Px_yy_wald, (
             "Score and Wald should use different P_yy values"
         )
@@ -242,7 +220,6 @@ class TestScoreTestMath:
         data = _create_test_data(n_samples=50, n_cvt=1, seed=42)
         n_cvt = data["n_cvt"]
 
-        # Create a constant genotype (all zeros)
         Utx_constant = np.zeros(data["n_samples"])
 
         Uab = compute_Uab(data["UtW"], data["Uty"], Utx_constant)
@@ -273,7 +250,6 @@ class TestScoreTestMath:
         Hi_eval = 1.0 / (lambda_null * data["eigenvalues"] + 1.0)
         Pab = calc_pab(n_cvt, Hi_eval, Uab)
 
-        # Manually compute F statistic
         index_yy = get_ab_index(n_cvt + 2, n_cvt + 2, n_cvt)
         index_xx = get_ab_index(n_cvt + 1, n_cvt + 1, n_cvt)
         index_xy = get_ab_index(n_cvt + 2, n_cvt + 1, n_cvt)
@@ -286,7 +262,6 @@ class TestScoreTestMath:
         df = n - n_cvt - 1
         p_expected = f_sf(f_stat_manual, 1.0, float(df))
 
-        # Get p-value from calc_score_test
         _, _, p_score = calc_score_test(Pab, n_cvt, n)
 
         assert np.isclose(p_score, p_expected, rtol=1e-10), (
@@ -303,15 +278,12 @@ class TestScoreVsWald:
         n_cvt = data["n_cvt"]
         rng = np.random.default_rng(42)
 
-        # Compute null model lambda (once)
         lambda_null, _ = compute_null_model_lambda(
             data["eigenvalues"], data["UtW"], data["Uty"], n_cvt
         )
 
-        # Generate multiple SNPs and verify same lambda is used
         p_values = []
         for _i in range(10):
-            # Different genotype for each SNP
             Utx_i = data["eigenvectors"].T @ rng.standard_normal(data["n_samples"])
 
             Uab = compute_Uab(data["UtW"], data["Uty"], Utx_i)
@@ -321,23 +293,19 @@ class TestScoreVsWald:
             _, _, p_score = calc_score_test(Pab, n_cvt, data["n_samples"])
             p_values.append(p_score)
 
-        # All p-values should be valid (computed with same lambda)
         for i, p in enumerate(p_values):
             assert 0.0 <= p <= 1.0, f"SNP {i}: p-value {p} not in [0, 1]"
 
     def test_score_faster_concept(self):
         """Score test reuses lambda (concept test, not timing)."""
-        # This is a conceptual test verifying the API supports the efficiency pattern
         data = _create_test_data(n_samples=50, n_cvt=1, seed=42)
         n_cvt = data["n_cvt"]
         rng = np.random.default_rng(42)
 
-        # Score test pattern: compute lambda ONCE
         lambda_null, _ = compute_null_model_lambda(
             data["eigenvalues"], data["UtW"], data["Uty"], n_cvt
         )
 
-        # Then reuse for many SNPs (no optimization needed)
         n_snps = 20
         score_results = []
         for _ in range(n_snps):
@@ -348,7 +316,6 @@ class TestScoreVsWald:
             result = calc_score_test(Pab, n_cvt, data["n_samples"])
             score_results.append(result)
 
-        # All results should be valid
         assert len(score_results) == n_snps
         for i, (beta, se, p) in enumerate(score_results):
             assert np.isfinite(beta), f"SNP {i}: beta not finite"
@@ -385,7 +352,6 @@ class TestScoreTestEdgeCases:
 
         Uab = compute_Uab(data["UtW"], data["Uty"], data["Utx"])
 
-        # Test with very small lambda (nearly zero genetic variance)
         lambda_small = 1e-5
         Hi_eval_small = 1.0 / (lambda_small * data["eigenvalues"] + 1.0)
         Pab_small = calc_pab(n_cvt, Hi_eval_small, Uab)
@@ -394,7 +360,6 @@ class TestScoreTestEdgeCases:
             f"P-value {p_small} not in [0, 1] for small lambda"
         )
 
-        # Test with very large lambda (high genetic variance)
         lambda_large = 1e5
         Hi_eval_large = 1.0 / (lambda_large * data["eigenvalues"] + 1.0)
         Pab_large = calc_pab(n_cvt, Hi_eval_large, Uab)
@@ -409,14 +374,12 @@ class TestScoreTestEdgeCases:
         n_cvt = 1
         rng = np.random.default_rng(42)
 
-        # Create kinship
         X = rng.standard_normal((n_samples, 200))
         K = X @ X.T / X.shape[1]
         eigenvalues, U = eigendecompose_kinship(K)
 
-        # Phenotype and genotype are identical (perfect correlation)
         y = rng.standard_normal(n_samples)
-        x = y.copy()  # Perfect correlation
+        x = y.copy()
         W = np.ones((n_samples, n_cvt))
 
         Uty = U.T @ y
@@ -431,7 +394,6 @@ class TestScoreTestEdgeCases:
 
         beta, se, p_score = calc_score_test(Pab, n_cvt, n_samples)
 
-        # Should get very significant p-value (close to 0)
         assert p_score < 0.01, (
             f"Perfect correlation should give small p-value, got {p_score}"
         )

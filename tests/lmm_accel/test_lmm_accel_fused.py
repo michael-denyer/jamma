@@ -249,7 +249,6 @@ class TestFusedParity:
 
         ws = _ncvt1_workspace(fused_data, lmm_mode=1)
 
-        # 3D instead of 2D
         bad_utg = utg_t.reshape(utg_t.shape[0], 1, utg_t.shape[1])
         with pytest.raises(ValueError, match="utg_t"):
             accel.require().compute_lmm_chunk_c(ws, bad_utg, 1)
@@ -265,7 +264,6 @@ class TestFusedParity:
 
         eigenvalues, w, Uty, _, uab_inv_soa, n_samples = fused_data
 
-        # Make copies that we can track
         UtW_tracked = w[:, None].copy()
         Uty_tracked = Uty.copy()
         initial_UtW_ref = sys.getrefcount(UtW_tracked)
@@ -286,14 +284,12 @@ class TestFusedParity:
             lmm_mode=1,
         )
 
-        # Workspace should hold a reference to UtW and Uty
         assert sys.getrefcount(UtW_tracked) > initial_UtW_ref
         assert sys.getrefcount(Uty_tracked) > initial_Uty_ref
 
         del ws
         gc.collect()
 
-        # After workspace destruction, refcounts should be back to initial
         assert sys.getrefcount(UtW_tracked) == initial_UtW_ref
         assert sys.getrefcount(Uty_tracked) == initial_Uty_ref
 
@@ -303,19 +299,16 @@ class TestFusedParity:
 
         _, _, _, utg_t, _, _ = fused_data
 
-        # Make first SNP degenerate: constant genotype -> all zeros after rotation
         utg_t_degen = utg_t.copy()
         utg_t_degen[0, :] = 0.0
 
         ws = _ncvt1_workspace(fused_data, lmm_mode=1)
         cr = accel.require().compute_lmm_chunk_c(ws, utg_t_degen, 1)
 
-        # Degenerate SNP: should produce NaN
         assert np.isnan(cr["betas"][0]), "degenerate SNP should have NaN beta"
         assert np.isnan(cr["ses"][0]), "degenerate SNP should have NaN se"
         assert np.isnan(cr["pwalds"][0]), "degenerate SNP should have NaN p_wald"
 
-        # Non-degenerate SNPs should still be valid (compare against reference)
         ws_ref = _ncvt1_workspace(fused_data, lmm_mode=1)
         cr_ref = accel.require().compute_lmm_chunk_c(ws_ref, utg_t, 1)
         finite_mask = np.isfinite(cr_ref["betas"][1:])
@@ -458,10 +451,8 @@ def test_fused_general_mode4_nan_lambda_regression(synthetic_covariate_data_ncvt
     )
     result = accel.require().compute_lmm_chunk_c(ws_fused, utg_t, 1)
 
-    # All non-degenerate SNPs must have finite lambda_mle
     lambdas_mle = result["lambdas_mle"]
-    # Degenerate SNPs (constant genotype) may produce NaN — check non-degenerate
-    non_degen = np.isfinite(result["betas"])  # Wald beta finite => non-degenerate
+    non_degen = np.isfinite(result["betas"])
     assert np.all(np.isfinite(lambdas_mle[non_degen])), (
         f"NaN lambda_mle found for {np.sum(~np.isfinite(lambdas_mle[non_degen]))} "
         f"non-degenerate SNPs (regression: mode-4 fused general NaN bug)"
@@ -541,16 +532,13 @@ def test_fused_general_workspace_lifecycle(synthetic_covariate_data_ncvt2):
     )
     assert ws is not None
 
-    # Compute first half
     mid = UtG.shape[1] // 2
     r1 = accel.require().compute_lmm_chunk_c(ws, utg_t[:mid], 1)
     assert r1["lambdas"].shape == (mid,)
 
-    # Reuse workspace for second half
     r2 = accel.require().compute_lmm_chunk_c(ws, utg_t[mid:], 1)
     assert r2["lambdas"].shape == (UtG.shape[1] - mid,)
 
-    # Full batch
     r_full = accel.require().compute_lmm_chunk_c(ws, utg_t, 1)
     combined = np.concatenate([r1["lambdas"], r2["lambdas"]])
     np.testing.assert_allclose(
@@ -561,7 +549,6 @@ def test_fused_general_workspace_lifecycle(synthetic_covariate_data_ncvt2):
         err_msg="Chunked vs full fused general workspace mismatch",
     )
 
-    # Destroy (PyCapsule GC)
     del ws
 
 

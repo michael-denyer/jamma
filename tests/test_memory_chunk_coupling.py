@@ -157,7 +157,7 @@ def test_preflight_narrows_when_n_cvt_inflates_toward_available(monkeypatch):
     from jamma.core import memory
     from jamma.lmm import accel
 
-    monkeypatch.setattr(accel, "_accel", None)  # force NUMPY_FALLBACK
+    monkeypatch.setattr(accel, "_accel", None)
 
     # Pin available memory to a small fixed value to make the threshold
     # deterministic across machines. Both the chunk sizer and the
@@ -194,7 +194,6 @@ def test_preflight_succeeds_at_low_n_cvt():
     machine with >1GB free. Exists to catch regressions where the preflight
     spuriously rejects small inputs.
     """
-    # 100 samples x 1000 SNPs is negligible — must fit everywhere.
     _streaming_preflight(100, 1000, n_cvt=1)
 
 
@@ -213,19 +212,11 @@ def test_preflight_accepts_moderate_n_cvt(monkeypatch):
     """
     from jamma.core import memory
 
-    # Pin available RAM at 100GB for both the chunk sizer and the gate's
-    # sufficiency check, so the pass/raise boundary is deterministic. With an
-    # n_cvt-aware chunk the peak is ~0.35x available (~35GB); the buggy
-    # n_cvt-blind chunk estimates ~467GB and exceeds 100GB.
     monkeypatch.setattr(memory, "available_ram_gb", lambda: 100.0)
 
     _streaming_preflight(3048, 88_268, n_cvt=25)
 
 
-# With the extension loaded, every n_cvt and lmm_mode selects FUSED;
-# accel=False always selects
-# NUMPY_FALLBACK regardless of n_cvt/lmm_mode. One representative lmm_mode
-# per path, matching select_dispatch_path's own resolution table.
 _DISPATCH_CASES = [
     pytest.param(1, 1, True, DispatchPath.FUSED, id="fused"),
     pytest.param(2, 1, True, DispatchPath.FUSED, id="fused_general"),
@@ -277,11 +268,6 @@ def _engine_allocation_gb(
         extra_bytes = uab_batch_bytes + iab_batch_bytes
     raw_block_bytes = 0
     if include_raw_block:
-        # The raw genotype block the chunk source hands prepare(): one
-        # buffer live at a time regardless of pipelining
-        # (chunk_runner_numpy.py's _drive_pipeline overlaps a rotated
-        # buffer with the next prepare() call, never two raw reads at
-        # once).
         raw_block_bytes = plan.chunk_size * n_samples * 8
     return (utg_bytes + extra_bytes + raw_block_bytes) / 1e9
 
@@ -378,8 +364,6 @@ class TestChunkPlanMatchesEngine:
         n_samples = 50_000
         n_filtered = 500_000
 
-        # The parametrized dispatch must be what select_dispatch_path derives
-        # for accel, or this case is testing an unreachable combination.
         assert select_dispatch_path(accel=accel) is dispatch
 
         plan = _plan(n_samples, n_filtered, n_cvt, dispatch)
@@ -388,7 +372,6 @@ class TestChunkPlanMatchesEngine:
         assert plan.n_chunks == (n_filtered + plan.chunk_size - 1) // plan.chunk_size
         assert plan.n_buffers in (1, 2)
         if not dispatch.is_native:
-            # NUMPY_FALLBACK never pipelines.
             assert plan.n_buffers == 1
             assert not plan.use_pipeline
 
@@ -442,7 +425,7 @@ class TestChunkPlanMatchesEngine:
         so a pipelined batch run (n_buffers=2) was priced at one buffer's
         worth.
         """
-        del accel, lmm_mode  # dispatch alone determines pricing here
+        del accel, lmm_mode
         monkeypatch.setattr(memory, "available_ram_gb", lambda: 64.0)
 
         n_samples = 50_000
@@ -476,8 +459,6 @@ class TestChunkPlanMatchesEngine:
         n_snps = 500_000
         n_cvt = 2
 
-        # n_cvt >= 2, mode 1 -> FUSED (is_native=True); dispatch is
-        # passed directly below, so no lmm_mode is needed.
         dispatch = DispatchPath.FUSED
         plan = _plan(n_samples, n_snps, n_cvt, dispatch)
         assert plan.use_pipeline, "this case must pipeline for the regression to bite"
@@ -505,7 +486,7 @@ class TestChunkPlanMatchesEngine:
         from jamma.lmm import accel
 
         monkeypatch.setattr(memory, "available_ram_gb", lambda: 8.0)
-        monkeypatch.setattr(accel, "_accel", None)  # force NUMPY_FALLBACK
+        monkeypatch.setattr(accel, "_accel", None)
 
         n_samples = 2_000
         n_snps = 300_000
@@ -533,9 +514,6 @@ class TestChunkPlanMatchesEngine:
             exec_plan.workspace.fixed_bytes
             + plan.chunk_size * exec_plan.workspace.bytes_per_snp
         ) / 1e9
-        # The quote also reserves the chunk read's C-order copy. A run that
-        # does not pipeline reads between computes, so it never holds that
-        # copy beside Uab/Iab; the quote exceeds its live set by exactly it.
         allocated_gb += array_gb(n_samples, min(plan.chunk_size, n_snps))
         assert mem_plan.total_peak_gb == pytest.approx(allocated_gb, rel=1e-9), (
             f"quoted total {mem_plan.total_peak_gb:.3f}GB != "
@@ -600,11 +578,8 @@ def test_plan_association_mem_budget_narrows_the_chunk(monkeypatch):
         genotype_encoding=GenotypeEncoding.HARD_CALLS,
     ).summary
 
-    # 236.0GB does not clear the 10GB safety margin against 240GB.
     assert unbudgeted.mode == "streaming"
     assert "exceeds 240.0GB capacity" in unbudgeted.reason
-    # The 1GB ceiling cannot hold the 20GB eigenvector matrix even at a
-    # one-SNP chunk, so auto must not select an impossible batch plan.
     assert budgeted.mode == "streaming"
     assert "exceeds 1.0GB capacity" in budgeted.reason
 

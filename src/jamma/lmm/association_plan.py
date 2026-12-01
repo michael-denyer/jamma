@@ -26,12 +26,6 @@ BackendRequest = Literal["auto", "numpy", "numpy-streaming"]
 VALID_BACKENDS: tuple[BackendRequest, ...] = get_args(BackendRequest)
 Backend = BackendRequest | Literal["loco"]
 
-# SNPs per block in the streaming statistics pass when the caller names no
-# chunk size. Pass 1 reads the .bed and accumulates per-SNP counts, so its
-# footprint is one block of genotypes rather than the rotation and grid
-# buffers the association pass carries; it needs no RAM-budgeted sizing of
-# its own. Declared here, next to the pricing that assumes it, and imported
-# by the executing side (runner_numpy_streaming) so the two cannot drift.
 DEFAULT_STATS_CHUNK = 10_000
 
 
@@ -134,12 +128,6 @@ class ExecutableAssociationPlan:
         if group_size == 1:
             return kernel_bytes
 
-        # Each extra phenotype retains Uty and Hi_eval plus the invariant Uab
-        # rows used to construct its kernel. Covariates, eigenpairs, rotation
-        # buffers, and fallback compute scratch are shared or used sequentially.
-        # The filtered phenotype input remains live while Uty and the null
-        # model are prepared. The null solve also returns Hi_eval. Count all
-        # three analysed-sample vectors for every additional live phenotype.
         rows = 3 + self.dispatch.invariant_rows(self.n_cvt)
         prepared_bytes = (group_size - 1) * rows * self.n_samples * 8
         return kernel_bytes + prepared_bytes
@@ -204,7 +192,6 @@ class ExecutableAssociationPlan:
                 chunk_size=DEFAULT_STATS_CHUNK,
             )
         if kinship.n_samples != self.n_samples:
-            # The full matrix and its analysed-sample copy are live together.
             phase_gb = max(
                 phase_gb,
                 array_gb(kinship.n_samples, kinship.n_samples)
@@ -257,7 +244,6 @@ class ExecutableAssociationPlan:
             self._group_workspace_bytes()
             + chunks.chunk_size * self.workspace.bytes_per_snp
         )
-        # A file shorter than the chunk never reads a full chunk.
         read_width = min(chunks.chunk_size, self.n_snps_before_filter)
         overhead_gb = self.genotype_encoding.block_overhead_gb(
             self.n_input_samples, n, read_width

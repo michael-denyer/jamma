@@ -157,17 +157,14 @@ def main(argv: list[str]) -> int:
 
     failures: list[str] = []
 
-    # Manifest entries that no longer exist on disk.
     for rel in manifest:
         if rel not in on_disk:
             failures.append(f"  - {rel}: in manifest but not in tests/fixtures/")
 
-    # On-disk files missing from the manifest.
     for rel in on_disk:
         if rel not in manifest:
             failures.append(f"  + {rel}: on disk but absent from manifest")
 
-    # Hash mismatches.
     for rel, path in on_disk.items():
         if rel not in manifest:
             continue

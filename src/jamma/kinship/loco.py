@@ -398,8 +398,6 @@ def compute_loco_kinship_streaming(
         )
 
     validate_snp_indices(ksnps_indices, n_snps, "-ksnps")
-    # SNP filtering and output rows are independent. The LMM caller filters on
-    # analysed samples even when saving a full matrix; centering uses all rows.
     snp_filter = KinshipSnpFilter(
         maf_threshold,
         miss_threshold,
@@ -415,8 +413,6 @@ def compute_loco_kinship_streaming(
     n_chr_candidates: dict[str, int] = dict.fromkeys(unique_chrs, 0)
     for chr_name, count in zip(*np.unique(candidates, return_counts=True), strict=True):
         n_chr_candidates[str(chr_name)] = int(count)
-    # The filter is decided while the first pass reads, so the planner sizes
-    # against every chromosome the BIM (and -ksnps) could leave SNPs on.
     n_chr_planned = sum(1 for count in n_chr_candidates.values() if count > 0)
 
     available_gb = memory.available_ram_gb()

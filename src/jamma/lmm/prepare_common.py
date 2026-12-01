@@ -313,14 +313,12 @@ def _build_covariate_matrix(
                 "through with_intercept() after computing the valid mask"
             )
     n_cvt = W.shape[1]
-    # df = n_samples - n_cvt - 1 must be positive for valid REML
     if n_samples <= n_cvt + 1:
         raise ValueError(
             f"Over-parameterized model: {n_samples} samples with {n_cvt} "
             f"covariates leaves df={n_samples - n_cvt - 1} "
             f"(need at least {n_cvt + 2} samples)"
         )
-    # Rank-deficient covariates cause singular Pab → cryptic LAPACK errors
     rank = np.linalg.matrix_rank(W)
     if rank < n_cvt:
         raise ValueError(
@@ -394,10 +392,6 @@ def _eigendecompose_or_reuse(
 
     if show_progress:
         log_memory_snapshot(f"{label}:before_eigendecomp")
-    # Centre the analysed kinship before eigendecomposition, as GEMMA's
-    # CenterMatrix does and the pipeline does at pipeline.py. REML with an
-    # intercept is invariant to this, but MLE, LRT, Score and PVE are not, so a
-    # raw supplied kinship would otherwise give the wrong non-REML results.
     center_kinship(eigen_input.value)
     eigenvalues_np, U = eigendecompose_kinship(
         eigen_input.value,
@@ -405,7 +399,6 @@ def _eigendecompose_or_reuse(
         mem_budget=mem_budget,
         show_progress=show_progress,
     )
-    # Release LAPACK DSYEVD workspace before LMM phase
     gc.collect()
     if show_progress:
         log_memory_snapshot(f"{label}:after_eigendecomp")
@@ -598,13 +591,6 @@ def compute_and_log_pve(
     pve = lambda_remle * trace_K / (lambda_remle * trace_K + n)
     logger.info(f"pve estimate in the null model = {pve:.6f}")
 
-    # Compute se(pve) via delta method using the REML second derivative.
-    # finite_difference_dev2 is the production path, and the analytical
-    # reml_log_likelihood_dev2 is not a stub. test_likelihood_derivatives.py
-    # shows it computing analytically, agreeing with this oracle to rtol=1e-4
-    # for n_cvt in 2..4, and reproducing GEMMA's se(pve) on mouse_hs1940 to
-    # ~8.5e-5. Switching would move pve_se at the 1e-4 level, so it is a
-    # numerics decision rather than a correctness fix.
     Uab = compute_Uab(UtW, Uty, Utx=None)
     dev2 = finite_difference_dev2(
         lambda_remle,
@@ -619,7 +605,6 @@ def compute_and_log_pve(
     if dev2 < 0:
         se_lambda = np.sqrt(-1.0 / dev2)
         trace_G = trace_K / n
-        # d(PVE)/d(lambda) = trace_G / (trace_G * lambda + 1)^2
         denom = trace_G * lambda_remle + 1.0
         pve_se = float(trace_G / (denom * denom) * se_lambda)
         logger.info(f"se(pve) in the null model = {pve_se:.6g}")

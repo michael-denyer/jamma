@@ -20,14 +20,8 @@ from jamma.core.constants import env_flag
 if TYPE_CHECKING:
     from types import ModuleType
 
-_EXPECTED_ABI_VERSION = 25  # Must match ABI_VERSION in _lmm_accel.c
+_EXPECTED_ABI_VERSION = 25
 
-# Load and validate the C accelerator through the one shared seam in
-# jamma._native. It honours JAMMA_FORCE_NUMPY_FALLBACK (returns None
-# without importing, so ASAN never dlopens the .so), checks ABI_VERSION against
-# _EXPECTED_ABI_VERSION, confirms the fused-kernel core symbols listed in
-# LMM_ACCEL_SPEC.required_attrs are present, and rebuilds a stale .so once
-# before giving up.
 _accel: ModuleType | None = _load_c_module(LMM_ACCEL_SPEC, _EXPECTED_ABI_VERSION)
 
 if _accel is None and not env_flag("JAMMA_FORCE_NUMPY_FALLBACK"):
@@ -41,8 +35,6 @@ if _accel is None and not env_flag("JAMMA_FORCE_NUMPY_FALLBACK"):
     )
     del _logger
 
-# HAS_OPENMP is a genuinely independent bit, unlike kernel availability: C
-# sets it from #ifdef _OPENMP at build time, and plan_thread_budget reads it.
 HAS_OPENMP: bool = bool(_accel is not None and _accel.HAS_OPENMP)
 
 

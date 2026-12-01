@@ -37,8 +37,6 @@ from _lint_common import (
     tracked_files,
 )
 
-# The lint's own test feeds it home directories as fixtures. It is tracked,
-# so `tracked_files` cannot drop it.
 SELF_EXCLUDE: frozenset[str] = frozenset({"tests/test_check_home_paths.py"})
 
 # A login name is letters, digits, `.`, `_` and `-`, which is what leaves
@@ -55,10 +53,7 @@ def _iter_target_files(argv_files: list[str]) -> list[Path]:
     return [
         path
         for path in tracked_files()
-        if path.relative_to(root).as_posix() not in SELF_EXCLUDE
-        # The index still lists a file deleted from the worktree without
-        # `git rm`. Reading it would fail the gate for an unrelated reason.
-        and path.is_file()
+        if path.relative_to(root).as_posix() not in SELF_EXCLUDE and path.is_file()
     ]
 
 

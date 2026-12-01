@@ -44,8 +44,6 @@ def _load_verifier():
 _VERIFIER = _load_verifier()
 
 
-# Minimal valid compile_and_link.py for the verifier's import step.
-# Only needs to expose ``run_build`` for the presence check.
 _VALID_BUILD_SUPPORT = dedent(
     '''
     """Stub compile_and_link for verifier tests."""
@@ -71,9 +69,6 @@ def _write_tree(
         p.write_text(content)
         entry_points.append(p)
     return bs_path, entry_points
-
-
-# -------- _has_run_build_call: AST-based detection --------
 
 
 def test_ast_detects_bare_call():
@@ -147,9 +142,6 @@ def test_ast_handles_syntax_error_gracefully():
     treating unparsable entry points as 'no call' causes a violation,
     which is the right outcome — the entry point is broken."""
     assert not _VERIFIER._has_run_build_call("def broken(:")
-
-
-# -------- check() end-to-end: synthetic trees --------
 
 
 def test_valid_tree_passes(tmp_path):
@@ -246,7 +238,6 @@ def test_missing_entry_point_is_flagged(tmp_path):
     without updating the verifier. Must surface as a failure, not
     silently pass."""
     bs, eps = _write_tree(tmp_path, {"hatch_build.py": "run_build()\n"})
-    # Append a non-existent entry point path.
     eps.append(tmp_path / "nonexistent.py")
     rc, failures = _VERIFIER.check(bs, eps)
     assert rc == 1

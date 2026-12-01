@@ -116,7 +116,6 @@ class TestApplyIndividualWeights:
 
     def test_apply_individual_weights_basic(self) -> None:
         """Verify K[i,j] /= sqrt(w_i * w_j) for known values."""
-        # 3x3 matrix with known off-diagonals
         K = np.array(
             [
                 [1.0, 2.0, 3.0],
@@ -128,20 +127,13 @@ class TestApplyIndividualWeights:
 
         result = apply_individual_weights(K, weights)
 
-        # K[0,1] /= sqrt(1*4) = /2 -> 2.0/2 = 1.0
         assert result[0, 1] == pytest.approx(1.0)
-        # K[0,2] /= sqrt(1*9) = /3 -> 3.0/3 = 1.0
         assert result[0, 2] == pytest.approx(1.0)
-        # K[1,2] /= sqrt(4*9) = /6 -> 6.0/6 = 1.0
         assert result[1, 2] == pytest.approx(1.0)
-        # Diagonal: K[0,0] /= sqrt(1*1) = 1.0
         assert result[0, 0] == pytest.approx(1.0)
-        # K[1,1] /= sqrt(4*4) = /4 -> 4.0/4 = 1.0
         assert result[1, 1] == pytest.approx(1.0)
-        # K[2,2] /= sqrt(9*9) = /9 -> 9.0/9 = 1.0
         assert result[2, 2] == pytest.approx(1.0)
 
-        # Verify in-place modification
         assert result is K
 
     def test_apply_individual_weights_zero_weight(self) -> None:
@@ -151,10 +143,8 @@ class TestApplyIndividualWeights:
 
         result = apply_individual_weights(K, weights)
 
-        # Row 1 and column 1 should be zeroed
         np.testing.assert_array_equal(result[1, :], [0.0, 0.0, 0.0])
         np.testing.assert_array_equal(result[:, 1], [0.0, 0.0, 0.0])
-        # Other entries should be unchanged (weights are 1.0)
         assert result[0, 0] == pytest.approx(1.0)
         assert result[0, 2] == pytest.approx(1.0)
         assert result[2, 0] == pytest.approx(1.0)
@@ -167,10 +157,8 @@ class TestApplyIndividualWeights:
 
         result = apply_individual_weights(K, weights)
 
-        # Row 1 and column 1 should be zeroed (negative weight)
         np.testing.assert_array_equal(result[1, :], [0.0, 0.0, 0.0])
         np.testing.assert_array_equal(result[:, 1], [0.0, 0.0, 0.0])
-        # Other entries unchanged
         assert result[0, 0] == pytest.approx(1.0)
         assert result[2, 2] == pytest.approx(1.0)
 
@@ -195,7 +183,7 @@ class TestApplyIndividualWeights:
         rng = np.random.default_rng(42)
         n = 10
         A = rng.standard_normal((n, n))
-        K = A @ A.T  # Symmetric positive definite
+        K = A @ A.T
         weights = rng.uniform(0.5, 2.0, size=n)
 
         apply_individual_weights(K, weights)

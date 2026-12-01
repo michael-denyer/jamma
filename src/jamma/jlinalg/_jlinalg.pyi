@@ -21,7 +21,6 @@ from typing import Final, Literal
 import numpy as np
 import numpy.typing as npt
 
-# Module-level constants set at PyInit__jlinalg time.
 ABI_VERSION: Final[int]
 """JLINALG ABI version number for compatibility checking."""
 
@@ -50,7 +49,6 @@ blas_is_ilp64: Final[int]
 HAS_OPENMP: Final[bool]
 """True if the extension was compiled with OpenMP support."""
 
-# BLAS capability flags (set during init based on vendor detection).
 blas_has_dgemm: Final[int]
 blas_has_dsyrk: Final[int]
 blas_has_dsyevd: Final[int]

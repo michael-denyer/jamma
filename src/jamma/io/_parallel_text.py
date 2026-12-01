@@ -116,10 +116,6 @@ def run_spawn_pool(
     """
     ctx = mp.get_context("spawn")
     with ctx.Pool(processes=n_workers) as pool:
-        # Pool replaces an exited worker without settling the task it lost.
-        # Retain the original process handles so replacement cannot hide that
-        # failure. Pool exposes no public worker-health API; _pool is used only
-        # here, while exitcode and the timed iterator are public interfaces.
         processes = tuple(pool._pool)  # type: ignore[missing-attribute]
         try:
             results = pool.imap(worker_fn, args)

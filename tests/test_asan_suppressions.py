@@ -73,18 +73,13 @@ def test_every_group_has_source_citation():
         stripped = line.strip()
         if not stripped.startswith("leak:"):
             continue
-        # Walk backward through any combination of leak: entries and blanks
-        # until we hit a contiguous run of `#` lines — that's this entry's
-        # group comment block.
         block_lines: list[str] = []
-        cursor = lineno - 2  # 0-based index of line ABOVE the leak: entry
-        # Skip past intermediate leak: lines and blanks first.
+        cursor = lineno - 2
         while cursor >= 0:
             prev = lines[cursor].strip()
             if prev.startswith("#"):
                 break
             cursor -= 1
-        # Now collect contiguous `#` lines.
         while cursor >= 0:
             prev = lines[cursor].strip()
             if not prev.startswith("#"):

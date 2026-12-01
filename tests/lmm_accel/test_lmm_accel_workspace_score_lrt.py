@@ -25,11 +25,6 @@ from tests.support import requires_c
 
 pytestmark = pytest.mark.tier0
 
-# General workspace (n_cvt>=2) vs NumPy: peak deviation measured on
-# synthetic_covariate_data_ncvt2 is 9.3e-13 for Score, 3.8e-5 relative for the MLE
-# lambda (an argmin on a flat surface for weak-signal SNPs, same story as
-# _LAMBDA_MLE_RTOL in tests/lmm_accel/_helpers.py) while the p_lrt it feeds
-# still agrees to 1.3e-12.
 _GENERAL_SCORE_RTOL = 1e-10
 _GENERAL_LRT_RTOL = 5e-5
 
@@ -92,13 +87,11 @@ class TestScoreWorkspaceParity:
         Uty = rng.standard_normal(n_samples)
         utg_t = rng.standard_normal((n_snps, n_samples))
 
-        # Construct physically meaningful invariant SoA
         uab_inv_soa = np.empty((3, n_samples), dtype=np.float64)
-        uab_inv_soa[0] = w * w  # ww
-        uab_inv_soa[1] = w * Uty  # wy
-        uab_inv_soa[2] = Uty * Uty  # yy
+        uab_inv_soa[0] = w * w
+        uab_inv_soa[1] = w * Uty
+        uab_inv_soa[2] = Uty * Uty
 
-        # Hi_eval_null from a reasonable lambda_null
         lambda_null = 0.5
         Hi_eval_null = 1.0 / (lambda_null * eigenvalues + 1.0)
 
@@ -292,11 +285,10 @@ class TestLrtWorkspaceParity:
         Uty = rng.standard_normal(n_samples)
         utg_t = rng.standard_normal((n_snps, n_samples))
 
-        # Construct physically meaningful invariant SoA
         uab_inv_soa = np.empty((3, n_samples), dtype=np.float64)
-        uab_inv_soa[0] = w * w  # ww
-        uab_inv_soa[1] = w * Uty  # wy
-        uab_inv_soa[2] = Uty * Uty  # yy
+        uab_inv_soa[0] = w * w
+        uab_inv_soa[1] = w * Uty
+        uab_inv_soa[2] = Uty * Uty
 
         return (
             eigenvalues,
@@ -472,16 +464,6 @@ class TestLrtWorkspaceParity:
                 multi[key],
                 err_msg=f"LRT {key}: 2-thread vs 1-thread mismatch",
             )
-
-
-# ---------------------------------------------------------------------------
-# General workspace (n_cvt>=2), standalone lmm_mode 2 and 3.
-#
-# D2 gave the general workspace a standalone LRT-only (2) and Score-only (3)
-# mode, replacing the SoA-split entry points that used to serve them. These
-# compare the general workspace's mode 2/3 output against the NumPy fallback,
-# same as the n_cvt=1 classes above compare the ncvt1 workspace.
-# ---------------------------------------------------------------------------
 
 
 class TestNcvt2ScoreOnlyParity:

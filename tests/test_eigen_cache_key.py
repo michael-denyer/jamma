@@ -133,7 +133,7 @@ class TestEigenCacheKey:
         m1[0] = False
         m2 = np.ones(20, dtype=bool)
         m2[1] = False
-        assert int(m1.sum()) == int(m2.sum())  # same count
+        assert int(m1.sum()) == int(m2.sum())
         k1 = _compute_key(prefix, valid_mask=m1)
         k2 = _compute_key(prefix, valid_mask=m2)
         assert k1 != k2
@@ -151,7 +151,7 @@ class TestEigenCacheKey:
         prefix = tmp_path / "data"
         _write_dummy_plink(prefix)
         k1 = _compute_key(prefix)
-        _write_dummy_plink(prefix, chromosomes=("1", "1", "3"))  # chr 2 -> 3
+        _write_dummy_plink(prefix, chromosomes=("1", "1", "3"))
         assert k1 != _compute_key(prefix)
 
     def test_key_changes_when_bed_content_changes(self, tmp_path: Path) -> None:
@@ -408,8 +408,6 @@ class TestEigenCacheManifest:
         )
 
         path = eigen_cache_manifest_path(tmp_path, "result")
-        # Valid schema_version so the schema gate passes and we reach the
-        # missing-cache_key branch; no cache_key field.
         path.write_text(
             json.dumps(
                 {

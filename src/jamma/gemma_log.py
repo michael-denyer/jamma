@@ -45,29 +45,24 @@ def write_gemma_log(
         ## total time = 1.23 seconds
         ##
     """
-    # Ensure output directory exists
     config.ensure_outdir()
 
     log_path = config.log_path
 
     with open(log_path, "w") as f:
-        # Header
         f.write("##\n")
         f.write(f"## JAMMA Version = {jamma.__version__}\n")
         f.write(f"## Date = {datetime.now().isoformat()}\n")
         f.write("##\n")
 
-        # Command line
         f.write(f"## Command Line Input = {command_line}\n")
         f.write("##\n")
 
-        # Parameters
         f.write("## Summary Statistics:\n")
         for key, value in params.items():
             f.write(f"## {key} = {value}\n")
         f.write("##\n")
 
-        # Timing
         f.write("## Computation Time:\n")
         for key, value in timing.items():
             if isinstance(value, float):

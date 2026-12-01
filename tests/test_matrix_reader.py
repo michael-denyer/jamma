@@ -76,7 +76,6 @@ class TestParallelReaderParity:
         rng = np.random.default_rng(101)
         matrix = rng.standard_normal((50, 50))
         path = tmp_path / "ws.txt"
-        # Default delimiter for savetxt is space
         np.savetxt(path, matrix, fmt="%.10g")
 
         result = read_matrix_parallel(path, delimiter=None)
@@ -94,7 +93,6 @@ class TestSmallMatrixFallback:
         path = tmp_path / "small.txt"
         np.savetxt(path, matrix, fmt="%.10g", delimiter="\t")
 
-        # min_rows_for_parallel=500 means 100 rows uses loadtxt
         result = read_matrix_parallel(path, min_rows_for_parallel=500)
         expected = np.loadtxt(path, dtype=np.float64)
         np.testing.assert_array_equal(result, np.atleast_2d(expected))
@@ -161,7 +159,6 @@ class TestEdgeCases:
     def test_wide_matrix_uses_parallel(self, tmp_path: Path) -> None:
         """Wide matrix (many cols, lines > 64KB) still uses parallel path."""
         rng = np.random.default_rng(99)
-        # 600 rows x 5000 cols: each line ~100KB, well beyond old 64KB sample
         matrix = rng.standard_normal((600, 5000))
         path = tmp_path / "wide.txt"
         np.savetxt(path, matrix, fmt="%.10g", delimiter="\t")
@@ -230,12 +227,11 @@ class TestBlankAndCommentLines:
         matrix = rng.standard_normal((600, 5))
         path = tmp_path / "blanks_par.txt"
 
-        # Write matrix with blank lines interspersed every 100 rows
         lines = []
         for i, row in enumerate(matrix):
             lines.append(" ".join(f"{v:.10g}" for v in row))
             if (i + 1) % 100 == 0:
-                lines.append("")  # blank line
+                lines.append("")
         path.write_text("\n".join(lines) + "\n")
 
         result = read_matrix_parallel(path, n_workers=2, min_rows_for_parallel=500)
@@ -249,7 +245,6 @@ class TestBlankAndCommentLines:
         matrix = rng.standard_normal((600, 5))
         path = tmp_path / "comments_par.txt"
 
-        # Write matrix with comment lines interspersed every 200 rows
         lines = ["# Matrix data file"]
         for i, row in enumerate(matrix):
             lines.append(" ".join(f"{v:.10g}" for v in row))
@@ -264,8 +259,6 @@ class TestBlankAndCommentLines:
 
     def test_only_comments_and_blanks_parallel_raises(self, tmp_path: Path) -> None:
         """File with only comments/blanks raises ValueError in parallel path."""
-        # Build a file large enough to trigger the parallel path: many comment
-        # and blank lines so bytes_per_line extrapolation yields >= 500 rows.
         path = tmp_path / "no_data.txt"
         lines = ["# comment line"] * 600 + [""] * 100
         path.write_text("\n".join(lines) + "\n")
@@ -297,7 +290,6 @@ class TestBoundedMemoryBehavior:
 
     def test_block_copy_produces_correct_result(self, tmp_path: Path) -> None:
         """Block-by-block memmap-to-dense copy with known values (>1024 rows)."""
-        # Use np.arange reshaped so every element is uniquely identifiable
         n_rows, n_cols = 2048, 4
         matrix = np.arange(n_rows * n_cols, dtype=np.float64).reshape(n_rows, n_cols)
         path = tmp_path / "block_known.txt"
@@ -346,11 +338,6 @@ class TestBoundedMemoryBehavior:
         )
 
 
-# =============================================================================
-# Temp memmap cleanup tests
-# =============================================================================
-
-
 class TestMemmapLifecycle:
     """Verify temp memmap backing files are cleaned up after parsing."""
 
@@ -363,7 +350,6 @@ class TestMemmapLifecycle:
 
         read_matrix_parallel(path, n_workers=2, min_rows_for_parallel=500)
 
-        # Verify no .jamma_mread_ temp dirs remain in the matrix file's directory
         leftover_dirs = [
             d
             for d in tmp_path.iterdir()
@@ -386,7 +372,6 @@ class TestMemmapLifecycle:
         path = tmp_path / "fail_cleanup.txt"
         np.savetxt(path, matrix, fmt="%.10g", delimiter="\t")
 
-        # Inject a non-numeric line at row ~400 to cause a parse error
         lines = path.read_text().splitlines()
         lines[400] = "not_a_number\t" * 10
         path.write_text("\n".join(lines) + "\n")
@@ -411,18 +396,15 @@ class TestParseChunkRowCountMismatch:
         """Row-count mismatch raises RuntimeError."""
         from jamma.io.matrix_reader import _parse_chunk_to_memmap
 
-        # Create a 5-row, 3-column file
         matrix = np.ones((5, 3), dtype=np.float64)
         txt_path = tmp_path / "short.txt"
         np.savetxt(txt_path, matrix, fmt="%.6f", delimiter="\t")
 
-        # Create a memmap target with shape (10, 3) — deliberately wrong
         mm_path = str(tmp_path / "matrix.dat")
         mm = np.memmap(mm_path, dtype=np.float64, mode="w+", shape=(10, 3))
         del mm
 
         file_size = txt_path.stat().st_size
-        # Pass n_rows=10 but file only has 5 rows — triggers row-count mismatch
         task = MatrixReadTask(
             txt_path=str(txt_path),
             matrix=MemmapRef(mm_path, (10, 3), "float64"),

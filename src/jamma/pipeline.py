@@ -190,10 +190,6 @@ class PipelineRunner:
             record["lmm_s"] = result.timing.lmm_s
             record["total_s"] = result.timing.total_s
             record["rotation_s"] = result.timing.rotation_s
-            # JAMMA_NO_TELEMETRY takes priority in all paths, matching
-            # JAMMA_BACKEND above: the CLI's --no-telemetry sets
-            # config.no_telemetry, a pure-Python-API caller only has the
-            # env var, so both must reach append_benchmark_record.
             no_telemetry = self.config.no_telemetry or Env.current().no_telemetry
             append_benchmark_record(record, no_telemetry=no_telemetry)
         except Exception:  # noqa: BLE001 — telemetry must never break the pipeline; log and continue
@@ -218,10 +214,6 @@ class PipelineRunner:
             if not path.exists():
                 raise FileNotFoundError(f"{label} not found: {path}")
 
-        # Every option that names an input file gets the same check, so they
-        # share one. The order is part of the contract: a config naming two
-        # missing files reports the earlier one, and
-        # tests/test_pipeline_validation_order.py pins that.
         required_files: tuple[tuple[Path | None, str], ...] = (
             (self.config.eigenvalue_file, "Eigenvalue file"),
             (self.config.eigenvector_file, "Eigenvector file"),
@@ -313,7 +305,6 @@ class PipelineRunner:
             K = K[np.ix_(valid_indices, valid_indices)]
         center_kinship(K)
 
-        # Apply individual weights before eigendecomposition
         if weights is not None:
             logger.info(f"Applying individual weights from {self.config.weight_file}")
             K = apply_individual_weights(K, weights)
@@ -341,15 +332,9 @@ class PipelineRunner:
         """
         t_start = time.perf_counter()
 
-        # Before any disk read, so a bad JAMMA_BACKEND fails first.
         requested = requested_backend(self.config)
-        # Open once and pass it down. Opening reads all variant and sample
-        # metadata (for PLINK the whole .bim and the .fam) and checks the
-        # genotype file's dimensions.
         dataset = self.config.genotypes().open()
         if not self.config.loco and not dataset.encoding.supports_materialize:
-            # The batch runner materializes the matrix, which this encoding
-            # refuses, so only streaming can run it.
             flag = self.config.genotypes().flag
             if requested == "numpy":
                 raise ValueError(
@@ -390,9 +375,6 @@ class PipelineRunner:
         )
         warn_if_small_sample(n_valid)
 
-        # Select the plan once, with the post-mask sample count and the real
-        # n_cvt: masking can reduce n_valid below the PLINK-header n_samples,
-        # and Uab sizing depends on n_cvt.
         execution = plan_association(
             n_valid,
             n_snps,
@@ -581,9 +563,6 @@ class PipelineRunner:
                 show_progress=self.config.show_progress,
             )
             if weights is not None:
-                # GEMMA -widv scales the eigenvector rows by sqrt(w) after
-                # decomposing D^-1/2 K D^-1/2, and writes the scaled U, so a
-                # weighted eigenU round-trips through -d/-u without -widv.
                 eigenvectors = apply_weights_to_eigenvectors(eigenvectors, weights)
             if source.write_eigen:
                 d_path, u_path = write_eigen_files(

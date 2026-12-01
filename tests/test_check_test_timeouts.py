@@ -26,7 +26,7 @@ def _run(tmp_path: Path, test_file_contents: str) -> subprocess.CompletedProcess
         capture_output=True,
         text=True,
         check=False,
-        cwd=str(tmp_path),  # script uses __file__, cwd doesn't matter, but harmless
+        cwd=str(tmp_path),
     )
 
 
@@ -130,7 +130,6 @@ def test_missing_tests_dir_fails_instead_of_passing_silently(tmp_path):
     'the tree moved and nobody noticed').
     """
     script_copy = install_lint_script(_SCRIPT, tmp_path / "scripts")
-    # Deliberately no tests/ directory created under tmp_path.
 
     result = subprocess.run(
         [sys.executable, str(script_copy)],

@@ -34,11 +34,6 @@ def _wald_stats_from_lambdas(n_cvt, lambdas, eigenvalues, Uab_batch, n_samples):
     return batch_calc_wald_stats_from_pab_numpy(n_cvt, Pab_batch, n_samples)
 
 
-# ---------------------------------------------------------------------------
-# Merged Wald path (optimizer returns Pab, no redundant Hi_eval)
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture
 def wald_pab_data():
     """Synthetic data for merged Wald path tests.
@@ -74,19 +69,12 @@ def test_optimizer_returns_pab(wald_pab_data):
     assert lambdas.shape == (n_snps,), f"lambdas shape {lambdas.shape}"
     assert logls.shape == (n_snps,), f"logls shape {logls.shape}"
 
-    # Pab shape: (n_snps, n_cvt+2, n_index)
     table = build_index_table(n_cvt)
     n_index = table.n_index
     assert Pab_final.shape == (n_snps, n_cvt + 2, n_index), (
         f"Pab_final shape {Pab_final.shape}, expected {(n_snps, n_cvt + 2, n_index)}"
     )
-    # Pab values should be finite (no NaN for non-degenerate synthetic data)
     assert np.all(np.isfinite(Pab_final)), "Pab_final contains non-finite values"
-
-
-# ---------------------------------------------------------------------------
-# All-NaN grid test for _batch_golden_section_numpy
-# ---------------------------------------------------------------------------
 
 
 def test_batch_golden_section_numpy_all_nan_grid():
@@ -109,7 +97,7 @@ def test_batch_golden_section_numpy_all_nan_grid():
     eigenvalues = np.sort(rng.uniform(0.1, 5.0, n))
     UtW = np.ones((n, 1))
     Uty = rng.standard_normal(n)
-    UtG_degen = np.zeros((n, n_snps))  # all-zero genotype → all-NaN grid logls
+    UtG_degen = np.zeros((n, n_snps))
 
     Uab_batch = batch_compute_uab_numpy(1, UtW, Uty, UtG_degen.T)
     Iab_batch = batch_compute_iab_numpy(1, Uab_batch)
@@ -119,9 +107,6 @@ def test_batch_golden_section_numpy_all_nan_grid():
     log_l_max = np.log(1e5)
     log_lambdas = np.linspace(log_l_min, log_l_max, n_grid)
 
-    # All-degenerate grid: for zero genotype, P_yy after projecting out X
-    # may be pathological, but REML logls will be constant across lambda.
-    # Force the all-NaN scenario by using an artificial grid of NaN logls.
     grid_logls_all_nan = np.full((n_grid, n_snps), np.nan)
 
     logdet_iab = _logdet_diag(Iab_batch)
@@ -142,19 +127,11 @@ def test_batch_golden_section_numpy_all_nan_grid():
         f"Expected ({n_snps},), got {lambdas_out.shape}"
     )
 
-    # With all-NaN grid, argmax(safe_logls) falls to index 0 (l_min bracket).
-    # Optimizer must not produce +inf or -inf lambdas.
     assert not np.any(np.isinf(lambdas_out)), (
         f"Lambdas should not be infinite, got {lambdas_out}"
     )
-    # Lambdas should be within [l_min, l_max] range
     assert np.all(lambdas_out >= l_min * 0.99), f"Lambdas below l_min: {lambdas_out}"
     assert np.all(lambdas_out <= 1e5 * 1.01), f"Lambdas above l_max: {lambdas_out}"
-
-
-# ---------------------------------------------------------------------------
-# Degenerate SNP tests — NumPy batch REML path
-# ---------------------------------------------------------------------------
 
 
 def _degenerate_snp_inputs(rng, n, n_snps, pattern):
@@ -237,11 +214,6 @@ def test_batch_numpy_degenerate_snps_wald_nan(pattern):
         )
 
 
-# ---------------------------------------------------------------------------
-# Scalar-vs-batch REML optimizer parity tests
-# ---------------------------------------------------------------------------
-
-
 def test_scalar_vs_batch_reml_multi_snp_consistency():
     """Batch REML optimizer agrees with scalar path for each of 10 SNPs.
 
@@ -255,14 +227,12 @@ def test_scalar_vs_batch_reml_multi_snp_consistency():
     d = rotated_lmm_inputs(n, n_snps, seed=7)
     eigenvalues, UtW, Uty, UtG = d.eigenvalues, d.UtW, d.Uty, d.UtG
 
-    # Batch path — all 10 SNPs at once
     Uab_batch = batch_compute_uab_numpy(n_cvt, UtW, Uty, UtG.T)
     Iab_batch = batch_compute_iab_numpy(n_cvt, Uab_batch)
     lambdas_batch, _, _ = golden_section_optimize_lambda_numpy(
         n_cvt, eigenvalues, Uab_batch, Iab_batch
     )
 
-    # Scalar path — one SNP at a time
     lambda_scalars = np.empty(n_snps)
     for i in range(n_snps):
         Uab_i = compute_Uab(UtW, Uty, UtG[:, i])
@@ -282,11 +252,6 @@ def test_scalar_vs_batch_reml_multi_snp_consistency():
     )
 
 
-# ---------------------------------------------------------------------------
-# Scalar-vs-batch REML optimizer: tight lambda and logl parity
-# ---------------------------------------------------------------------------
-
-
 def test_scalar_vs_batch_reml_single_snp_lambda_and_logl_parity():
     """Batch refinement reaches the independent root and preserves likelihood.
 
@@ -302,7 +267,6 @@ def test_scalar_vs_batch_reml_single_snp_lambda_and_logl_parity():
     eigenvalues, UtW, Uty = d.eigenvalues, d.UtW, d.Uty
     Utx = d.UtG[:, 0]
 
-    # --- Scalar path ---
     Uab_scalar = compute_Uab(UtW, Uty, Utx)
 
     def scalar_neg_reml(lam: float) -> float:
@@ -312,7 +276,6 @@ def test_scalar_vs_batch_reml_single_snp_lambda_and_logl_parity():
         scalar_neg_reml, l_min=1e-5, l_max=1e5, n_grid=50, n_iter=20
     )
 
-    # --- Batch path (single SNP wrapped in batch dimension) ---
     Uab_batch = batch_compute_uab_numpy(n_cvt, UtW, Uty, Utx.reshape(1, n))
     Iab_batch = batch_compute_iab_numpy(n_cvt, Uab_batch)
     lambdas_batch, logls_batch, _ = golden_section_optimize_lambda_numpy(

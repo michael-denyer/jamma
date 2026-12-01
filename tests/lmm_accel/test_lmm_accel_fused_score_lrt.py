@@ -31,12 +31,11 @@ def _fused_score_lrt_null_model():
     d = rotated_lmm_inputs(200, 50, eig_range=(0.1, 2.0), intercept=False)
     eigenvalues = d.eigenvalues
 
-    # Build null Uab from UtW/Uty (no genotype)
     full_uab = batch_compute_uab_numpy(1, d.UtW, d.Uty, d.UtG.T)
     Uab_null = np.zeros((1, d.n_samples, 6), dtype=np.float64)
-    Uab_null[0, :, 0] = full_uab[0, :, 0]  # ww (invariant)
-    Uab_null[0, :, 2] = full_uab[0, :, 2]  # wy (invariant)
-    Uab_null[0, :, 5] = full_uab[0, :, 5]  # yy (invariant)
+    Uab_null[0, :, 0] = full_uab[0, :, 0]
+    Uab_null[0, :, 2] = full_uab[0, :, 2]
+    Uab_null[0, :, 5] = full_uab[0, :, 5]
 
     lambdas_null, logls_null = golden_section_optimize_lambda_mle_numpy(
         1,
@@ -168,7 +167,7 @@ def test_runner_fused_lrt_chunk_size():
 
     n_samples = 1000
     n_filtered = 200_000
-    budget = 16_000_000  # Same budget as Score test
+    budget = 16_000_000
 
     chunk_fused = compute_chunk_size_numpy(
         n_samples,

@@ -74,7 +74,6 @@ def validate_plink_dimensions(bfile: Path) -> None:
         if not path.exists():
             raise FileNotFoundError(f"PLINK {ext} file not found: {path}")
 
-    # Count lines in .fam (= n_samples) and .bim (= n_snps)
     logger.info(f"Validating PLINK dimensions: {fam_path}")
     n_fam = _count_lines_fast(fam_path)
     if n_fam < 1:
@@ -88,9 +87,9 @@ def validate_plink_dimensions(bfile: Path) -> None:
             f"PLINK .bed file {bed_path} has an incomplete header or invalid magic "
             f"bytes: {header!r}"
         )
-    if header[2] == 1:  # SNP-major
+    if header[2] == 1:
         n_records, record_width = n_bim, n_fam
-    elif header[2] == 0:  # Individual-major
+    elif header[2] == 0:
         n_records, record_width = n_fam, n_bim
     else:
         raise ValueError(f"PLINK .bed file {bed_path} has invalid layout {header[2]}")
@@ -185,10 +184,6 @@ def validate_genotype_values(chunk: np.ndarray) -> int:
     Returns:
         Count of unexpected values (not in {0, 1, 2, NaN}).
     """
-    # Count values outside {0, 1, 2, NaN}.
-    # Valid genotypes are integers in [0, 2]; NaN is missing data (also valid).
-    # Boolean equality checks avoid large temporary allocations from membership
-    # tests when processing 100k x 10k float32 chunks.
     not_nan = ~np.isnan(chunk)
     valid_geno = (chunk == 0.0) | (chunk == 1.0) | (chunk == 2.0)
     return int(np.count_nonzero(not_nan & ~valid_geno))

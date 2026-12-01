@@ -59,7 +59,7 @@ class ExtensionSpec:
 
     label: str
     so_path: Path
-    source_globs: tuple[tuple[Path, str], ...]  # (base_dir, glob_pattern)
+    source_globs: tuple[tuple[Path, str], ...]
     rebuild_command: str
 
 
@@ -74,8 +74,6 @@ def _lmm_accel_sources(root: Path) -> tuple[str, ...]:
     if spec is None or spec.loader is None:
         raise ImportError(f"cannot load {path}")
     module = importlib.util.module_from_spec(spec)
-    # Registered before exec: the file defines dataclasses, and the decorator
-    # resolves annotations through sys.modules[cls.__module__].
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return tuple(module.LMM_ACCEL_SOURCES)

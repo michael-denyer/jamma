@@ -116,10 +116,8 @@ def compare_arrays(
         close |= exempt
         abs_diff = np.where(exempt, 0.0, abs_diff)
     if bool(np.all(close)):
-        # Passed - compute stats anyway for reporting
         max_abs_diff = float(np.max(abs_diff))
 
-        # Relative difference: avoid division by zero
         with np.errstate(divide="ignore", invalid="ignore"):
             rel_diff = abs_diff / np.abs(expected)
         rel_diff = np.where(np.isfinite(rel_diff), rel_diff, 0.0)
@@ -151,7 +149,6 @@ def compare_arrays(
         worst_flat = int(failing_flat[local_worst])
         worst_idx = tuple(int(i) for i in np.unravel_index(worst_flat, abs_diff.shape))
 
-        # Relative difference across non-exempt differences
         with np.errstate(divide="ignore", invalid="ignore"):
             rel_diff = abs_diff / np.abs(expected)
         rel_diff = np.where(
@@ -236,11 +233,6 @@ def load_gemma_kinship(path: Path) -> np.ndarray:
     return np.loadtxt(path)
 
 
-# GEMMA .assoc.txt column headers are identical to AssocResult field names, so
-# parsing is a header->field map keyed by column name rather than a per-format
-# positional unpack. Which columns are present varies by layout, not their order.
-
-
 def _assoc_header_layouts() -> frozenset[tuple[str, ...]]:
     """Build the accepted .assoc.txt header layouts from the output schema.
 
@@ -252,13 +244,13 @@ def _assoc_header_layouts() -> frozenset[tuple[str, ...]]:
     wald, lrt, all_tests = cols["wald"], cols["lrt"], cols["all"]
     return frozenset(
         {
-            wald,  # Wald with logl_H1
-            tuple(c for c in wald if c != "logl_H1"),  # Wald without logl_H1
+            wald,
+            tuple(c for c in wald if c != "logl_H1"),
             cols["score"],
-            lrt,  # LRT with logl_H1
-            tuple(c for c in lrt if c != "logl_H1"),  # LRT without logl_H1
-            all_tests,  # all-tests with logl_H1
-            tuple(c for c in all_tests if c != "logl_H1"),  # all-tests without
+            lrt,
+            tuple(c for c in lrt if c != "logl_H1"),
+            all_tests,
+            tuple(c for c in all_tests if c != "logl_H1"),
         }
     )
 
@@ -426,8 +418,6 @@ class AssocComparisonResult:
 _P_VALUE_FIELDS = frozenset({"p_wald", "p_lrt", "p_score"})
 _OPTIONAL_FIELDS = _P_VALUE_FIELDS | {"logl_H1", "l_remle", "l_mle"}
 
-# No two modes carry the same set of p-value columns, so the set a file's rows
-# carry names its mode outright.
 _MODE_BY_P_VALUE_FIELDS: dict[frozenset[str], LmmMode] = {
     frozenset(
         c.field_name for c in spec.stat_columns if c.field_name in _P_VALUE_FIELDS
@@ -459,7 +449,6 @@ def _present_fields(rows: Sequence[AssocResult]) -> frozenset[str]:
 def _mode_from_rows(rows: Sequence[AssocResult]) -> LmmMode | None:
     """Validate current rows against a declared mode, or infer an undeclared mode."""
     if isinstance(rows, AssocDataset):
-        # The tuple is fixed, but its AssocResult elements remain mutable.
         row_mode = _mode_from_rows(rows.rows)
         if row_mode is not None and row_mode != rows.mode:
             raise ValueError(f"Rows carry mode {row_mode}, expected mode {rows.mode}")
@@ -691,8 +680,6 @@ def compare_assoc_results(
             exempt_upper=exempt_upper,
         )
 
-    # schema.MODE_SPECS says which columns a mode carries; this says how each
-    # one is compared.
     column_rules: dict[str, Callable[[], ComparisonResult]] = {
         "af": lambda: _plain("af", 0.0, config.atol + config.af_atol),
         "beta": _beta,

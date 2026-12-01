@@ -37,11 +37,6 @@ def _record(**overrides: object) -> BenchmarkRecord:
     return record
 
 
-# ---------------------------------------------------------------------------
-# TEL-01: append_benchmark_record() creates file and writes valid JSON
-# ---------------------------------------------------------------------------
-
-
 def test_append_creates_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """TEL-01: append_benchmark_record creates the file and writes valid JSONL."""
     from jamma.core.telemetry import append_benchmark_record
@@ -79,11 +74,6 @@ def test_append_creates_parent_dirs(
     assert record["n_samples"] == 50
 
 
-# ---------------------------------------------------------------------------
-# TEL-02: Write failure is logged as warning, never raised
-# ---------------------------------------------------------------------------
-
-
 def test_write_failure_warns_not_raises(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -94,13 +84,11 @@ def test_write_failure_warns_not_raises(
 
     monkeypatch.delenv("JAMMA_NO_TELEMETRY", raising=False)
     monkeypatch.delenv("DO_NOT_TRACK", raising=False)
-    # Point to a path where the parent cannot be created (file as parent dir)
     blocker = tmp_path / "blocker"
     blocker.write_text("I am a file, not a directory")
-    dest = blocker / "benchmarks.jsonl"  # parent is a file — mkdir will fail
+    dest = blocker / "benchmarks.jsonl"
 
     with patch.object(logger, "warning") as mock_warning:
-        # Must not raise
         append_benchmark_record(_record(n_samples=10), path=dest)
         assert mock_warning.call_count == 1
         warning_msg = str(mock_warning.call_args)
@@ -118,20 +106,14 @@ def test_write_failure_on_readonly_file(
     monkeypatch.delenv("JAMMA_NO_TELEMETRY", raising=False)
     monkeypatch.delenv("DO_NOT_TRACK", raising=False)
     dest = tmp_path / "benchmarks.jsonl"
-    dest.write_text("")  # create the file
-    dest.chmod(0o444)  # read-only
+    dest.write_text("")
+    dest.chmod(0o444)
 
     with patch.object(logger, "warning") as mock_warning:
         append_benchmark_record(_record(n_samples=10), path=dest)
         assert mock_warning.call_count == 1
 
-    # cleanup so tmp_path can be removed
     dest.chmod(0o644)
-
-
-# ---------------------------------------------------------------------------
-# TEL-03: Multiple calls produce multiple JSONL lines
-# ---------------------------------------------------------------------------
 
 
 def test_multiple_records_appended(
@@ -173,13 +155,8 @@ def test_each_line_independently_parseable(
         append_benchmark_record(_record(n_samples=i * 100, n_snps=i * 1000), path=dest)
 
     for line in dest.read_text().splitlines():
-        record = json.loads(line)  # must not raise
+        record = json.loads(line)
         assert isinstance(record, dict)
-
-
-# ---------------------------------------------------------------------------
-# TEL-04: JAMMA_NO_TELEMETRY=1 skips write entirely
-# ---------------------------------------------------------------------------
 
 
 def test_opt_out_no_telemetry_arg_skips_write(tmp_path: Path) -> None:
@@ -211,11 +188,6 @@ def test_opt_out_no_telemetry_false_writes(
     append_benchmark_record(_record(n_samples=42), path=dest)
 
     assert dest.exists()
-
-
-# ---------------------------------------------------------------------------
-# TEL-05: DO_NOT_TRACK=1 skips write entirely
-# ---------------------------------------------------------------------------
 
 
 def test_do_not_track_env_var_skips_write(
@@ -278,11 +250,6 @@ def test_do_not_track_unset_writes(
     assert dest.exists()
 
 
-# ---------------------------------------------------------------------------
-# TEL-06: --no-telemetry CLI flag sets PipelineConfig.no_telemetry
-# ---------------------------------------------------------------------------
-
-
 def test_no_telemetry_flag_sets_config_field(monkeypatch: pytest.MonkeyPatch) -> None:
     """TEL-06: --no-telemetry reaches PipelineConfig.no_telemetry.
 
@@ -315,11 +282,6 @@ def test_no_telemetry_flag_sets_config_field(monkeypatch: pytest.MonkeyPatch) ->
     assert captured.get("env_var") is None
 
 
-# ---------------------------------------------------------------------------
-# Edge: _default_bench_file() failure (no HOME)
-# ---------------------------------------------------------------------------
-
-
 def test_no_home_warns_not_raises(monkeypatch: pytest.MonkeyPatch) -> None:
     """Edge: When Path.home() fails, logs a warning, does not raise."""
     from loguru import logger
@@ -335,14 +297,9 @@ def test_no_home_warns_not_raises(monkeypatch: pytest.MonkeyPatch) -> None:
         patch("pathlib.Path.home", side_effect=RuntimeError("no home dir")),
         patch.object(logger, "warning") as mock_warning,
     ):
-        append_benchmark_record(_record(n_samples=10))  # no path= override
+        append_benchmark_record(_record(n_samples=10))
         assert mock_warning.call_count == 1
         assert "path" in str(mock_warning.call_args).lower()
-
-
-# ---------------------------------------------------------------------------
-# Edge: json.dumps failure (non-serializable value)
-# ---------------------------------------------------------------------------
 
 
 def test_non_serializable_value_warns_not_raises(
@@ -361,11 +318,6 @@ def test_non_serializable_value_warns_not_raises(
     with patch.object(logger, "warning") as mock_warning:
         append_benchmark_record(bad_record, path=dest)  # type: ignore[arg-type]
         assert mock_warning.call_count == 1
-
-
-# ---------------------------------------------------------------------------
-# Exports check
-# ---------------------------------------------------------------------------
 
 
 def test_module_exports() -> None:

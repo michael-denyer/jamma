@@ -34,15 +34,10 @@ from jamma.lmm.eigen_plan import (
 if TYPE_CHECKING:
     from _typeshed import ReadableBuffer
 
-# For matrices >= this size, use sampled symmetry check instead of full np.allclose.
-# Full check allocates an n*n temporary; at 100k samples that is ~80GB.
 _SAMPLED_SYMMETRY_THRESHOLD = 5_000
 
-# Symmetry check tolerance; matches LAPACK precision expectations.
 _SYMMETRY_ATOL = 1e-11
 
-# warnings.warn stacklevel that skips eigendecompose_kinship_in_scope and the
-# public eigendecompose_kinship wrapper above it.
 _CALLER_OF_EIGENDECOMPOSE_KINSHIP = 3
 
 
@@ -65,9 +60,6 @@ def _check_symmetry_sampled(
         atol: Absolute tolerance for element-wise comparison.
     """
     stride = max(1, int(np.sqrt(n)))
-    # K[::stride, :] selects sampled rows; K[:, ::stride].T gives corresponding
-    # columns transposed to the same shape. Temporary is (n/stride, n) — ~0.5 GB
-    # at 100k vs 80 GB for full K - K.T.
     max_asym = float(np.max(np.abs(K[::stride, :] - K[:, ::stride].T)))
 
     if max_asym > atol:
@@ -249,8 +241,6 @@ def eigendecompose_kinship_in_scope(
     storage_gb, k_resident_gb = _kinship_storage_gb(K)
     dense_gb = memory.array_gb(n_samples, n_samples)
     blocker = _inplace_blocker(K)
-    # The vendor quote includes one dense float64 input. Replace that slot
-    # with the actual backing if K is reused, or retain both when it is copied.
     overhead_gb = storage_gb - (dense_gb if blocker is None else 0.0)
     plan = eigen_plan
     if plan is None or (plan.use_inplace and blocker is not None):
@@ -263,15 +253,11 @@ def eigendecompose_kinship_in_scope(
             input_overhead_gb=overhead_gb,
         )
     if plan.no_vendor:
-        # The NumPy wrapper reuses even a read-only/strided float64 view.
-        # Its np.asarray(dtype=float64) allocates only for a dtype conversion.
         overhead_gb = storage_gb - (dense_gb if K.dtype == np.float64 else 0.0)
     if overhead_gb:
         plan = plan._replace(required_gb=plan.required_gb + overhead_gb)
     required_gb = plan.required_gb
 
-    # Warn when the chosen DSYEVD peak may exceed available memory and no DSYEVR
-    # fallback exists (potential OOM at the real allocation).
     if (
         not plan.no_vendor
         and not plan.use_dsyevr
@@ -320,9 +306,6 @@ def eigendecompose_kinship_in_scope(
 
     start_time = time.perf_counter()
 
-    # jlinalg.eigh dispatches to vendor DSYEVD/DSYEVR or the NumPy fallback, and
-    # honours JLINALG_NO_VENDOR_LAPACK itself, so one call covers every driver.
-    # The caller owns the BLAS scope; workers never restore shared limits.
     def solve():
         return jlinalg.eigh(K, inplace=plan.use_inplace, driver=eigh_driver)
 

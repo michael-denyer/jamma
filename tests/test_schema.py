@@ -26,8 +26,6 @@ from jamma.lmm.schema import (
 
 pytestmark = pytest.mark.tier0
 
-# ── Default LMM knobs: pin the single-source-of-truth constants ────
-
 
 class TestDefaultKnobs:
     """Pin the DEFAULT_* LMM knobs so a default cannot silently drift.
@@ -39,21 +37,14 @@ class TestDefaultKnobs:
     """
 
     def test_gemma_cli_defaults(self) -> None:
-        # maf/miss/l_min/l_max match GEMMA v0.98.5 CLI defaults.
         assert DEFAULT_MAF == 0.01
         assert DEFAULT_MISS == 0.05
         assert DEFAULT_L_MIN == 1e-5
         assert DEFAULT_L_MAX == 1e5
 
     def test_golden_section_knobs(self) -> None:
-        # JAMMA's lambda-optimizer knobs — no GEMMA equivalent (GEMMA uses Brent).
         assert DEFAULT_N_GRID == 50
-        # The default is the minimum: every run already ran 20 refinements,
-        # since LmmConfig raises a lower value to MIN_N_REFINE.
         assert DEFAULT_N_REFINE == MIN_N_REFINE == 20
-
-
-# ── Schema correctness: each mode's columns match GEMMA's ─────────────
 
 
 class TestModeSpecs:
@@ -116,9 +107,6 @@ class TestModeSpecs:
     def test_mode_specs_is_immutable(self) -> None:
         with pytest.raises(TypeError):
             MODE_SPECS[99] = "should fail"  # type: ignore[index]
-
-
-# ── Both sinks render the same row ────────────────────────────────────
 
 
 def _make_snp_info(n: int) -> SnpMeta:
@@ -185,7 +173,6 @@ def test_write_arrays_batch_with_pre_sliced_subset(tmp_path: Path) -> None:
     miss_counts = rng.integers(0, 3, size=n_total)
     arrays_full = _make_arrays(1, n_total, rng)
 
-    # Select a subset and pre-slice everything
     subset = np.array([2, 5, 7])
     arrays_subset = {k: v[subset] for k, v in arrays_full.items()}
 
@@ -200,7 +187,7 @@ def test_write_arrays_batch_with_pre_sliced_subset(tmp_path: Path) -> None:
         )
 
     lines = path.read_text().strip().split("\n")
-    assert len(lines) == 4  # header + 3 data rows
+    assert len(lines) == 4
 
 
 def test_write_arrays_batch_empty(tmp_path: Path) -> None:
@@ -217,7 +204,7 @@ def test_write_arrays_batch_empty(tmp_path: Path) -> None:
         )
     assert w.count == 0
     lines = path.read_text().strip().split("\n")
-    assert len(lines) == 1  # header only
+    assert len(lines) == 1
 
 
 def test_write_arrays_batch_nan_formatting(tmp_path: Path) -> None:
@@ -236,9 +223,6 @@ def test_write_arrays_batch_nan_formatting(tmp_path: Path) -> None:
         "1\trs1000\t0\t0\tA\tG\t0.250\tnan\tnan\tnan\tnan\tnan",
         "2\trs1001\t100\t1\tA\tG\t0.500\tnan\tnan\tnan\tnan\tnan",
     ]
-
-
-# ── write_arrays_batch error handling ────────────────────────────────
 
 
 def test_write_arrays_batch_raises_if_not_opened(tmp_path: Path) -> None:
@@ -266,7 +250,7 @@ def test_write_arrays_batch_missing_array_key_raises(tmp_path: Path) -> None:
                 _make_snp_info(1),
                 np.array([0.5]),
                 np.array([0]),
-                {"betas": np.array([1.0])},  # missing other keys
+                {"betas": np.array([1.0])},
             )
 
 
@@ -279,7 +263,7 @@ def test_write_arrays_batch_length_mismatch_raises(tmp_path: Path) -> None:
             w.write_arrays_batch(
                 np.array([0]),
                 _make_snp_info(1),
-                np.array([0.5, 0.6]),  # length 2, but snp_indices has length 1
+                np.array([0.5, 0.6]),
                 np.array([0]),
                 _make_arrays(1, 1, np.random.default_rng(0)),
             )
@@ -294,8 +278,7 @@ def test_write_arrays_batch_stat_array_length_mismatch_raises(tmp_path: Path) ->
     afs = rng.random(n)
     miss_counts = rng.integers(0, 3, size=n)
     arrays = _make_arrays(1, n, rng)
-    # Corrupt one stat array to have wrong length
-    arrays["betas"] = np.array([1.0, 2.0])  # length 2, expected 3
+    arrays["betas"] = np.array([1.0, 2.0])
 
     path = tmp_path / "bad_stat.txt"
     with IncrementalAssocWriter(path, MODE_SPECS[1]) as w:
@@ -329,10 +312,7 @@ def test_write_arrays_batch_multi_batch_count(tmp_path: Path) -> None:
         assert w.count == 6
 
     lines = path.read_text().strip().split("\n")
-    assert len(lines) == 7  # header + 6 data rows
-
-
-# ── write_arrays_batch with SnpMeta from PLINK metadata ──────────────
+    assert len(lines) == 7
 
 
 def test_write_arrays_batch_with_plink_meta(tmp_path: Path) -> None:
@@ -354,8 +334,7 @@ def test_write_arrays_batch_with_plink_meta(tmp_path: Path) -> None:
         )
 
     lines = path.read_text().strip().split("\n")
-    assert len(lines) == 4  # header + 3 data rows
-    # Verify SNP metadata came through correctly
+    assert len(lines) == 4
     first_data = lines[1].split("\t")
     assert first_data[0] == snp_info.chr[0]
     assert first_data[1] == snp_info.rs[0]
@@ -379,8 +358,6 @@ class TestEnvFlag:
             ("  0  ", False),
             ("1", True),
             ("yes", True),
-            # Deliberate: presence-based, so these read as ON. Documented in
-            # docs/CONFIGURATION.md and in env_flag's own docstring.
             ("false", True),
             ("off", True),
             ("no", True),

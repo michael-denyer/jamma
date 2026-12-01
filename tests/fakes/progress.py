@@ -44,15 +44,6 @@ class FakeProgressBar:
         self.line_breaks = True
         self.update_calls: list[int] = []
         self.finished = False
-        # Optional hook fired after each ``update()`` call. Set by tests
-        # that need a deterministic synchronisation point against the
-        # real polling loop in ``timed_progress``. The hook is invoked
-        # as ``on_update(value)`` — it receives the value that was just
-        # recorded. Tests that only need a "tick happened" signal must
-        # wrap a no-arg setter in a lambda, e.g.
-        # ``bar.on_update = lambda _value: ticked.set()`` — passing
-        # ``threading.Event.set`` directly raises TypeError because
-        # ``Event.set()`` takes zero positional args.
         self.on_update: Any = None
 
     def start(self) -> FakeProgressBar:
@@ -97,14 +88,7 @@ class FakeProgressbarModule:
 
     def __init__(self) -> None:
         self.last_bar: FakeProgressBar | None = None
-        # Optional hook applied to every ``FakeProgressBar`` constructed by
-        # this module fake. Tests set this BEFORE the work starts (the bar
-        # is constructed inside ``timed_progress``, so per-bar attribute
-        # setting is impossible). See ``test_bar_not_set_to_100_on_error``
-        # for the deterministic-sync use case.
         self.on_update: Any = None
-        # Widget classes return a sentinel; jamma.core.progress passes them
-        # positionally into ProgressBar(**kwargs) and never inspects them.
         self.Counter = lambda *a, **kw: _FakeWidget("Counter")
         self.Percentage = lambda *a, **kw: _FakeWidget("Percentage")
         self.Bar = lambda *a, **kw: _FakeWidget("Bar")
@@ -117,6 +101,4 @@ class FakeProgressbarModule:
         self.last_bar = bar
         return bar
 
-    # ``progressbar.widgets`` is a submodule on the real package; mimic
-    # it as a namespace so ``progressbar.widgets.WidgetBase`` resolves.
     widgets = SimpleNamespace(WidgetBase=_FakeWidget)

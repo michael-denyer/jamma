@@ -37,8 +37,6 @@ def _run_exit_case(kind: str, report) -> None:
 
 @pytest.mark.parametrize("kind", ["system_exit", "0", "7"])
 def test_spawn_worker_exit_reports_error_and_joins(kind: str) -> None:
-    # An outer process lets the test recover from the pre-fix lost result.
-    # Kill descendants too if the regression returns to a blocking imap.
     ctx = mp.get_context("spawn")
     report = ctx.Queue()
     parent = ctx.Process(target=_run_exit_case, args=(kind, report))

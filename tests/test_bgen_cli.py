@@ -120,11 +120,6 @@ def _tested(path: Path) -> list[str]:
     return [r.rs for r in load_gemma_assoc(path)]
 
 
-# --------------------------------------------------------------------------
-# End to end on BGEN
-# --------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize("info", [0.0, INFO])
 def test_gk_then_lmm_tests_the_reference_snp_set(
     bgen_files: BgenFiles, pheno: Path, tmp_path: Path, info: float
@@ -330,11 +325,6 @@ def test_unreadable_environment_is_a_one_line_error(
     assert message in result.output
 
 
-# --------------------------------------------------------------------------
-# -p phenotype file
-# --------------------------------------------------------------------------
-
-
 def _fam_as_phenotype_file(bfile: Path, path: Path) -> Path:
     """The ``.fam`` phenotype columns (6 onward) as a GEMMA ``-p`` file."""
     rows = [
@@ -410,11 +400,6 @@ def test_p_selects_the_n_column(bgen_files: BgenFiles, pheno: Path, tmp_path: Pa
     assert len(_tested(out / "assoc.assoc.txt")) == int(keep.sum())
 
 
-# --------------------------------------------------------------------------
-# Rejections at the config boundary
-# --------------------------------------------------------------------------
-
-
 REJECTIONS = [
     (
         ["-bgen", "x.bgen", "-p", "p.txt", "-hwe", "0.001"],
@@ -488,11 +473,6 @@ def test_env_backend_numpy_with_bgen_fails_before_any_pass(
         ValueError, match="JAMMA_BACKEND=numpy is not supported with -bgen"
     ):
         PipelineRunner(config).run()
-
-
-# --------------------------------------------------------------------------
-# LOCO eigen cache over BGEN
-# --------------------------------------------------------------------------
 
 
 def test_bgen_loco_eigen_cache_cold_write_warm(

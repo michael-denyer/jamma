@@ -21,7 +21,7 @@ class DispatchPath(Enum):
     """
 
     NUMPY_FALLBACK = "numpy_fallback"
-    FUSED = "fused"  # C workspace, fused Uab, any n_cvt and lmm_mode
+    FUSED = "fused"
 
     @property
     def is_native(self) -> bool:

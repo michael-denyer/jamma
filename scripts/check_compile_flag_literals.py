@@ -69,27 +69,19 @@ FLAGS: set[str] = {
     "-fno-finite-math-only",
     "-funroll-loops",
     "-fopenmp",
-    # Portability footguns — dev-only in _compile_accel.py, never in wheels.
     "-march=native",
     "-mtune=native",
-    # C std flags: leak between dev/wheel builds if hardcoded.
     "-std=c99",
     "-std=c11",
     "-std=c17",
     "-std=c++17",
-    # Link-step flags that belong in LINK_FLAGS_BY_PLATFORM.
     "-shared",
     "-pthread",
-    # Sanitizer flags. Must NEVER appear in the four entry
-    # points; jamma._build_support.build_models.resolve_flags() assembles
-    # them from JAMMA_SANITIZE for every build.
-    # The FLAG_PATTERN regex above already covers -f and -s prefixes, so no
-    # regex change is needed for these additions — only the FLAGS set.
     "-fsanitize=address",
     "-fsanitize=undefined",
-    "-fsanitize=address,undefined",  # combined form — most-likely copy-paste shape
+    "-fsanitize=address,undefined",
     "-fno-omit-frame-pointer",
-    "-shared-libasan",  # only used if someone switches to clang for ASAN
+    "-shared-libasan",
 }
 
 TARGETS: list[str] = [
@@ -146,10 +138,6 @@ def main() -> int:
     for path, lines in lines_by_path.items():
         target = display_path(path, root)
         for i, line in enumerate(lines):
-            # Deliberate-divergence escape hatch. Inline on the offending
-            # line, or on the comment line immediately above it — ruff-format
-            # splits a long inline comment up there. Only a *comment* line
-            # above counts; an inline marker covers its own line alone.
             above_is_comment = i > 0 and lines[i - 1].lstrip().startswith("#")
             if allowed(lines, i, ALLOW_MARKER, window=1 if above_is_comment else 0):
                 continue

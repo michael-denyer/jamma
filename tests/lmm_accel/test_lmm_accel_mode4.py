@@ -39,8 +39,6 @@ _MODE4_KEYS = (
     "p_scores",
 )
 
-# What lmm_mode=1 returns from the same compute: the Wald arrays without the
-# Score and LRT three. Sliced from _MODE4_KEYS so the two cannot drift.
 _WALD_KEYS = _MODE4_KEYS[:5]
 
 

@@ -147,7 +147,6 @@ class TestJlinalgABIValidation:
         monkeypatch.setitem(sys.modules, key, matched)
         assert _import_and_validate(spec, 14) is matched
 
-        # Right ABI is not enough — a missing required symbol is rejected too.
         wrong_abi = types.ModuleType(key)
         wrong_abi.ABI_VERSION = 13  # type: ignore[attr-defined]
         wrong_abi.NEEDED = object()  # type: ignore[attr-defined]

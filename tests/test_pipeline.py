@@ -40,7 +40,7 @@ class TestParsePhenotypes:
         )
         phenotypes, n_analyzed = _first_phenotype(config)
 
-        assert len(phenotypes) == 100  # gemma_synthetic has 100 samples
+        assert len(phenotypes) == 100
         assert n_analyzed > 0
         assert n_analyzed <= 100
 
@@ -72,7 +72,6 @@ class TestPhenotypeColumnSelection:
 
         assert len(phenotypes) == 100
         assert n_analyzed > 0
-        # Verify first value matches fixture (column 6, 0-indexed 5)
         fam_path = f"{sample_plink_data}.fam"
         raw = np.loadtxt(fam_path, dtype=str, usecols=(5,))
         expected_first = float(raw[0])
@@ -82,10 +81,6 @@ class TestPhenotypeColumnSelection:
         """Different phenotype_columns values return different phenotype vectors."""
         bfile = _copy_plink_genotypes(tmp_path)
 
-        # Write a custom .fam with 3 phenotype columns (8 total columns)
-        # Column 6 (pheno 1): 1.0, 2.0, 3.0, ...
-        # Column 7 (pheno 2): 4.0, 5.0, 6.0, ...
-        # Column 8 (pheno 3): 7.0, 8.0, 9.0, ...
         n_samples = 100
         fam_path = tmp_path / "test.fam"
         write_fam(
@@ -104,11 +99,9 @@ class TestPhenotypeColumnSelection:
         config3 = PipelineConfig(bfile=bfile, check_memory=False, phenotype_columns=[3])
         pheno3, _ = _first_phenotype(config3)
 
-        # All should be different
         assert not np.array_equal(pheno1, pheno2)
         assert not np.array_equal(pheno2, pheno3)
 
-        # Verify actual values
         assert pheno1[0] == pytest.approx(1.0)
         assert pheno2[0] == pytest.approx(4.0)
         assert pheno3[0] == pytest.approx(7.0)
@@ -164,7 +157,7 @@ class TestPipelineConfigWeightFile:
 
     def test_weight_file_with_loco_raises(self) -> None:
         """PipelineConfig rejects -widv with -loco."""
-        weight_path = SYNTHETIC.fam  # Use any existing file
+        weight_path = SYNTHETIC.fam
         with pytest.raises(ValueError, match="not yet supported with -loco"):
             PipelineConfig(
                 bfile=BFILE,
@@ -175,8 +168,7 @@ class TestPipelineConfigWeightFile:
 
     def test_weight_file_with_eigen_raises(self, tmp_path: Path) -> None:
         """PipelineConfig rejects -widv with -d/-u."""
-        weight_path = SYNTHETIC.fam  # Use any existing file
-        # Create dummy eigen files
+        weight_path = SYNTHETIC.fam
         d_file = tmp_path / "test.eigenD.txt"
         u_file = tmp_path / "test.eigenU.txt"
         d_file.write_text("1.0\n")
@@ -200,7 +192,6 @@ class TestPhenotypeColumnMissingValues:
         """Missing value handling works correctly for non-default phenotype columns."""
         bfile = _copy_plink_genotypes(tmp_path)
 
-        # Write .fam with 2 phenotype columns; column 7 (pheno 2) has missing values
         n_samples = 100
         fam_path = tmp_path / "test.fam"
         write_fam(
@@ -212,23 +203,10 @@ class TestPhenotypeColumnMissingValues:
         config = PipelineConfig(bfile=bfile, check_memory=False, phenotype_columns=[2])
         phenotypes, n_analyzed = _first_phenotype(config)
 
-        # First two samples should be NaN (NA and -9)
         assert np.isnan(phenotypes[0])
         assert np.isnan(phenotypes[1])
-        # Third sample should be valid
         assert phenotypes[2] == pytest.approx(12.0)
-        # n_analyzed should exclude the 2 missing
         assert n_analyzed == n_samples - 2
-
-
-# ===========================================================================
-# Regression Tests for Correctness Bugs
-# ===========================================================================
-
-
-# ===========================================================================
-# Backend Routing Tests
-# ===========================================================================
 
 
 @pytest.mark.tier1
@@ -389,7 +367,6 @@ def test_pipeline_loco_prices_and_threads_one_plan(tmp_path: Path, monkeypatch):
 @pytest.mark.tier1
 def test_pipeline_loco_numpy(tmp_path: Path) -> None:
     """LOCO + NumPy backend completes end-to-end without error."""
-    # gemma_loco fixture: 100 samples, 500 SNPs across 3 chromosomes
     loco_bfile = LOCO.bfile
     config = PipelineConfig(
         bfile=loco_bfile,
@@ -428,11 +405,6 @@ def test_pipeline_numpy_backend_modes(
     assert result.assoc_path.exists()
 
 
-# ===========================================================================
-# Multi-Phenotype Tests
-# ===========================================================================
-
-
 @pytest.mark.tier1
 class TestMultiPhenotypeOutputNaming:
     """Tests for multi-phenotype output file naming."""
@@ -456,7 +428,6 @@ class TestMultiPhenotypeOutputNaming:
         """Multi-phenotype produces per-pheno output files."""
         bfile = _copy_plink_genotypes(tmp_path)
 
-        # Write a .fam with 2 phenotype columns
         n_samples = 100
         fam_path = tmp_path / "test.fam"
         write_fam(
@@ -476,10 +447,8 @@ class TestMultiPhenotypeOutputNaming:
         )
         PipelineRunner(config).run()
 
-        # Both per-phenotype output files should exist
         assert (out / "result.pheno1.assoc.txt").exists()
         assert (out / "result.pheno2.assoc.txt").exists()
-        # No plain result.assoc.txt
         assert not (out / "result.assoc.txt").exists()
 
 
@@ -491,7 +460,6 @@ class TestMultiPhenotypeSingleEigen:
         """Multi-phenotype mode calls eigendecompose_kinship exactly once."""
         bfile = _copy_plink_genotypes(tmp_path)
 
-        # Write a .fam with 2 phenotype columns
         n_samples = 100
         fam_path = tmp_path / "test.fam"
         write_fam(
@@ -532,7 +500,6 @@ class TestMultiPhenotypeMaskIntersection:
         """Multi-phenotype with shared missing samples excludes them correctly."""
         bfile = _copy_plink_genotypes(tmp_path)
 
-        # Write .fam with 2 phenotype columns; samples 0 and 1 missing in BOTH
         n_samples = 100
         fam_path = tmp_path / "test.fam"
         write_fam(
@@ -551,14 +518,12 @@ class TestMultiPhenotypeMaskIntersection:
             backend="numpy",
         )
         result = PipelineRunner(config).run()
-        # Both samples 0 and 1 should be excluded
         assert result.n_samples == n_samples - 2
 
     def test_multi_phenotype_all_missing_raises(self, tmp_path: Path) -> None:
         """Multi-phenotype with complementary missing patterns raises ValueError."""
         bfile = _copy_plink_genotypes(tmp_path)
 
-        # Write .fam where every sample is missing in at least one phenotype
         n_samples = 100
         fam_path = tmp_path / "test.fam"
         write_fam(
@@ -629,7 +594,6 @@ class TestMultiPhenotypeMaskIntersection:
         """Multi-phenotype with out-of-range column index raises ValueError."""
         bfile = _copy_plink_genotypes(tmp_path)
 
-        # Write .fam with only 1 phenotype column (column index 5)
         n_samples = 100
         fam_path = tmp_path / "test.fam"
         write_fam(fam_path, [1.0 + i * 0.1 for i in range(n_samples)])
@@ -655,7 +619,6 @@ def test_pipeline_numpy_with_snps_file(sample_plink_data: Path, tmp_path: Path) 
     dataset = GenotypeDataset.open_plink(sample_plink_data)
     total_snps = dataset.n_variants
 
-    # Restrict to first 30 SNPs
     n_restrict = 30
     snps_path = tmp_path / "snps.txt"
     snps_path.write_text("\n".join(dataset.variants.rs[:n_restrict]) + "\n")
@@ -690,10 +653,8 @@ def test_pipeline_planning_passes_n_cvt(
 
     from jamma.lmm.association_plan import plan_association
 
-    n_samples = 100  # gemma_synthetic fixture has 100 samples
+    n_samples = 100
 
-    # Two columns, the first constant so it is the intercept; GEMMA format:
-    # whitespace-separated values, one row per sample, no header.
     cov_path = tmp_path / "covariates.txt"
     rng = np.random.default_rng(42)
     cov_data = np.column_stack([np.ones(n_samples), rng.standard_normal(n_samples)])
@@ -703,7 +664,6 @@ def test_pipeline_planning_passes_n_cvt(
     out = tmp_path / "output_ncvt"
     out.mkdir()
 
-    # Spy on executable planning to capture its dimensions.
     calls: list[dict] = []
     original_plan = plan_association
 
@@ -726,7 +686,6 @@ def test_pipeline_planning_passes_n_cvt(
     with patch("jamma.pipeline.plan_association", side_effect=spy_plan):
         PipelineRunner(config).run()
 
-    # The re-evaluation call (post-covariate-load) must have n_cvt=2
     assert any(c.get("n_cvt", 1) == 2 for c in calls), (
         f"No call to plan_association had n_cvt=2; calls={calls}"
     )
@@ -799,21 +758,14 @@ def test_pipeline_emits_telemetry(tmp_path: Path, sample_plink_data: Path) -> No
 
     assert len(records) == 1, f"Expected 1 telemetry record, got {len(records)}"
     rec = records[0]
-    # Required fields
     assert "timestamp" in rec
     assert "jamma_version" in rec
     assert rec["n_samples"] > 0
     assert rec["n_snps"] > 0
     assert "backend" in rec
-    # Optional but expected from pipeline
     assert rec["lmm_mode"] == 1
     assert rec["loco"] is False
     assert "total_s" in rec
-
-
-# ---------------------------------------------------------------------------
-# Covariate NaN filtering
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.tier1
@@ -824,12 +776,10 @@ class TestNSamplesReflectsCovariateFiltering:
         """PipelineResult.n_samples excludes samples with NaN covariates."""
         bfile = _copy_plink_genotypes(tmp_path)
 
-        # Write a .fam with all valid phenotypes
         n_samples = 100
         fam_path = tmp_path / "test.fam"
         write_fam(fam_path, [1.0 + i * 0.1 for i in range(n_samples)])
 
-        # Write a covariate file with intercept + one covariate, 10 rows NaN
         n_nan_covariates = 10
         cov_path = tmp_path / "covariates.txt"
         with open(cov_path, "w") as f:

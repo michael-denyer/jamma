@@ -37,7 +37,6 @@ def read_snp_list_file(path: Path) -> set[str]:
             stripped = line.strip()
             if not stripped:
                 continue
-            # Use first whitespace-delimited token (matches GEMMA strtok)
             token = stripped.split()[0]
             snp_ids.add(token)
 

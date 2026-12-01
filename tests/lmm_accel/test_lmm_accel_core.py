@@ -114,8 +114,6 @@ def test_c_extension_all_degenerate_snps(fused_data):
     """Every SNP degenerate: the whole output is NaN rather than a crash."""
     _, _, _, utg_t, _, _ = fused_data
 
-    # A constant genotype rotates to an all-zero UtG column, driving xx and so
-    # P_XX to zero. Zeroing every row makes the entire batch degenerate.
     utg_degen = np.zeros_like(utg_t)
 
     result = accel.require().compute_lmm_chunk_c(
@@ -323,8 +321,6 @@ def test_wald_preserves_finite_statistic_for_tiny_residuals(backend):
     n = 16
     df = n - 2
     x = np.tile([0.0, 2.0], n // 2)[None, :]
-    # The noise is orthogonal to both x and the intercept. Scaling y leaves
-    # F = 0.1**2 * df, even though df / sum(residual**2) overflows.
     scale = 1e-155
     y = scale * (0.1 * (x[0] - 1) + np.tile([-1.0, -1.0, 1.0, 1.0], n // 4))
     w = np.ones((n, 1))
@@ -350,6 +346,5 @@ def test_wald_preserves_finite_statistic_for_tiny_residuals(backend):
         result = compute_wald_numpy(
             1, e, batch_compute_uab_numpy(1, w, y, x), n, 1e-5, 1e5, 10, 20
         )
-    # scipy.stats.f.sf(0.1**2 * df, 1, df)
     assert result["pwalds"][0] == pytest.approx(0.7138870138622673)
     assert result["ses"][0] / scale == pytest.approx(1 / np.sqrt(df))

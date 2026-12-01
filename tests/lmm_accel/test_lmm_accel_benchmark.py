@@ -48,10 +48,8 @@ class TestCExtensionPerformance:
             lmm_mode=1,
         )
 
-        # Warmup: amortise OpenMP thread-pool startup before timing
         accel.require().compute_lmm_chunk_c(workspace, utg_t[:50], n_threads)
 
-        # pytest-benchmark tracks native latency history; it asserts no speed ratio.
         benchmark(
             accel.require().compute_lmm_chunk_c,
             workspace,

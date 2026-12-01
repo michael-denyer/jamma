@@ -29,8 +29,6 @@ from loguru import logger
 
 from jamma.genotype.variants import SnpMeta
 
-# Variants decoded per C call. Bounds the transient compressed (and, for
-# zstd, inflated) bytes held beside a block to this many variants.
 _DECODE_BATCH = 256
 
 
@@ -343,7 +341,7 @@ def _parse_variant_header(blob: memoryview) -> _VariantHeader:
     """
     p = 0
     identifiers = []
-    for _ in range(3):  # variant id, rsid, chromosome
+    for _ in range(3):
         (length,) = struct.unpack_from("<H", blob, p)
         identifiers.append(bytes(blob[p + 2 : p + 2 + length]).decode())
         p += 2 + length
@@ -434,7 +432,7 @@ class BgenReader:
                 or its probability data cannot be decoded; the message names
                 the variant.
         """
-        from jamma.lmm import accel  # jamma.lmm imports this package
+        from jamma.lmm import accel
 
         decode = accel.require().decode_bgen_probabilities_c
         n = self._header.n_samples
@@ -460,8 +458,6 @@ class BgenReader:
         keep: np.ndarray | None,
         info_rows: np.ndarray | None,
     ) -> ProbabilityBlock:
-        # Return from a normal call: a suspended reader must not keep this
-        # block alive after its consumer takes or releases the dosages.
         n, k = self._header.n_samples, len(columns)
         out = ProbabilityBlock(
             dosages=np.empty((n, k), dtype=np.float64, order="F"),
@@ -599,9 +595,6 @@ class BgenReader:
                 f"payload length {c} is smaller than 4"
             )
         (inflated,) = struct.unpack_from("<I", blob, p)
-        # BGEN's largest bit depth, 32, bounds the data at 10 + N + 2*N*32/8
-        # bytes; a larger declared length is corrupt and would size the C
-        # scratch buffers. Depths 17..32 still reach the decoder's own error.
         max_inflated = 10 + 9 * self._header.n_samples
         if inflated > max_inflated:
             raise BgenFormatError(
@@ -662,7 +655,7 @@ def open_bgen_reader(
         BgenDependencyError: If the file is zstd-compressed and no zstd
             module imports, or the ``_lmm_accel`` C extension is unavailable.
     """
-    from jamma.lmm import accel  # jamma.lmm imports this package
+    from jamma.lmm import accel
 
     for path, kind in ((bgen, ".bgen"), (sample, ".sample"), (bgi, ".bgi")):
         if not path.exists():

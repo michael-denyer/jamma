@@ -160,20 +160,17 @@ class TestPathGuardedSkipDetection:
         [
             # The exact shape that hid TestDstedcNoAbort.
             'if not p.exists():\n    pytest.skip("source not available")',
-            # Positive test with the skip in the else branch.
             'if p.exists():\n    run()\nelse:\n    pytest.skip("nope")',
             'if not p.is_file():\n    pytest.skip("nope")',
             'if not p.is_dir():\n    pytest.skip("nope")',
             'if not os.path.exists(p):\n    pytest.skip("nope")',
             'if not os.path.isfile(p):\n    pytest.skip("nope")',
-            # Nested inside a function body, which is how it is really written.
             (
                 "def test_x():\n"
                 "    src = ROOT / 'a.c'\n"
                 "    if not src.exists():\n"
                 '        pytest.skip("not built")\n'
             ),
-            # Decorator form.
             '@pytest.mark.skipif(not P.exists(), reason="anything")\ndef t(): 0',
             '@pytest.mark.skipif(condition=not P.exists(), reason="x")\ndef t(): 0',
         ],
@@ -185,14 +182,11 @@ class TestPathGuardedSkipDetection:
     @pytest.mark.parametrize(
         "source",
         [
-            # Optional tooling and optional imports are legitimate skips.
             'if shutil.which("uv") is None:\n    pytest.skip("uv not on PATH")',
             'if find_spec("numba") is None:\n    pytest.skip("numba absent")',
             'if not HAS_C_EXTENSION:\n    pytest.skip("C extension not built")',
             'if os.environ.get("CI") != "1":\n    pytest.skip("CI only")',
-            # A path check that fails rather than skips is the correct pattern.
             'if not p.exists():\n    pytest.fail("recorder wrote no file")',
-            # An assertion on a path is not a skip either.
             "assert p.exists()",
         ],
     )
@@ -231,14 +225,10 @@ class TestAttributeProbedSkipDetection:
                 '@pytest.mark.skipif(not AVAILABLE, reason="fused C absent")\n'
                 "def test_x(): pass\n"
             ),
-            # Probe written straight into the decorator.
             '@pytest.mark.skipif(not hasattr(m, "k"), reason="x")\ndef t(): 0',
             '@pytest.mark.skipif(condition=not hasattr(m, "k"))\ndef t(): 0',
-            # getattr with a default is the same silent answer.
             'FLAG = getattr(m, "k", None)\n@pytest.mark.skipif(not FLAG)\ndef t(): 0',
-            # Control-flow form.
             'if not hasattr(m, "k"):\n    pytest.skip("no kernel")',
-            # One hop through a second binding.
             (
                 'RAW = hasattr(m, "k")\n'
                 "FLAG = RAW and other\n"
@@ -253,15 +243,11 @@ class TestAttributeProbedSkipDetection:
     @pytest.mark.parametrize(
         "source",
         [
-            # Gating on the capability itself is the correct pattern.
             '@pytest.mark.skipif(m._accel is None, reason="C absent")\ndef t(): 0',
             'if not HAS_C_EXTENSION:\n    pytest.skip("C extension not built")',
-            # A probe that asserts rather than skips is what the fix looks like.
             'assert hasattr(m, "k")',
             'if not hasattr(m, "k"):\n    pytest.fail("kernel went missing")',
-            # Probes outside any skip are ordinary reflection.
             'def test_x():\n    assert hasattr(result, "beta")',
-            # An unrelated skip attribute is not pytest's.
             'if not hasattr(m, "k"):\n    shutil.skip("nope")',
         ],
     )

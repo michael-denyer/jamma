@@ -36,17 +36,14 @@ def read_weight_file(path: Path) -> np.ndarray:
     if weights.size == 0:
         raise ValueError(f"Weight file is empty: {path}")
 
-    # Validate single-column format before flattening
     if weights.ndim > 1 and weights.shape[1] != 1:
         raise ValueError(
             f"Weight file has {weights.shape[1]} columns but expected 1 "
             f"(single column of weights): {path}"
         )
 
-    # Ensure 1-D even for single-value files
     weights = weights.ravel()
 
-    # Reject NaN and infinite weights
     n_nan = int(np.sum(np.isnan(weights)))
     if n_nan > 0:
         raise ValueError(f"Weight file contains {n_nan} NaN value(s): {path}")
@@ -103,7 +100,6 @@ def apply_individual_weights(K: np.ndarray, weights: np.ndarray) -> np.ndarray:
     if not np.all(np.isfinite(weights)):
         raise ValueError("Weight array must contain only finite values")
 
-    # Identify non-positive weights once (used for zeroing and warning)
     invalid = weights <= 0
     n_invalid = int(np.sum(invalid))
     if n_invalid > 0:
@@ -112,16 +108,11 @@ def apply_individual_weights(K: np.ndarray, weights: np.ndarray) -> np.ndarray:
             f"their kinship rows/columns will be zeroed out"
         )
 
-    # Compute sqrt of positive weights; non-positive get 0
     sqrt_w = _row_scale(weights)
 
-    # Two-pass in-place scaling: row then column (no n x n temporary)
-    # Pass 1: K[i,j] /= sqrt(w_i) for each row i
     np.divide(K, sqrt_w[:, None], out=K, where=sqrt_w[:, None] > 0)
-    # Pass 2: K[i,j] /= sqrt(w_j) for each column j
     np.divide(K, sqrt_w[None, :], out=K, where=sqrt_w[None, :] > 0)
 
-    # Zero out rows/columns for non-positive weights
     K[invalid, :] = 0.0
     K[:, invalid] = 0.0
 

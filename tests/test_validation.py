@@ -27,34 +27,26 @@ class TestToleranceConfig:
         """
         config = ToleranceConfig()
 
-        # Beta: max observed 8.5e-3 due to lambda sensitivity
         assert config.beta_rtol == 1e-2
-        # SE: follows beta sensitivity pattern
         assert config.se_rtol == 1e-5
-        # P-values: CDF implementation differences (max observed: 4.1e-5)
         assert config.pvalue_rtol == 1e-4
-        # Kinship: direct matrix computation
         assert config.kinship_rtol == 1e-8
-        # Log-likelihood: max observed 3.2e-7
         assert config.logl_rtol == 1e-6
-        # Lambda: Brent optimization convergence (max observed: 1.2e-5)
         assert config.lambda_rtol == 2e-5
         assert config.af_atol == 1e-3
         assert config.atol == 1e-12
 
     def test_tolerance_config_strict(self):
-        """Verify strict factory produces tighter tolerances."""
+        """Require at least a tenfold reduction for these comparison tolerances."""
         default = ToleranceConfig()
         strict = ToleranceConfig.strict()
 
-        # Strict should be at least 10x tighter than default
-        assert strict.beta_rtol < default.beta_rtol
-        assert strict.se_rtol < default.se_rtol
-        assert strict.pvalue_rtol < default.pvalue_rtol
-        assert strict.kinship_rtol < default.kinship_rtol
-        assert strict.atol < default.atol
+        assert default.beta_rtol / strict.beta_rtol >= 10
+        assert default.se_rtol / strict.se_rtol >= 10
+        assert default.pvalue_rtol / strict.pvalue_rtol >= 10
+        assert default.kinship_rtol / strict.kinship_rtol >= 10
+        assert default.atol / strict.atol >= 10
 
-        # Verify specific strict values
         assert strict.kinship_rtol == 1e-10
 
     def test_tolerance_config_relaxed(self):
@@ -62,7 +54,6 @@ class TestToleranceConfig:
         default = ToleranceConfig()
         relaxed = ToleranceConfig.relaxed()
 
-        # Relaxed should be looser than default
         assert relaxed.beta_rtol > default.beta_rtol
         assert relaxed.se_rtol > default.se_rtol
         assert relaxed.pvalue_rtol > default.pvalue_rtol
@@ -112,7 +103,7 @@ class TestCompareArrays:
     def test_compare_arrays_fail_outside_tolerance(self):
         """Arrays outside tolerance should fail with informative message."""
         a = np.array([1.0, 2.0, 3.0])
-        b = np.array([1.0, 2.0, 4.0])  # Last element differs by 1.0
+        b = np.array([1.0, 2.0, 4.0])
 
         result = compare_arrays(a, b, rtol=1e-6, atol=1e-12, name="test")
 
@@ -137,7 +128,7 @@ class TestCompareArrays:
     def test_compare_arrays_2d(self):
         """2D array comparison should work correctly."""
         a = np.array([[1.0, 2.0], [3.0, 4.0]])
-        b = np.array([[1.0, 2.0], [3.0, 5.0]])  # [1,1] differs
+        b = np.array([[1.0, 2.0], [3.0, 5.0]])
 
         result = compare_arrays(a, b, rtol=1e-6, atol=1e-12, name="matrix")
 
@@ -150,7 +141,6 @@ class TestCompareArrays:
         a = np.array([0.0, 1e-13, 2e-13])
         b = np.array([1e-13, 0.0, 1e-13])
 
-        # These small differences should pass with atol=1e-12
         result = compare_arrays(a, b, rtol=1e-6, atol=1e-12, name="test")
 
         assert result.passed is True
@@ -171,7 +161,7 @@ class TestCompareKinshipMatrices:
     def test_compare_kinship_within_tolerance(self):
         """Kinship matrices with small differences should pass."""
         K1 = np.array([[1.0, 0.5], [0.5, 1.0]])
-        K2 = K1 + 1e-10  # Within default kinship_rtol of 1e-8
+        K2 = K1 + 1e-10
 
         result = compare_kinship_matrices(K1, K2)
 
@@ -180,7 +170,7 @@ class TestCompareKinshipMatrices:
     def test_compare_kinship_outside_tolerance(self):
         """Kinship matrices with large differences should fail."""
         K1 = np.array([[1.0, 0.5], [0.5, 1.0]])
-        K2 = np.array([[1.0, 0.6], [0.6, 1.0]])  # 0.1 difference in off-diagonals
+        K2 = np.array([[1.0, 0.6], [0.6, 1.0]])
 
         result = compare_kinship_matrices(K1, K2)
 
@@ -190,13 +180,11 @@ class TestCompareKinshipMatrices:
     def test_compare_kinship_custom_config(self):
         """Custom tolerance config should be respected."""
         K1 = np.array([[1.0, 0.5], [0.5, 1.0]])
-        K2 = K1 + 1e-7  # Outside default (1e-8), but within relaxed (1e-6)
+        K2 = K1 + 1e-7
 
-        # Default config should fail (1e-7 > 1e-8 rtol)
         result_default = compare_kinship_matrices(K1, K2)
         assert result_default.passed is False
 
-        # Relaxed config should pass (1e-7 < 1e-6 rtol)
         relaxed_config = ToleranceConfig.relaxed()
         result_relaxed = compare_kinship_matrices(K1, K2, config=relaxed_config)
         assert result_relaxed.passed is True
@@ -207,12 +195,10 @@ class TestLoadGemmaKinship:
 
     def test_load_gemma_kinship_valid_file(self, tmp_path):
         """Load kinship matrix from valid file."""
-        # Create a test kinship matrix file
         K = np.array([[1.0, 0.5, 0.25], [0.5, 1.0, 0.3], [0.25, 0.3, 1.0]])
         kinship_path = tmp_path / "test.cXX.txt"
         np.savetxt(kinship_path, K)
 
-        # Load and verify
         loaded = load_gemma_kinship(kinship_path)
 
         assert loaded.shape == (3, 3)
@@ -226,7 +212,6 @@ class TestLoadGemmaKinship:
 
         loaded = load_gemma_kinship(kinship_path)
 
-        # Should match within machine precision
         np.testing.assert_allclose(loaded, K, rtol=1e-14)
 
     def test_load_gemma_kinship_file_not_found(self, tmp_path):

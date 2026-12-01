@@ -53,8 +53,6 @@ def _read_example(example: Path):
         geno = [[x.strip() for x in line.split(",")] for line in f]
     # Keep placed variants with two distinct alleles; the example also lists
     # SNPs with an NA position or a repeated allele.
-    # The annotation and genotype files have different orders within some
-    # chromosomes. Keep genotype order so the seeded noise stays with its SNP.
     by_id = {row[0]: row for row in anno}
     genotype_ids = {row[0] for row in geno}
     if (

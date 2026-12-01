@@ -51,8 +51,6 @@ def _arrays() -> dict[str, np.ndarray | list[str]]:
     x = np.tile(np.array([0.0, 1.0, 2.0, 1.0]), (n, 3))
     rng.shuffle(x, axis=0)
     analysed = np.arange(2, n)
-    # MAF is calculated over the 38 analysed rows. Seven copies fails 0.1;
-    # eight copies passes. Missingness 3/38 passes and 4/38 fails.
     x[:, 0] = 0
     x[analysed[:7], 0] = 1
     x[:2, 0] = 2

@@ -29,15 +29,13 @@ class TestValidatePlinkDimensions:
 
     def test_valid_dimensions(self) -> None:
         """Valid PLINK files pass dimension check without raising."""
-        validate_plink_dimensions(BFILE)  # Should not raise
+        validate_plink_dimensions(BFILE)
 
     def test_truncated_bed(self, tmp_path: Path) -> None:
         """Truncated .bed file raises ValueError with dimension mismatch message."""
-        # Copy all three PLINK files
         for ext in (".bed", ".bim", ".fam"):
             shutil.copy(SYNTHETIC.dir / f"test{ext}", tmp_path / f"test{ext}")
 
-        # Truncate the .bed file by 10 bytes
         bed_path = tmp_path / "test.bed"
         original_size = bed_path.stat().st_size
         with open(bed_path, "r+b") as f:
@@ -52,7 +50,6 @@ class TestValidatePlinkDimensions:
             validate_plink_dimensions(tmp_path / "nonexistent")
 
     def test_individual_major_round_trip(self, tmp_path: Path) -> None:
-        # Five samples and three variants have different byte counts in the two layouts.
         values = np.arange(15, dtype=np.float64).reshape(5, 3) % 3
         prefix = tmp_path / "study"
         bed = prefix.with_suffix(".bed")
@@ -118,10 +115,9 @@ class TestCountLinesFast:
         path = tmp_path / "test.txt"
         path.write_text(content)
 
-        expected = 3  # 3 newline characters
+        expected = 3
         assert _count_lines_fast(path) == expected
 
-        # Cross-check with text-mode
         with open(path) as f:
             text_count = sum(1 for _ in f)
         assert _count_lines_fast(path) == text_count
@@ -134,7 +130,7 @@ class TestCountLinesFast:
 
     def test_count_no_trailing_newline(self, tmp_path: Path) -> None:
         """File without trailing newline still counts all logical lines."""
-        content = "line1\nline2\nline3"  # no trailing newline: 3 logical lines
+        content = "line1\nline2\nline3"
         path = tmp_path / "test.txt"
         path.write_text(content)
         assert _count_lines_fast(path) == 3
@@ -153,13 +149,11 @@ class TestCountLinesFast:
 
     def test_count_large_file_chunked(self, tmp_path: Path) -> None:
         """Large file counted correctly across chunk boundaries."""
-        # Create file larger than default chunk_size to test multi-chunk path
         lines = [f"chr1\trs{i}\t0\t{i * 1000}\tA\tG" for i in range(10_000)]
         content = "\n".join(lines) + "\n"
         path = tmp_path / "large.bim"
         path.write_text(content)
 
-        # Use small chunk_size to force multiple reads
         assert _count_lines_fast(path, chunk_size=1024) == 10_000
 
     def test_count_lines_fast_crlf(self, tmp_path: Path) -> None:
@@ -222,7 +216,6 @@ class TestPlinkEdgeCaseRegressions:
         finally:
             tracemalloc.stop()
         assert dataset.samples.iid[-1] == "I#255"
-        # Materialising even one fixed-width Unicode copy would exceed this bound.
         assert peak < n_samples * n_traits * len(value) * 4
 
     @pytest.mark.parametrize("second", ["F2 I2 0 0", "F2 I2 0 0 0 1 2"])

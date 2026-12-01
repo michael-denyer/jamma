@@ -103,7 +103,7 @@ def one_hot_bgen_from_plink(
     chrom, pos, sid, allele_1, allele_2, fid, iid = meta
     probs = np.zeros((genotypes.shape[1], genotypes.shape[0], 3))
     g = genotypes.T
-    probs[g == 2, 0] = 1.0  # homozygous first allele
+    probs[g == 2, 0] = 1.0
     probs[g == 1, 1] = 1.0
     probs[g == 0, 2] = 1.0
     probs[np.isnan(g)] = np.nan

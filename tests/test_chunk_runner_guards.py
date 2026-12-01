@@ -88,11 +88,6 @@ def test_association_logs_the_workspace_thread_cap_used_by_real_kernels(monkeypa
     assert all(np.isfinite(betas).all() for betas in written)
 
 
-# ---------------------------------------------------------------------------
-# run_lmm_chunk_source_numpy_group preconditions
-# ---------------------------------------------------------------------------
-
-
 def _prepared_genotypes(n_samples: int, n_filtered: int) -> PreparedGenotypes:
     indices = np.arange(n_filtered, dtype=np.intp)
     return PreparedGenotypes(

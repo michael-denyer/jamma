@@ -89,15 +89,12 @@ def finite_difference_dev2(
         return reml_log_likelihood(lam, eigenvalues, Uab, n_cvt)
 
     if can_go_left and can_go_right:
-        # Central stencil
         return (f(lambda_val + h) - 2.0 * f(lambda_val) + f(lambda_val - h)) / (h * h)
     elif can_go_right2:
-        # Forward stencil (near l_min)
         return (f(lambda_val + 2 * h) - 2.0 * f(lambda_val + h) + f(lambda_val)) / (
             h * h
         )
     elif can_go_left2:
-        # Backward stencil (near l_max)
         return (f(lambda_val) - 2.0 * f(lambda_val - h) + f(lambda_val - 2 * h)) / (
             h * h
         )
@@ -218,15 +215,13 @@ def _golden_section_minimize(
     """
     import math
 
-    phi = 0.6180339887498949  # Golden ratio - 1
+    phi = 0.6180339887498949
 
-    # Stage 1: Coarse grid search on log scale
     log_l_min = math.log(l_min)
     log_l_max = math.log(l_max)
     step = (log_l_max - log_l_min) / (n_grid - 1)
     log_lambdas = [log_l_min + i * step for i in range(n_grid)]
 
-    # Evaluate func at each grid point, find minimum
     best_idx = 0
     best_val = float("inf")
     for i in range(n_grid):
@@ -242,7 +237,6 @@ def _golden_section_minimize(
         )
         return l_min, float("nan")
 
-    # Bracket around best grid point
     idx_low = max(best_idx - 1, 0)
     idx_high = min(best_idx + 1, n_grid - 1)
     a = log_lambdas[idx_low]
@@ -252,7 +246,6 @@ def _golden_section_minimize(
         val = func(lam)
         return float("inf") if math.isnan(val) else val
 
-    # Stage 2: Golden section refinement in log space
     c = b - phi * (b - a)
     d = a + phi * (b - a)
     fc = _eval(math.exp(c))
@@ -260,14 +253,12 @@ def _golden_section_minimize(
 
     for _ in range(n_iter):
         if fc < fd:
-            # Minimum is in [a, d]
             b = d
             d = c
             fd = fc
             c = b - phi * (b - a)
             fc = _eval(math.exp(c))
         else:
-            # Minimum is in [c, b]
             a = c
             c = d
             fc = fd
@@ -310,15 +301,11 @@ def compute_null_model_lambda(
     """
     reset_p_yy_warned()
 
-    # Compute Uab without genotype (Utx=None)
-    # This sets genotype-related columns to zero via placeholder
     Uab = compute_Uab(UtW, Uty, Utx=None)
 
-    # Create closure for null model REML optimization
     def neg_reml_null(lam: float) -> float:
         return -reml_log_likelihood(lam, eigenvalues, Uab, n_cvt)
 
-    # Optimize lambda under the null model using golden section search
     lambda_null, logl_null = _golden_section_minimize(neg_reml_null, l_min, l_max)
 
     return lambda_null, logl_null
@@ -362,7 +349,6 @@ def mle_log_likelihood(
     Hi_eval = 1.0 / v_temp
     logdet_h = np.sum(np.log(np.abs(v_temp)))
 
-    # Scalar path for n_cvt=1: skip full Pab allocation
     if n_cvt == 1:
         P_yy_raw = _mle_p_yy_scalar_null_ncvt1(Hi_eval, Uab)
     else:
@@ -371,7 +357,6 @@ def mle_log_likelihood(
 
     P_yy = float(guard_p_yy(P_yy_raw))
 
-    # MLE formula (uses n, not df; no logdet_hiw)
     c = 0.5 * n * (np.log(n) - np.log(2 * np.pi) - 1.0)
     f = c - 0.5 * logdet_h - 0.5 * n * np.log(P_yy)
 
@@ -405,14 +390,11 @@ def compute_null_model_mle(
     """
     reset_p_yy_warned()
 
-    # Compute Uab without genotype (Utx=None)
     Uab = compute_Uab(UtW, Uty, Utx=None)
 
-    # Create closure for null model MLE optimization
     def neg_mle_null(lam: float) -> float:
         return -mle_log_likelihood(lam, eigenvalues, Uab, n_cvt)
 
-    # Optimize lambda under the null model using golden section search
     lambda_null_mle, logl_H0 = _golden_section_minimize(neg_mle_null, l_min, l_max)
 
     return lambda_null_mle, logl_H0

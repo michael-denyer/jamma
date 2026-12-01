@@ -2,7 +2,7 @@
 
 | Target | Threads and shared state | Wait and wake | Terminal ownership | Verdict |
 | --- | --- | --- | --- | --- |
-| Native writer, `_native_matrix_writer.py:65-99` | Foreground and 1/2/3 executor workers; pending Future/buffer deque, next block, output order | `future.result()` waits for completion; shutdown waits for borrowed arguments | Every submitted block is written or released, then foreground closes file | Passes with the completion barrier; the original executor violates `JoinedAtReturn` during shutdown interruption |
+| Native writer, `_native_matrix_writer.py:65-97` | Foreground and 1/2/3 executor workers; pending Future/buffer deque, next block, output order | `future.result()` waits for completion; shutdown waits for borrowed arguments | Every submitted block is written or released, then foreground closes file | Passes with the completion barrier; the original executor violates `JoinedAtReturn` during shutdown interruption |
 | Publication, `atomic_publish.py:68-80` | Foreground alone owns temporary file | No application wait | Publish complete success or discard failure | Included in writer model; premature publication mutation fails |
 
 `tla/MatrixWriter.tla` follows the calling code. Library Future/executor operations are atomic transitions. `pc="wait"` represents Future blocking. Completion enables the next foreground step. The shared executor's completion Condition needs its own protocol model; this writer model assumes that contract. Pending references and worker references alias the same buffer, while each worker has exclusive mutation rights until completion.

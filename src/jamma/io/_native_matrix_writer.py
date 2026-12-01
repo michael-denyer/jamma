@@ -94,6 +94,4 @@ def write_native_matrix(
                     )
                     pending.append((future, buffer))
         finally:
-            # Includes KeyboardInterrupt and write failures. No worker touches
-            # the file; wait for borrowed matrix/buffer references before exit.
             pool.shutdown(wait=True, cancel_futures=True)

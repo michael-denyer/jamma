@@ -197,7 +197,7 @@ def _price_rows() -> list[list]:
     )
     for dispatch, mode, n, extra, n_snps, (chunk, buffers), n_cvt, group, kin in grid:
         if buffers > 1 and not dispatch.is_native:
-            continue  # LmmChunkPlan pipelines native dispatch paths only
+            continue
         plan = _price_plan(
             dispatch, mode, n, extra, n_snps, chunk, buffers, n_cvt, group, kin
         )
@@ -292,8 +292,6 @@ def _eigen_driver_rows() -> list[list]:
                 n, _tie(probe.required_gb), True, True, False, inplace, tag="eigen:tie"
             )
         )
-    # Both boundaries of the 50k resident-K band, plus its midpoint. At
-    # 100k the margin cap makes the old and new boundaries coincide.
     for n in (50_000, 100_000):
         resident = memory.array_gb(n, n)
         peak = plan_eigen_driver(
@@ -412,9 +410,6 @@ def _loco_row(n_mat, n_samples, n_chr, chunk, available, max_batch, tag="loco"):
 
 def ledger_table() -> list[list]:
     """Every estimate and gate decision over the grid, in a fixed order."""
-    # Resolved here, not at import: test_force_numpy_fallback re-imports
-    # jamma.jlinalg under a fresh module object, and the estimator reads
-    # whichever one sys.modules holds when it runs.
     jlinalg = importlib.import_module("jamma.jlinalg")
     with patch.object(
         jlinalg,

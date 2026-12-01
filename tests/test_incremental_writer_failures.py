@@ -84,7 +84,6 @@ class TestWriterPoisonedAfterFailure:
 
                 handle.tell = tell_fails_on_second_batch
                 for i in range(3):
-                    # A caller that logs and carries on.
                     with contextlib.suppress(OSError, RuntimeError):
                         writer.write_arrays_batch(
                             *sample_results.slice_one(i).as_call_args()

@@ -78,8 +78,6 @@ def numpy(
         k[:] = eigenvectors
         return eigenvalues, k, status
     if k.dtype == np.float64 and k.flags["WRITEABLE"]:
-        # Vendor eigh consumes K as scratch; zero it so the fallback matches
-        # that contract and no caller relies on K surviving the call.
         k[:] = 0.0
     return eigenvalues, eigenvectors, status
 

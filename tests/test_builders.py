@@ -68,13 +68,6 @@ def _sorted_uniform(seed: int) -> np.ndarray:
     return np.sort(np.random.default_rng(seed).uniform(0.1, 2.0, 200))
 
 
-# Digests of the ad-hoc constructions these builders replaced, taken at
-# d867e2d3: _build_synthetic_covariate_data and the lmm_accel split_wald_data
-# and synthetic_wald_data fixtures. Seeded tests read these arrays, so a
-# builder that drifts by one bit fails here before it moves a tolerance test.
-# The eigenvalues are left out: rng.uniform rounds its scale-and-shift
-# differently on arm64 and x86, so they are checked against the replaced
-# recipe's first draw instead.
 _INPUT_PINS = [
     pytest.param(
         lambda: covariate_lmm_inputs(n_cvt=2, seed=42),

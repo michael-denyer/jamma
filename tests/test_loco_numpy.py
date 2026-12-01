@@ -20,7 +20,6 @@ from jamma.validation.tolerances import ToleranceConfig
 from tests.fixture_paths import LOCO
 from tests.support import require_fixture
 
-# Fixture with 3 chromosomes — required for LOCO (needs >1 chromosome to leave one out)
 _LOCO_BFILE = LOCO.bfile
 
 
@@ -39,7 +38,6 @@ def test_global_index_restriction_matches_boolean_mask():
         np.random.default_rng(42).choice(n_snps, size=500, replace=False)
     ).astype(np.intp)
 
-    # Expected result using the boolean approach over the full space
     snp_mask_expected = np.ones(n_snps, dtype=bool)
     list_mask = np.zeros(n_snps, dtype=bool)
     list_mask[indices] = True
@@ -58,19 +56,15 @@ def test_get_loco_worker_count_env_var(monkeypatch):
     """JAMMA_LOCO_WORKERS env var is read and respected."""
     from jamma.core.threading import get_loco_worker_count
 
-    # Default is 1
     monkeypatch.delenv("JAMMA_LOCO_WORKERS", raising=False)
     assert get_loco_worker_count() == 1
 
-    # Env var sets count
     monkeypatch.setenv("JAMMA_LOCO_WORKERS", "4")
     assert get_loco_worker_count() == 4
 
-    # Invalid env var falls back to 1
     monkeypatch.setenv("JAMMA_LOCO_WORKERS", "abc")
     assert get_loco_worker_count() == 1
 
-    # Zero or negative clamps to 1
     monkeypatch.setenv("JAMMA_LOCO_WORKERS", "0")
     assert get_loco_worker_count() == 1
 
@@ -220,8 +214,6 @@ def test_run_lmm_loco_forwards_grid_params(monkeypatch):
     )
     assert loco.n_tested > 0, "Expected SNPs to be tested with an explicit grid"
     assert captured, "chunk runner was never called — cannot verify forwarding"
-    # Every per-chromosome chunk call must receive the configured (non-default)
-    # grid params, not the hard-coded 50/10 defaults the bug produced.
     assert all(c["n_grid"] == 7 for c in captured)
     assert all(c["n_refine"] == 25 for c in captured)
 
@@ -240,17 +232,12 @@ def test_loco_numpy_multipass_equivalence():
 
     phenotypes = read_fam_phenotypes(_LOCO_BFILE.with_suffix(".fam"))
 
-    # Single-pass baseline (default behaviour, all chromosomes fit in memory)
     loco_single = run_lmm_loco(
         dataset=GenotypeDataset.open_plink(_LOCO_BFILE),
         phenotypes=phenotypes,
         config=LmmConfig(check_memory=False, show_progress=False),
     )
 
-    # Multi-pass: force batch_size_chrs=1 via debug override (_max_batch_chrs).
-    # The fixture has 3 chromosomes, so this triggers 3 disk passes.
-    # We patch compute_loco_kinship_streaming (as imported into loco_eigen) to
-    # inject _max_batch_chrs=1.
     original_fn = compute_loco_kinship_streaming
 
     def patched_fn(*args, **kwargs):
@@ -312,7 +299,6 @@ def test_loco_numpy_covariates_threaded_and_effective():
     phenotypes = read_fam_phenotypes(_LOCO_BFILE.with_suffix(".fam"))
     n = phenotypes.shape[0]
     rng = np.random.default_rng(0)
-    # First column is the intercept (required); second is a real covariate.
     covariates = np.column_stack([np.ones(n), rng.standard_normal(n)])
 
     baseline = run_lmm_loco(
@@ -334,7 +320,7 @@ def test_loco_numpy_covariates_threaded_and_effective():
     for base_r, cov_r in zip(
         baseline.associations, with_covar.associations, strict=True
     ):
-        assert base_r.rs == cov_r.rs  # same SNP set and order
+        assert base_r.rs == cov_r.rs
         assert np.isfinite(cov_r.beta)
         assert np.isfinite(cov_r.se)
         assert cov_r.se > 0
@@ -436,7 +422,6 @@ def test_loco_stream_materialize_matches_iteration():
 
     assert set(materialized) == set(live)
     for chr_name, K in materialized.items():
-        # Independent copies, not aliases of one shared buffer.
         assert not any(K is other for c, other in materialized.items() if c != chr_name)
         np.testing.assert_array_equal(K, live[chr_name])
 
@@ -516,7 +501,6 @@ def test_loco_numpy_valid_sample_subsetting():
     ds = GenotypeDataset.open_plink(_LOCO_BFILE)
     n_samples = ds.n_samples
 
-    # Exclude last 5 samples
     valid_indices = np.arange(0, n_samples - 5)
     n_valid = len(valid_indices)
 
@@ -529,13 +513,11 @@ def test_loco_numpy_valid_sample_subsetting():
     )
 
     for chr_name, K_loco in loco_stream:
-        # Kinship statistics keep the full population even when output rows differ.
         assert loco_stream.snp_stats.n_samples == n_samples
         assert K_loco.shape == (n_valid, n_valid), (
             f"K_loco for chr {chr_name} has shape {K_loco.shape}, "
             f"expected ({n_valid}, {n_valid})"
         )
-        # Verify symmetry
         np.testing.assert_allclose(K_loco, K_loco.T, atol=1e-14)
         assert np.all(np.isfinite(K_loco)), (
             f"K_loco for chr {chr_name} has non-finite values"
@@ -558,10 +540,10 @@ def test_plan_loco_passes_reserves_the_consumer_the_caller_sized():
     from jamma.lmm.eigen_plan import dsyevr_peak_gb
 
     n_samples = 100_000
-    n_mat = 70_000  # 30k samples filtered out
+    n_mat = 70_000
     n_chr = 22
     chunk_size = 10_000
-    available_gb = 300.0  # forces multi-pass (single-pass needs ~950GB)
+    available_gb = 300.0
 
     plan = plan_loco_passes(
         loco_retained_set(n_mat, n_samples, chunk_size),
@@ -574,9 +556,7 @@ def test_plan_loco_passes_reserves_the_consumer_the_caller_sized():
 
     assert not plan.single_pass, "scenario must exercise the multi-pass branch"
 
-    # Re-derive the batch size from the same public peak estimator.
     matrix_gb = n_mat**2 * 8 / 1e9
-    # One kinship chunk's working set: three float64 blocks and two masks.
     chunk_buffer_gb = (3 + 2 / 8) * n_samples * chunk_size * 8 / 1e9
     budget = headroom_gb(available_gb) - 2 * matrix_gb - chunk_buffer_gb
     expected_batch = max(1, int((budget - dsyevr_peak_gb(n_mat)) / matrix_gb))
@@ -737,9 +717,6 @@ def test_loco_gemma_equivalence():
     )
 
     phenotypes = read_fam_phenotypes(_LOCO_BFILE.with_suffix(".fam"))
-    # LOCO recomputes kinship per chromosome, amplifying Brent optimizer
-    # divergence on lambda. Use 5e-5 (calibrated JAMMA-vs-GEMMA bound,
-    # see GEMMA_EQUIVALENCE.md).
     tol = ToleranceConfig(lambda_rtol=5e-5)
 
     loco = run_lmm_loco(
@@ -750,7 +727,6 @@ def test_loco_gemma_equivalence():
 
     assert loco.n_tested > 0, "Expected SNPs to be tested"
 
-    # Group JAMMA results by chromosome
     by_chr: dict[str, list] = {}
     for r in loco.associations:
         by_chr.setdefault(r.chr, []).append(r)

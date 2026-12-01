@@ -166,10 +166,7 @@ def compute_hwe_pvalues(
             + (n_bb - e_bb) ** 2 / e_bb
         )
 
-    # Degenerate SNPs (monomorphic, zero count) produce NaN chi_sq.
-    # Replace with 0.0 so they get p-value = 1.0 (pass HWE by convention).
     chi_sq = np.where(np.isnan(chi_sq), 0.0, chi_sq)
 
-    # Chi-squared SF with df=1: P(X > x) = erfc(sqrt(x/2))
     pvalues = _erfc_vec(np.sqrt(chi_sq / 2.0))
     return pvalues

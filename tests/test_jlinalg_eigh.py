@@ -48,12 +48,7 @@ from tests.jlinalg_eigh_helpers import (
 
 pytestmark = pytest.mark.tier0
 
-# True when the C extension can actually run eigh (has vendor DSYEVD or DSYEVR).
 _HAS_VENDOR_LAPACK = HAS_C_EXTENSION and (blas_has_dsyevd or blas_has_dsyevr)
-
-# ---------------------------------------------------------------------------
-# Core correctness on inputs with a known answer
-# ---------------------------------------------------------------------------
 
 
 class TestEigh:
@@ -65,11 +60,9 @@ class TestEigh:
         K = np.eye(N)
         K_copy = K.copy()
         w, v, _ = eigh(K_copy)
-        # All eigenvalues should be 1.0
         npt.assert_allclose(
             w, np.ones(N), rtol=1e-14, err_msg=f"Identity eigenvalues wrong at N={N}"
         )
-        # Eigenvectors form orthogonal matrix: V.T @ V = I
         VtV = v.T @ v
         npt.assert_allclose(
             VtV,
@@ -82,12 +75,10 @@ class TestEigh:
     def test_diagonal(self, N: int) -> None:
         """eigh(diag(d)) returns sorted d as eigenvalues, permuted identity columns."""
         rng = np.random.default_rng(42 + N)
-        # Random positive diagonal entries (unsorted)
         d_unsorted = rng.uniform(0.1, 10.0, size=N)
         K = np.diag(d_unsorted)
         K_copy = K.copy()
         w, v, _ = eigh(K_copy)
-        # Eigenvalues must be sorted ascending
         d_sorted = np.sort(d_unsorted)
         npt.assert_allclose(
             w,
@@ -95,11 +86,8 @@ class TestEigh:
             rtol=1e-12,
             err_msg=f"Diagonal eigenvalues wrong at N={N}",
         )
-        # Each eigenvector must be a unit standard basis vector
-        # (columns of v are unit vectors matching permuted identity columns)
         for j in range(N):
             col = np.abs(v[:, j])
-            # One element should be ~1, rest ~0
             assert col.max() > 0.99, (
                 f"Eigenvector {j} is not a standard basis vector at N={N}"
             )
@@ -117,12 +105,10 @@ class TestEigh:
         K = _random_spd(N, rng)
         K_copy = K.copy()
         w, v, _ = eigh(K_copy)
-        # Eigenvalues must be ascending
         if N > 1:
             assert np.all(w[:-1] <= w[1:] + 1e-14), (
                 f"Eigenvalues not ascending at N={N}: {w}"
             )
-        # Eigenvectors must be unit norm
         norms = np.linalg.norm(v, axis=0)
         npt.assert_allclose(
             norms,
@@ -159,11 +145,6 @@ class TestEigh:
         _assert_reconstruction(K, w, v, 1e-13, "Fortran-order")
 
 
-# ---------------------------------------------------------------------------
-# Reconstruction and orthogonality at N=1000
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.slow
 def test_reconstruction_accuracy() -> None:
     """N=1000 random SPD: ||K - U diag(w) U.T|| / ||K|| < 1e-8.
@@ -190,11 +171,6 @@ def test_orthogonality() -> None:
     _assert_orthogonality(v, 1e-12, "N=1000")
 
 
-# ---------------------------------------------------------------------------
-# Bad input, and the shape/dtype/contiguity of the output
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize("bad_value", [np.nan, np.inf, -np.inf])
 def test_eigh_nan_inf_input(bad_value: float) -> None:
     """eigh should not silently produce garbage for NaN/Inf input.
@@ -208,14 +184,12 @@ def test_eigh_nan_inf_input(bad_value: float) -> None:
     K_copy = K.copy()
     try:
         w, v, _ = eigh(K_copy)
-        # If it didn't raise, eigenvalues must contain NaN/Inf — not
-        # silently finite values from a corrupted decomposition.
         assert not np.all(np.isfinite(w)), (
             f"eigh produced all-finite eigenvalues from input containing "
             f"{bad_value} — expected NaN/Inf propagation or an exception"
         )
     except (RuntimeError, np.linalg.LinAlgError, ValueError):
-        pass  # Raising is acceptable
+        pass
 
 
 def test_eigh_memory_layout() -> None:
@@ -228,20 +202,12 @@ def test_eigh_memory_layout() -> None:
     K = _random_spd(N, rng)
     K_copy = K.copy()
     w, v, _ = eigh(K_copy)
-    # Shape checks
     assert w.shape == (N,), f"Eigenvalues shape {w.shape} != ({N},)"
     assert v.shape == (N, N), f"Eigenvectors shape {v.shape} != ({N}, {N})"
-    # dtype checks
     assert w.dtype == np.float64, f"Eigenvalues dtype {w.dtype} != float64"
     assert v.dtype == np.float64, f"Eigenvectors dtype {v.dtype} != float64"
-    # C-contiguous checks
     assert w.flags["C_CONTIGUOUS"], "Eigenvalues must be C-contiguous"
     assert v.flags["C_CONTIGUOUS"], "Eigenvectors must be C-contiguous"
-
-
-# ---------------------------------------------------------------------------
-# JLINALG_NO_VENDOR_LAPACK override, honoured inside jlinalg.eigh
-# ---------------------------------------------------------------------------
 
 
 def test_no_vendor_lapack_env_forces_numpy_path(
@@ -275,11 +241,6 @@ def test_no_vendor_lapack_off_values_do_not_force(
     _assert_reconstruction(K, w, v, 1e-10, f"NO_VENDOR_LAPACK={off_value!r}")
 
 
-# ---------------------------------------------------------------------------
-# Clustered eigenvalues
-# ---------------------------------------------------------------------------
-
-
 def test_block_diagonal_stress() -> None:
     """Block-diagonal 1000x1000 matrix with clustered eigenvalues per block.
 
@@ -294,13 +255,11 @@ def test_block_diagonal_stress() -> None:
     block_size = 100
     N = n_groups * block_size
 
-    # Build block-diagonal matrix: each block is a random SPD matrix
     K = np.zeros((N, N))
     for g in range(n_groups):
         start = g * block_size
         end = start + block_size
         block = _random_spd(block_size, rng)
-        # Scale so eigenvalues cluster tightly within the block
         block = block / block.max()
         K[start:end, start:end] = block
 
@@ -309,11 +268,6 @@ def test_block_diagonal_stress() -> None:
 
     _assert_reconstruction(K, w, v, 1e-8, "Block-diagonal")
     _assert_orthogonality(v, 1e-8, "Block-diagonal")
-
-
-# ---------------------------------------------------------------------------
-# test_vs_mouse_hs1940_kinship — real-data validation
-# ---------------------------------------------------------------------------
 
 
 def test_vs_mouse_hs1940_kinship() -> None:
@@ -343,14 +297,11 @@ def test_vs_mouse_hs1940_kinship() -> None:
     assert K.ndim == 2, f"Kinship matrix must be 2-D, got {K.ndim}-D"
     assert K.shape[0] == K.shape[1], f"Kinship matrix must be square, got {K.shape}"
 
-    # Reference eigenvalues from numpy, whatever LAPACK it is linked against
     w_ref = np.linalg.eigvalsh(K.copy())
 
-    # jlinalg eigh
     K_jlinalg = K.copy()
     w_jlinalg, v_jlinalg, _ = eigh(K_jlinalg)
 
-    # Compare eigenvalues: use atol for near-zero eigenvalues, rtol for large ones
     npt.assert_allclose(
         w_jlinalg,
         w_ref,
@@ -384,16 +335,9 @@ def test_mouse_hs1940_eigendecomp_strict() -> None:
 
     ortho_err = _assert_orthogonality(v, 1e-12, "mouse_hs1940 strict")
 
-    # Same 1e-8 reconstruction bound as the all-backend test, but this time
-    # confirmed specifically on the vendor path.
     recon_err = _assert_reconstruction(K, w, v, 1e-8, "mouse_hs1940 strict")
 
     print(f"mouse_hs1940 strict: ortho={ortho_err:.3e}, recon={recon_err:.3e}")
-
-
-# ---------------------------------------------------------------------------
-# Reconstruction through the C entry point, at a single mid-range size
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.skipif(
@@ -416,11 +360,6 @@ class TestEighReconstructionMidSize:
         K_copy = K.copy()
         w, v, _ = eigh(K_copy)
         _assert_reconstruction(K, w, v, 1e-13, "N=64")
-
-
-# ---------------------------------------------------------------------------
-# Matrices whose spectra have a known awkward structure
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.skipif(
@@ -451,7 +390,6 @@ class TestEighDegenerateSpectra:
 
     def test_degenerate_eigenvalues(self) -> None:
         """Matrix with exact repeated eigenvalues still yields an orthogonal basis."""
-        # diag([1,1,1,2,2,3]) — exact multiplicity
         K = np.diag([1.0, 1.0, 1.0, 2.0, 2.0, 3.0])
         w, v, _ = eigh(K.copy())
         npt.assert_allclose(w, [1, 1, 1, 2, 2, 3], atol=1e-14)
@@ -469,16 +407,11 @@ class TestEighDegenerateSpectra:
 
     def test_indefinite_matrix(self) -> None:
         """Matrix with negative eigenvalues."""
-        K = np.array([[1.0, 2.0], [2.0, 1.0]])  # eigenvalues: -1, 3
+        K = np.array([[1.0, 2.0], [2.0, 1.0]])
         w, v, _ = eigh(K.copy())
         npt.assert_allclose(w, [-1.0, 3.0], atol=1e-14)
         VtV = v.T @ v
         npt.assert_allclose(VtV, np.eye(2), atol=1e-14)
-
-
-# ---------------------------------------------------------------------------
-# Per-eigenpair residual, the defining equation
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.skipif(
@@ -506,16 +439,6 @@ class TestEighEigenpairResidual:
             assert residual < 1e-7, (
                 f"eigenpair {j} does not satisfy K v = w v: residual={residual:.2e}"
             )
-
-
-# ---------------------------------------------------------------------------
-# Thread control API
-# ---------------------------------------------------------------------------
-
-
-# ---------------------------------------------------------------------------
-# Reconstruction and orthogonality together, at two larger sizes
-# ---------------------------------------------------------------------------
 
 
 class TestEighReconstructionAtScale:
@@ -550,11 +473,6 @@ class TestEighReconstructionAtScale:
         _assert_orthogonality(v, ortho_tol, f"N={N}")
 
 
-# ---------------------------------------------------------------------------
-# Throughput against numpy, and a sequential-draw boundary sweep
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.slow
 @pytest.mark.skipif(
     not HAS_C_EXTENSION,
@@ -570,19 +488,16 @@ class TestEighThroughput:
         rng = np.random.default_rng(42)
         N = 500
         A = rng.standard_normal((N, N))
-        K = A @ A.T + np.eye(N)  # SPD
+        K = A @ A.T + np.eye(N)
 
-        # Warm up
         np.linalg.eigh(K.copy())
         eigh(K.copy())
 
-        # Time numpy
         t0 = time.perf_counter()
         for _ in range(3):
             np.linalg.eigh(K.copy())
         t_numpy = (time.perf_counter() - t0) / 3
 
-        # Time jlinalg
         t0 = time.perf_counter()
         for _ in range(3):
             eigh(K.copy())
@@ -592,9 +507,6 @@ class TestEighThroughput:
         print(
             f"\nN={N}: jlinalg={t_jlinalg:.4f}s, np={t_numpy:.4f}s, ratio={ratio:.1f}x"
         )
-        # Cross-platform soft gate against gross regressions in the dispatch
-        # layer, not a performance target.  15x accommodates the widest
-        # observed gap; on x86_64 with MKL, expect well under that.
         assert ratio < 15.0, (
             f"jlinalg eigh is {ratio:.1f}x slower than numpy -- expected < 15x"
         )
@@ -634,11 +546,6 @@ class TestEighBoundarySizeLoop:
             K_copy = K.copy()
             w, v, _ = eigh(K_copy)
             _assert_reconstruction(K, w, v, 1e-8, f"sequential N={N}")
-
-
-# ---------------------------------------------------------------------------
-# Error path tests
-# ---------------------------------------------------------------------------
 
 
 class TestEighErrors:

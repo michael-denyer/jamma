@@ -40,11 +40,6 @@ def _wheel_flags(env: dict[str, str]) -> ResolvedFlags:
     return resolve_flags(LMM_ACCEL_SPEC, dev_mode=False, system="Linux", env=env)
 
 
-# ---------------------------------------------------------------------------
-# resolve_flags — JAMMA_SANITIZE injection
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize("value", [None, "", "  ", "0"])
 def test_sanitizer_off_values_add_nothing(value):
     """Unset, empty, whitespace, and "0" all leave the flags unsanitized."""
@@ -94,11 +89,6 @@ def test_sanitizer_follows_dev_flags_and_sentinel():
     assert flags.platform_link == ("-undefined", "dynamic_lookup")
 
 
-# ---------------------------------------------------------------------------
-# resolve_cflags_for — lapack_extra integration
-# ---------------------------------------------------------------------------
-
-
 def _flags(*, base_extra=(), lapack_extra=()) -> ResolvedFlags:
     return ResolvedFlags(
         base_extra=base_extra, lapack_extra=lapack_extra, platform_link=(), link_libs=()
@@ -134,11 +124,6 @@ def test_resolve_cflags_baseline_path_unaffected_by_lapack_extra():
     assert "-fsanitize=address" not in flags
     splice_idx = BASE_CFLAGS.index("-fno-finite-math-only")
     assert flags == [*BASE_CFLAGS[:splice_idx], "-DUSER", *BASE_CFLAGS[splice_idx:]]
-
-
-# ---------------------------------------------------------------------------
-# execute_build — forwarding of lapack_extra through _compile_sources
-# ---------------------------------------------------------------------------
 
 
 def test_execute_build_forwards_lapack_extra(monkeypatch, tmp_path):

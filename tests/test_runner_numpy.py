@@ -31,10 +31,6 @@ from tests.fixture_paths import (
 )
 from tests.support import require_fixture, requires_c
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
 
 @pytest.fixture
 def mouse_hs1940_data():
@@ -56,11 +52,6 @@ def mouse_hs1940_data_with_covariates(mouse_hs1940_data):
     genotypes, kinship, phenotypes, snp_info = mouse_hs1940_data
     covariates = np.loadtxt(MOUSE.covariates)
     return genotypes, kinship, phenotypes, snp_info, covariates
-
-
-# ---------------------------------------------------------------------------
-# Fast unit and structural tests (always run)
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.tier0
@@ -124,9 +115,6 @@ def test_public_runner_supplied_eigenpairs_take_precedence(synthetic_data):
 def test_numpy_runner_empty_after_filter(synthetic_data):
     """Edge case: returns LmmRunResult with empty associations."""
     genotypes, kinship, phenotypes, snp_info = synthetic_data
-    # Constant genotypes are non-polymorphic, so the variance filter drops every
-    # SNP whatever the thresholds are. A MAF threshold cannot express this: MAF
-    # is min(af, 1-af) and so never exceeds 0.5.
     constant_genotypes = np.full_like(genotypes, 2.0)
     run_result = run_lmm_association_numpy(
         genotypes=constant_genotypes,
@@ -138,11 +126,6 @@ def test_numpy_runner_empty_after_filter(synthetic_data):
     results = run_result.associations
     assert len(results) == 0, f"Expected empty results, got {len(results)} results"
     assert run_result.pve is None, "PVE should be None when no SNPs pass filter"
-
-
-# ---------------------------------------------------------------------------
-# GEMMA validation tests
-# ---------------------------------------------------------------------------
 
 
 _SYNTHETIC_MODE_REFS = [
@@ -201,10 +184,6 @@ def test_numpy_runner_mouse_hs1940(mouse_hs1940_data, lmm_mode, reference_path):
         f"NumPy mode {lmm_mode} (mouse_hs1940) vs GEMMA failed:\n{comparison}"
     )
 
-
-# ---------------------------------------------------------------------------
-# Covariate tests
-# ---------------------------------------------------------------------------
 
 _SYNTHETIC_COVAR_MODE_REFS = [
     pytest.param(1, SYNTHETIC.ref("covar_wald"), id="wald"),
@@ -287,10 +266,6 @@ def test_numpy_runner_nan_covariate_row_equals_explicit_drop(
                 assert value == other, field
 
 
-# ---------------------------------------------------------------------------
-# mouse_hs1940 covariate GEMMA validation tests (slow)
-# ---------------------------------------------------------------------------
-
 _MOUSE_HS1940_COVAR_MODE_REFS = [
     pytest.param(1, MOUSE.ref("covar_wald"), id="wald"),
     pytest.param(2, MOUSE.ref("covar_lrt"), id="lrt"),
@@ -325,11 +300,6 @@ def test_numpy_runner_covar_mouse_hs1940(
     )
 
 
-# ---------------------------------------------------------------------------
-# Multi-chunk equivalence test
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.tier1
 def test_numpy_multi_chunk_pvalue_equivalence(monkeypatch):
     """p-values are identical regardless of chunk_size (single vs. multi-chunk).
@@ -350,9 +320,6 @@ def test_numpy_multi_chunk_pvalue_equivalence(monkeypatch):
     phenotypes = read_fam_phenotypes(MOUSE.fam)
     snp_info = GenotypeDataset.open_plink(MOUSE.bfile).variants
 
-    # Filter to valid (non-NaN) samples then pre-compute eigendecomp once
-    # on the filtered kinship — passed to both runs so the only variable is
-    # the chunking path.
     valid_mask = ~np.isnan(phenotypes)
     kinship_filtered = kinship[np.ix_(valid_mask, valid_mask)]
     eigenvalues, eigenvectors = np.linalg.eigh(kinship_filtered)
@@ -360,7 +327,7 @@ def test_numpy_multi_chunk_pvalue_equivalence(monkeypatch):
     common_kwargs = {
         "genotypes": genotypes,
         "phenotypes": phenotypes,
-        "kinship": None,  # pre-computed eigen supplied; skip internal eigh
+        "kinship": None,
         "snp_info": snp_info,
         "eigenvalues": eigenvalues,
         "eigenvectors": eigenvectors,
@@ -368,12 +335,8 @@ def test_numpy_multi_chunk_pvalue_equivalence(monkeypatch):
         "output_path": None,
     }
 
-    # Single-chunk run (no monkeypatching — default chunk_size fits all SNPs)
     result_single = run_lmm_association_numpy(**common_kwargs)
 
-    # Multi-chunk run: force chunk_size=50 so the batch loop iterates many times.
-    # The sizer is a RAM-budget policy, not a numerical routine, so pinning its
-    # answer is the supported way to choose a chunking without a runner knob.
     monkeypatch.setattr(
         "jamma.lmm.chunk_sizing.compute_chunk_size_numpy",
         lambda *args, **kwargs: 50,
@@ -391,11 +354,6 @@ def test_numpy_multi_chunk_pvalue_equivalence(monkeypatch):
     )
 
 
-# ---------------------------------------------------------------------------
-# Imputation guard tests (RUN-06)
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.tier1
 def test_imputation_skipped_on_clean_data():
     """Imputation guard skips np.where when no NaN values present (RUN-06).
@@ -406,7 +364,6 @@ def test_imputation_skipped_on_clean_data():
     rng = np.random.default_rng(42)
     n_samples, n_snps = 100, 50
 
-    # Clean genotypes — no missing values
     genotypes = rng.choice([0.0, 1.0, 2.0], size=(n_samples, n_snps))
     assert not np.any(np.isnan(genotypes)), "Test expects no missing values"
 
@@ -432,10 +389,8 @@ def test_imputation_skipped_on_clean_data():
     )
     results = run_result.associations
 
-    # Should complete without error and produce valid results
     assert len(results) > 0
-    # Results should have finite values (no NaN from imputation issues)
-    for r in results[:5]:  # spot check
+    for r in results[:5]:
         assert np.isfinite(r.beta), f"beta is not finite: {r.beta}"
 
 
@@ -446,7 +401,6 @@ def test_imputation_applies_on_missing_data():
     n_samples, n_snps = 100, 50
 
     genotypes = rng.choice([0.0, 1.0, 2.0], size=(n_samples, n_snps))
-    # Add some missing values
     genotypes[0, 0] = np.nan
     genotypes[5, 3] = np.nan
     genotypes[10, 10] = np.nan
@@ -474,7 +428,6 @@ def test_imputation_applies_on_missing_data():
     results = run_result.associations
 
     assert len(results) > 0
-    # With imputation, results should still be finite
     for r in results[:5]:
         assert np.isfinite(r.beta), f"beta is not finite: {r.beta}"
 
@@ -491,7 +444,6 @@ def test_inplace_imputation_does_not_corrupt_source():
     n_samples, n_snps = 80, 30
 
     genotypes = rng.choice([0.0, 1.0, 2.0], size=(n_samples, n_snps))
-    # Sprinkle NaNs
     genotypes[0, 0] = np.nan
     genotypes[3, 5] = np.nan
     genotypes[7, 29] = np.nan
@@ -519,7 +471,6 @@ def test_inplace_imputation_does_not_corrupt_source():
         ),
     )
 
-    # Source array must be untouched — NaNs still present
     np.testing.assert_array_equal(
         genotypes,
         original,
@@ -567,16 +518,14 @@ def test_inplace_imputation_replaces_nan_with_column_mean():
         ],
         dtype=np.float64,
     )
-    chunk_means = np.nanmean(chunk, axis=0)  # [1.0, 1.0, 1.0]
+    chunk_means = np.nanmean(chunk, axis=0)
 
     missing = np.isnan(chunk)
     assert missing.any()
     chunk[missing] = np.take(chunk_means, np.where(missing)[1])
 
-    # No NaNs remain
     assert not np.any(np.isnan(chunk)), "NaNs remain after imputation"
 
-    # Each formerly-NaN position holds the column mean
     expected = np.array(
         [
             [0.0, 1.0, 2.0],

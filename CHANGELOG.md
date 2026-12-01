@@ -14,6 +14,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   such as `study.kin` and `study.kin.txt` from overwriting each other.
   Existing binary files remain readable by their explicit `.npy` paths.
 
+- Code comments are banned. The `check-no-comments` pre-commit hook
+  (`scripts/check_no_comments.py`) checks every comment line in tracked
+  Python, C, C++ and shell files against `scripts/comment_baseline.json`, a
+  multiset of hashes of the comment lines still allowed. It fails on a new or
+  reworded comment, and on a deleted one until the lower baseline is
+  committed. A C or C++ `/** */` doc comment directly above a file-scope
+  declaration counts as a docstring. Tool
+  directives such as `# type: ignore`, `# noqa` and the
+  repository's `allow-*` and `# justified:` lint markers are exempt. This
+  release removes 1,949 comment blocks from the Python and shell sources:
+  1,645 that restated the code, described code that no longer exists, or
+  excused a shortcut now tracked as an issue, and 304 that recorded decisions.
+  With the follow-up fixes, the baseline fell from 4,968 comment lines to 1,699. See
+  `docs/DEVELOPMENT.md` § Code Style.
+
 - Every memory gate and memory planner asks one predicate,
   `jamma.core.memory.admits`. It bounds the whole peak by `--mem-budget` and
   checks only the part not already resident against free RAM. The NumPy batch

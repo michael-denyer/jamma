@@ -42,16 +42,16 @@ BUILD_TARGET = ROOT / "docker" / "requirements-build.txt"
 
 MKL_PINS = (
     (
-        "mkl==2026.2.1",
-        "76322a3abf512594ab7b4e82cb72df91e4e5d195498769aa8b292373c1ddd6d1",
+        "mkl==2026.2.2",
+        "da6a4d229212bd108929feab917e250bbed701320b84fdec47676e313c4e6152",
     ),
     (
-        "intel-openmp==2026.2.0",
-        "2308a1a3e74718a9cd8cccf218c34d8cd80b43d3b89dfbb01b38dee205c50980",
+        "intel-openmp==2026.2.1",
+        "3d5ff37f77fc6500bf2f15d66f0d7c0a2dd4bda26d56396ead80f7140b3bbf7f",
     ),
     (
-        "intel-cmplr-lib-ur==2026.2.0",
-        "0d0a5099aa2e1e38375b509c2a8182e719ed74aa656b2a800ddf6cfbd3384b80",
+        "intel-cmplr-lib-ur==2026.2.1",
+        "5b4569eccc741bc9ccbab95a68df16c985f74034bdac46a5e1dcabcc0cbbbfa5",
     ),
     ("umf==1.2.0", "238d186fdd9e9c0fe1489da95b19b0b79045fe26c4aa98bd0a022a2a3603c195"),
     (

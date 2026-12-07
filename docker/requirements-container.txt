@@ -9,13 +9,10 @@
 # so this file can use the default PyPI index safely.
 
 mkl==2026.2.2 \
-    --hash=sha256:70703b7420be0da05cf7d7dc84f910e2ef9c49479bd850d423389c19b9ac3c58 \
     --hash=sha256:da6a4d229212bd108929feab917e250bbed701320b84fdec47676e313c4e6152
 intel-openmp==2026.2.1 \
-    --hash=sha256:3d5ff37f77fc6500bf2f15d66f0d7c0a2dd4bda26d56396ead80f7140b3bbf7f \
-    --hash=sha256:b965b716552c0060494c10313acdb9c0c3b3ccea456441536ed2114be380348c
+    --hash=sha256:3d5ff37f77fc6500bf2f15d66f0d7c0a2dd4bda26d56396ead80f7140b3bbf7f
 intel-cmplr-lib-ur==2026.2.1 \
-    --hash=sha256:595467ba78a063ea2db59ce339d4a3db9968e09a0314c4c2896dd33713714ed6 \
     --hash=sha256:5b4569eccc741bc9ccbab95a68df16c985f74034bdac46a5e1dcabcc0cbbbfa5
 umf==1.2.0 \
     --hash=sha256:238d186fdd9e9c0fe1489da95b19b0b79045fe26c4aa98bd0a022a2a3603c195

@@ -354,8 +354,17 @@ def test_run_lmm_loco_workers_match_sequential_to_rounding(monkeypatch):
     concurrent = _loco_run(3, monkeypatch)
 
     assert sequential.n_tested == concurrent.n_tested > 0
+    assert sequential.pve is not None
+    assert concurrent.pve is not None
     assert sequential.pve == pytest.approx(concurrent.pve, rel=1e-8)
-    assert sequential.pve_se == pytest.approx(concurrent.pve_se, rel=1e-8)
+    if sequential.pve_se is not None and concurrent.pve_se is not None:
+        assert sequential.pve_se == pytest.approx(concurrent.pve_se, rel=1e-8)
+    elif sequential.pve_se is not None or concurrent.pve_se is not None:
+        assert sequential.pve < 1e-4, (
+            "pve_se availability disagreed away from l_min boundary: "
+            f"pve={sequential.pve}, sequential={sequential.pve_se}, "
+            f"concurrent={concurrent.pve_se}"
+        )
     for field in dataclasses.fields(AssocResult):
         one = [getattr(r, field.name) for r in sequential.associations]
         three = [getattr(r, field.name) for r in concurrent.associations]

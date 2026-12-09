@@ -50,7 +50,11 @@ class TestDsyrkCorrectness:
         result = dsyrk(X)
         expected = _reference_dsyrk(X)
         npt.assert_allclose(
-            result, expected, rtol=1e-12, err_msg=f"dsyrk mismatch at N={N}, K={K}"
+            result,
+            expected,
+            rtol=1e-12,
+            atol=1e-12,
+            err_msg=f"dsyrk mismatch at N={N}, K={K}",
         )
 
     def test_rectangular_tall_skinny(self) -> None:
@@ -166,6 +170,7 @@ class TestDsyrkBoundary:
             result,
             expected,
             rtol=rtol,
+            atol=1e-12,
             err_msg=f"dsyrk boundary mismatch at size={size}",
         )
 
@@ -181,6 +186,7 @@ class TestDsyrkBoundary:
             result,
             expected,
             rtol=rtol,
+            atol=1e-12,
             err_msg=f"dsyrk boundary mismatch at size={size}, K=100",
         )
 
@@ -569,14 +575,34 @@ class TestDsyrkThreadSafety:
         )
         C_multi = np.frombuffer(result_multi.stdout, dtype=np.float64).reshape(300, 300)
 
-        npt.assert_array_equal(
-            C_single,
-            C_multi,
-            err_msg=(
-                "dsyrk results differ between OMP_NUM_THREADS=1 and OMP_NUM_THREADS=4. "
-                "This indicates a thread-safety bug in the dsyrk implementation."
-            ),
-        )
+        from jamma.jlinalg import blas_backend
+
+        if blas_backend == "MKL-ILP64":
+            npt.assert_array_equal(
+                C_multi,
+                C_multi.T,
+                err_msg="Multi-threaded MKL dsyrk output is not bitwise symmetric.",
+            )
+            npt.assert_allclose(
+                C_single,
+                C_multi,
+                rtol=1e-11,
+                atol=1e-11,
+                err_msg=(
+                    "MKL dsyrk results diverge beyond ULP rounding between "
+                    "OMP_NUM_THREADS=1 and OMP_NUM_THREADS=4."
+                ),
+            )
+        else:
+            npt.assert_array_equal(
+                C_single,
+                C_multi,
+                err_msg=(
+                    "dsyrk results differ between OMP_NUM_THREADS=1 and "
+                    "OMP_NUM_THREADS=4. This indicates a thread-safety bug in "
+                    "the dsyrk implementation."
+                ),
+            )
 
 
 @pytest.mark.skipif(

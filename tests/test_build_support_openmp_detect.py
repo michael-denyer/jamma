@@ -230,6 +230,12 @@ def test_find_libiomp5_prefers_numpy_bundled_over_distribution(
 def test_find_libiomp5_falls_back_to_sys_prefix_lib(tmp_path, monkeypatch):
     """pip build isolation hides the installing env's distributions but keeps
     its sys.prefix, so <sys.prefix>/lib still finds intel-openmp's copy."""
+    import importlib.metadata
+
+    def _missing_distribution(name: str):
+        raise importlib.metadata.PackageNotFoundError(name)
+
+    monkeypatch.setattr(importlib.metadata, "files", _missing_distribution)
     prefix = tmp_path / "build-prefix"
     (prefix / "lib").mkdir(parents=True)
     runtime = prefix / "lib" / "libiomp5.so"

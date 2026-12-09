@@ -22,14 +22,6 @@
  * carries no Windows stub path.
  */
 
-/* _GNU_SOURCE required on glibc for RTLD_DEFAULT and dladdr in <dlfcn.h>.
- * Must be defined before any system headers so feature-test macro selection is
- * consistent across the translation unit. macOS's <dlfcn.h> exposes both
- * unconditionally; the standard manylinux baseline image happens to enable
- * _GNU_SOURCE via its default CFLAGS, but the AVX2 manylinux image
- * (gcc-toolset-14) does not — the define here makes the build portable
- * regardless of base image.
- */
 #define _GNU_SOURCE
 
 #include <limits.h>

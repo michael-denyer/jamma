@@ -22,16 +22,13 @@
  * carries no Windows stub path.
  */
 
-/* _GNU_SOURCE required on glibc for RTLD_DEFAULT in <dlfcn.h>. Must be
- * defined before any system headers so feature-test macro selection is
- * consistent across the translation unit. macOS's <dlfcn.h> exposes
- * RTLD_DEFAULT unconditionally; the standard manylinux baseline image
- * happens to enable it via its default CFLAGS, but the AVX2 manylinux
- * image (gcc-toolset-14) does not — the define here makes the build
- * portable regardless of base image. (The BLIS strip removed this
- * define along with the dladdr usage that originally motivated it; the
- * RTLD_DEFAULT usage remained and silently relied on base-image
- * defaults.)
+/* _GNU_SOURCE required on glibc for RTLD_DEFAULT and dladdr in <dlfcn.h>.
+ * Must be defined before any system headers so feature-test macro selection is
+ * consistent across the translation unit. macOS's <dlfcn.h> exposes both
+ * unconditionally; the standard manylinux baseline image happens to enable
+ * _GNU_SOURCE via its default CFLAGS, but the AVX2 manylinux image
+ * (gcc-toolset-14) does not — the define here makes the build portable
+ * regardless of base image.
  */
 #define _GNU_SOURCE
 
@@ -156,9 +153,12 @@ static int try_resolve_dgemm_candidate(void *handle, const char *lib_path, blas_
     void *sym = resolve_first_symbol(handle, ilp64_dgemm_names, &matched);
     if (sym) {
         if (dbg) fprintf(stderr, "jlinalg_dispatch:   resolved %s\n", matched);
+        const char *resolved_path = lib_path;
+        Dl_info dli;
+        if (!resolved_path && dladdr(sym, &dli) && dli.dli_fname) { resolved_path = dli.dli_fname; }
         c->dgemm_ilp64 = (jlinalg_dgemm_ilp64_fn)sym;
         c->is_ilp64 = 1;
-        c->name = _detect_backend_name(lib_path, 1);
+        c->name = _detect_backend_name(resolved_path, 1);
         c->found = 1;
         return 1;
     }
@@ -185,9 +185,15 @@ static int try_resolve_dgemm_candidate(void *handle, const char *lib_path, blas_
     /* Detect an LP64-only backend so callers can log it, but do not wire it:
      * its FP accumulation order diverges from GEMMA. */
     static const char *const lp64_dgemm_names[] = {"dgemm_", NULL};
-    if (resolve_first_symbol(handle, lp64_dgemm_names, NULL)) {
+    void *lp64_sym = resolve_first_symbol(handle, lp64_dgemm_names, NULL);
+    if (lp64_sym) {
+        const char *resolved_path = lib_path;
+        Dl_info dli;
+        if (!resolved_path && dladdr(lp64_sym, &dli) && dli.dli_fname) {
+            resolved_path = dli.dli_fname;
+        }
         c->is_ilp64 = 0;
-        c->name = _detect_backend_name(lib_path, 0);
+        c->name = _detect_backend_name(resolved_path, 0);
         c->found = 1;
         if (dbg) fprintf(stderr, "jlinalg_dispatch:   resolved dgemm_ (LP64, not wired)\n");
         return 1;

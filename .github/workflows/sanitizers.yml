@@ -65,7 +65,7 @@ jobs:
       LSAN_OPTIONS: >-
         suppressions=${{ github.workspace }}/scripts/asan-suppressions.txt:print_suppressions=0
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
 
@@ -225,7 +225,7 @@ jobs:
       UBSAN_OPTIONS: >-
         halt_on_error=1:print_stacktrace=1:symbolize=1
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
 
@@ -359,7 +359,7 @@ jobs:
       contents: read
       issues: write  # to file a triage issue on sanitizer detection
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
 

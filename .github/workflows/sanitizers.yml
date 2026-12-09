@@ -31,7 +31,8 @@ concurrency:
 
 jobs:
   asan-ubsan:
-    runs-on: ubuntu-latest
+    name: asan-ubsan
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       CC: gcc  # explicit — matches LD_PRELOAD path; see RESEARCH §"Open Questions Q1"
@@ -203,10 +204,11 @@ jobs:
           retention-days: 30
 
   asan-sentinel-meta-test:
+    name: asan-sentinel-meta-test
     # Proves the sanitizer is wired by deliberately seeding a heap-OOB and
     # asserting ASAN catches it. If this job exits 0 silently, the
     # sanitizer is NOT engaged — that is itself a workflow failure.
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       CC: gcc
@@ -340,6 +342,7 @@ jobs:
           retention-days: 30
 
   issue-on-failure:
+    name: issue-on-failure
     # Open or update a triage issue when EITHER the main asan-ubsan job
     # OR the asan-sentinel-meta-test job fails. Mirrors flaky-detect.yml's
     # pattern. The sentinel job failing is itself an actionable signal —
@@ -350,7 +353,8 @@ jobs:
       always() &&
       (needs.asan-ubsan.result == 'failure' ||
        needs.asan-sentinel-meta-test.result == 'failure')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: read
       issues: write  # to file a triage issue on sanitizer detection

@@ -44,7 +44,7 @@ concurrency:
 jobs:
   build-and-smoke:
     name: Build and smoke-run the image
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # MKL plus both toolchains is a ~2 GB image and a from-source compile of
     # two extensions. Measured locally at well under this; the ceiling is here
     # so a hang fails rather than burning the whole runner allowance.
@@ -90,18 +90,22 @@ jobs:
           cache-to: type=gha,mode=min
 
       - name: Entrypoint responds
+        env:
+          IMAGE_TAG: jamma-ci:${{ github.sha }}
         run: |
           set -euo pipefail
-          docker run --rm --platform linux/amd64 jamma-ci:${{ github.sha }} --help
+          docker run --rm --platform linux/amd64 "$IMAGE_TAG" --help
 
       # The three properties a text test cannot check: the runtime is not root,
       # NumPy in the slim stage really is the ILP64 MKL build, and the jlinalg C
       # extension both loads across the stage boundary and computes correctly.
       - name: Runtime assertions
+        env:
+          IMAGE_TAG: jamma-ci:${{ github.sha }}
         run: |
           set -euo pipefail
           docker run --rm --platform linux/amd64 \
-            --entrypoint python jamma-ci:${{ github.sha }} -c '
+            --entrypoint python "$IMAGE_TAG" -c '
           import getpass
           import numpy as np
 

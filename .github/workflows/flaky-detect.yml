@@ -35,7 +35,8 @@ concurrency:
 
 jobs:
   rotate-seeds:
-    runs-on: ubuntu-latest
+    name: rotate-seeds
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -52,16 +53,20 @@ jobs:
         uses: ./.github/actions/setup-jamma
 
       - name: Run default suite under seed ${{ matrix.seed }}
+        env:
+          RANDOMLY_SEED: ${{ matrix.seed }}
         run: |
           uv run pytest \
-            --randomly-seed=${{ matrix.seed }} \
+            --randomly-seed="$RANDOMLY_SEED" \
             --no-cov \
             -o "addopts=-n 3 --timeout=120 --benchmark-skip -m 'not slow and not tier2'"
 
   flake-summary:
+    name: flake-summary
     needs: rotate-seeds
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: read
       issues: write  # to file a triage issue on flake detection

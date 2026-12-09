@@ -39,13 +39,11 @@ concurrency:
 jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
-      # required for CodeQL to upload results
-      security-events: write
-      # required to read the Actions workflow run for the analysis
-      actions: read
+      security-events: write  # upload CodeQL SARIF results
+      actions: read  # read Actions workflow run for CodeQL analysis
       contents: read
     strategy:
       fail-fast: false

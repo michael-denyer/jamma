@@ -18,7 +18,9 @@ concurrency:
 
 jobs:
   lint:
-    runs-on: ubuntu-latest
+    name: lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
     env:
       # cppcheck is built from source rather than installed from apt. The
       # bare `apt-get install -y cppcheck` this replaces had two defects:
@@ -136,19 +138,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             python-version: "3.12"
             name: "Linux + NumPy (3.12)"
             expected_blas_backend: "OpenBLAS-ILP64"
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             python-version: "3.11"
             name: "Linux + NumPy (3.11)"
             expected_blas_backend: "OpenBLAS-ILP64"
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             python-version: "3.13"
             name: "Linux + NumPy (3.13)"
             expected_blas_backend: "OpenBLAS-ILP64"
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             python-version: "3.14"
             name: "Linux + NumPy (3.14)"
             expected_blas_backend: "OpenBLAS-ILP64"
@@ -156,7 +158,7 @@ jobs:
             python-version: "3.12"
             name: "ARM Mac + NumPy"
             expected_blas_backend: "Accelerate-ILP64"
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             python-version: "3.12"
             name: "Linux + MKL ILP64"
             ilp64_numpy: true
@@ -216,6 +218,7 @@ jobs:
         env:
           JAMMA_MATH_EVIDENCE_DIR: ${{ runner.temp }}/math-validation
           EXPECTED_BLAS_BACKEND: ${{ matrix.expected_blas_backend }}
+          MATRIX_OS: ${{ matrix.os }}
         # addopts= clears pyproject.toml defaults so CI controls markers and parallelism explicitly.
         # --reruns 1 (one retry on failure) absorbs the documented timing-flake class on
         # heavily-loaded ARM Mac runners. Real failures still surface — they fail on the rerun
@@ -224,7 +227,7 @@ jobs:
         shell: bash
         run: |
           set -eo pipefail
-          if [ "${{ matrix.os }}" = "macos-latest" ]; then
+          if [ "$MATRIX_OS" = "macos-latest" ]; then
             extra_args=(--reruns 1 --only-rerun TimeoutError --only-rerun AssertionError)
           else
             extra_args=()
@@ -247,7 +250,7 @@ jobs:
   # platform-independent.
   package-smoke:
     name: Package smoke (sdist + wheel import)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
@@ -334,7 +337,7 @@ jobs:
 
   coverage:
     name: Coverage (slipcover)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
@@ -371,7 +374,7 @@ jobs:
   # master before it's added to the branch protection ruleset by name.
   numpy-fallback-parity:
     name: numpy-fallback-parity
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
@@ -401,7 +404,8 @@ jobs:
     name: numerical-validation
     needs: test
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - name: Require every platform's numerical evidence
         env:
@@ -437,7 +441,9 @@ jobs:
   # External (online) link checking runs separately in link-check-external
   # on a weekly schedule, to avoid PR-time flakes from third-party servers.
   link-check:
-    runs-on: ubuntu-latest
+    name: link-check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
         with:

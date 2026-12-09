@@ -38,9 +38,10 @@ runs:
       if: inputs.ilp64-numpy == 'true'
       shell: bash
       run: |
-        uv run pip install numpy \
+        uv run pip install --no-deps --require-hashes \
+          -r docker/requirements-numpy-mkl.txt \
           --index-url https://michael-denyer.github.io/numpy-mkl \
-          --force-reinstall --upgrade
+          --force-reinstall
 
     - name: Compile C extensions
       if: inputs.build-extensions == 'true'

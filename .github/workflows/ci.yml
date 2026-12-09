@@ -162,9 +162,7 @@ jobs:
             python-version: "3.12"
             name: "Linux + MKL ILP64"
             ilp64_numpy: true
-            # Real value on this runner, not MKL: the numpy-mkl index
-            # publishes a scipy-openblas-linked wheel here, not MKL-linked.
-            expected_blas_backend: "OpenBLAS-ILP64"
+            expected_blas_backend: "MKL-ILP64"
     name: ${{ matrix.name }}
     timeout-minutes: 20
     steps:
@@ -178,21 +176,25 @@ jobs:
           python-version: ${{ matrix.python-version }}
           ilp64-numpy: ${{ matrix.ilp64_numpy && 'true' || 'false' }}
 
-      - name: Report numpy BLAS config
+      - name: Verify numpy BLAS config
         if: matrix.ilp64_numpy
         run: |
-          uv run python -c "
+          uv run --no-sync python -c "
           import numpy as np
           cfg = np.show_config('dicts')
           blas = cfg.get('Build Dependencies', {}).get('blas', {})
+          blas_name = str(blas.get('name', ''))
           print(f'numpy BLAS: {blas}')
+          assert 'mkl' in blas_name.lower() and 'ilp64' in blas_name.lower(), (
+              f'Expected MKL ILP64 numpy BLAS backend, got: {blas!r}'
+          )
           "
 
       - name: Verify BLAS backend
         env:
           EXPECTED_BLAS_BACKEND: ${{ matrix.expected_blas_backend }}
         run: |
-          uv run python -c "
+          uv run --no-sync python -c "
           import os
           from jamma.jlinalg import blas_backend, blas_is_ilp64, HAS_C_EXTENSION
           from jamma.jlinalg import blas_has_dgemm, blas_has_dsyrk, blas_has_dsyevd, blas_has_dsyevr
@@ -232,7 +234,7 @@ jobs:
           else
             extra_args=()
           fi
-          uv run pytest -m "not tier2 and not slow and not benchmark" -v -n 3 -o 'addopts=' "${extra_args[@]}"
+          uv run --no-sync pytest -m "not tier2 and not slow and not benchmark" -v -n 3 -o 'addopts=' "${extra_args[@]}"
 
       - name: Upload mathematical evidence
         if: always()

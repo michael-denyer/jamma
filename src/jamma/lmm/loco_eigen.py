@@ -242,6 +242,7 @@ def _cached_source(
         chromosomes,
         n_valid=len(rows),
         show_progress=config.show_progress,
+        eigen_dir=loco.eigen_dir,
     )
     stats = run.dataset.stats(
         None if len(rows) == run.dataset.n_samples else rows,
@@ -339,6 +340,7 @@ def _cached_eigen_pairs(
     *,
     n_valid: int,
     show_progress: bool,
+    eigen_dir: Path | None = None,
 ) -> EigenPairs:
     """Yield per-chromosome eigenpairs read from a complete eigen cache.
 
@@ -353,7 +355,9 @@ def _cached_eigen_pairs(
                 f"{len(snp_indices)} SNPs, loading cached eigen..."
             )
         try:
-            eigenvalues, U = read_eigen_files(d_path, u_path, n_samples=n_valid)
+            eigenvalues, U = read_eigen_files(
+                d_path, u_path, n_samples=n_valid, allowed_root=eigen_dir
+            )
         except (ValueError, FileNotFoundError) as e:
             raise type(e)(f"LOCO eigen cache for chromosome {chr_name}: {e}") from e
         yield chr_name, eigenvalues, U

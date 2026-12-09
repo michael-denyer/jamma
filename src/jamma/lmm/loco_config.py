@@ -17,6 +17,7 @@ from pathlib import Path
 import numpy as np
 
 from jamma.genotype.dataset import GenotypeDataset
+from jamma.kinship.io import loco_kinship_path
 from jamma.lmm.association_plan import ExecutableAssociationPlan
 from jamma.lmm.eigen_plan import EigenDriverPlan
 from jamma.lmm.prepare_common import AnalysedPhenotype
@@ -82,15 +83,19 @@ class LocoConfig:
         """Path for one chromosome's LOCO kinship matrix.
 
         Raises:
-            ValueError: If ``kinship_output_dir`` is None: nothing asked for
-                the kinship to be saved, so there is no directory to name it under.
+            ValueError: If ``kinship_output_dir`` is None, ``chr_name`` is
+                unsafe, or the resolved path escapes ``kinship_output_dir``.
         """
         if self.kinship_output_dir is None:
             raise ValueError(
                 "kinship_path() requires kinship_output_dir, which is None"
             )
-        name = f"{self.prefix}.loco.cXX.chr{chr_name}{self.artifact_suffix}"
-        return self.kinship_output_dir / name
+        return loco_kinship_path(
+            self.kinship_output_dir,
+            self.prefix,
+            chr_name,
+            legacy_text=self.legacy_text,
+        )
 
 
 DEFAULT_LOCO_CONFIG = LocoConfig()

@@ -66,6 +66,11 @@ def _zstd_module() -> ModuleType | None:
     return None
 
 
+_ZSTD_INPUT_CHUNK = 4_096
+_ZSTD_MIN_WINDOW_LOG = 22
+_ZSTD_MAX_WINDOW_LOG = 27
+
+
 def _require_zstd() -> Callable[[bytes | memoryview, int], bytes]:
     module = _zstd_module()
     if module is None:
@@ -74,23 +79,72 @@ def _require_zstd() -> Callable[[bytes | memoryview, int], bytes]:
             "install jamma[zstd] (backports.zstd) on Python < 3.14"
         )
     decompressor_cls = module.ZstdDecompressor
+    window_log_param = module.DecompressionParameter.window_log_max
+    min_wlog, max_wlog = window_log_param.bounds()
 
     def inflate(data: bytes | memoryview, max_bytes: int) -> bytes:
-        """Stream-decompress zstd with a hard upper bound on output bytes."""
+        """Stream-decompress zstd with bounded input chunks, window, and output.
+
+        Feeds slices of at most ``_ZSTD_INPUT_CHUNK`` bytes so multi-frame
+        streams stay linear instead of copying the full remainder at each frame
+        boundary, and bounds the decoder window between 4 MiB (``window_log=22``,
+        covering streaming zstd up to level 9) and 128 MiB (``window_log=27``).
+        """
+        view = memoryview(data)
+        if not view or max_bytes <= 0:
+            return b""
+        wlog = min(
+            max(_ZSTD_MIN_WINDOW_LOG, max(max_bytes - 1, 1).bit_length(), min_wlog),
+            _ZSTD_MAX_WINDOW_LOG,
+            max_wlog,
+        )
+        options = {window_log_param: wlog}
+
         chunks: list[bytes] = []
         total = 0
-        remaining: bytes | memoryview = data
-        while remaining:
-            limit = max_bytes - total
-            decompressor = decompressor_cls()
-            chunk = decompressor.decompress(remaining, max_length=limit)
-            chunks.append(chunk)
-            total += len(chunk)
-            if total >= max_bytes:
-                return chunks[0] if len(chunks) == 1 else b"".join(chunks)
-            if not decompressor.eof:
-                raise ValueError("truncated zstd frame")
-            remaining = decompressor.unused_data
+        pos = 0
+        n_in = len(view)
+        pending: bytes | memoryview = b""
+        decompressor = None
+
+        while True:
+            if not pending:
+                if pos >= n_in:
+                    break
+                end = min(pos + _ZSTD_INPUT_CHUNK, n_in)
+                pending = view[pos:end]
+                pos = end
+
+            if decompressor is None:
+                decompressor = decompressor_cls(options=options)
+
+            feed = pending
+            pending = b""
+            out = decompressor.decompress(feed, max_length=max_bytes - total)
+            if out:
+                chunks.append(out)
+                total += len(out)
+                if total >= max_bytes:
+                    return chunks[0] if len(chunks) == 1 else b"".join(chunks)
+
+            while not decompressor.eof and not decompressor.needs_input:
+                out = decompressor.decompress(b"", max_length=max_bytes - total)
+                if out:
+                    chunks.append(out)
+                    total += len(out)
+                    if total >= max_bytes:
+                        return chunks[0] if len(chunks) == 1 else b"".join(chunks)
+                else:
+                    break
+
+            if decompressor.eof:
+                pending = decompressor.unused_data
+                decompressor = None
+
+        if decompressor is not None:
+            raise ValueError("truncated zstd frame")
+        if not chunks:
+            return b""
         return chunks[0] if len(chunks) == 1 else b"".join(chunks)
 
     return inflate

@@ -11,11 +11,26 @@ import numpy as np
 import pytest
 
 from jamma.genotype.dataset import GenotypeDataset
-from jamma.io.bgen import BgenFormatError, _require_zstd, _zstd_module
-from jamma.kinship.io import write_loco_kinship_matrices
+from jamma.io.bgen import (
+    _ZSTD_INPUT_CHUNK,
+    BgenFormatError,
+    _require_zstd,
+    _zstd_module,
+)
+from jamma.kinship.io import loco_kinship_path, write_loco_kinship_matrices
 from jamma.lmm.eigen_cache import _member_complete, resolve_eigen_cache
-from jamma.lmm.eigen_io import EigenGeneration
-from jamma.utils.npy_cache import load_npy_cache, read_array_artifact
+from jamma.lmm.eigen_io import (
+    EigenGeneration,
+    read_eigen_files,
+    write_eigen_files,
+)
+from jamma.lmm.loco_config import LocoConfig
+from jamma.lmm.loco_eigen import _save_loco_kinship
+from jamma.utils.npy_cache import (
+    load_npy_cache,
+    read_array_artifact,
+    require_path_within_root,
+)
 from tests.bgen_files import random_probabilities, write_bgen
 from tests.support import requires_c
 
@@ -63,6 +78,48 @@ def test_write_loco_kinship_allows_dotted_chromosome_names(tmp_path: Path) -> No
     paths = write_loco_kinship_matrices([("NW_012345.1", K)], tmp_path)
     assert len(paths) == 1
     assert paths[0].parent.resolve() == tmp_path.resolve()
+
+
+@pytest.mark.parametrize("bad_chr", _UNSAFE_PATH_TOKENS)
+@pytest.mark.parametrize("legacy_text", [False, True])
+def test_loco_config_kinship_path_rejects_unsafe_chr_name(
+    tmp_path: Path, bad_chr: str, legacy_text: bool
+) -> None:
+    """LocoConfig.kinship_path uses the same validated builder as standalone writes."""
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    loco = LocoConfig(kinship_output_dir=out_dir, legacy_text=legacy_text)
+    with pytest.raises(ValueError, match="Unsafe chromosome name"):
+        loco.kinship_path(bad_chr)
+
+
+def test_loco_config_kinship_path_rejects_escaping_prefix_and_symlink(
+    tmp_path: Path,
+) -> None:
+    """LocoConfig.kinship_path and _save_loco_kinship reject escaping targets."""
+    out_dir = tmp_path / "nested" / "out"
+    out_dir.mkdir(parents=True)
+    outside = tmp_path / "outside.npy"
+
+    escaping_prefix = LocoConfig(
+        kinship_output_dir=out_dir, prefix="../../escape", legacy_text=False
+    )
+    with pytest.raises(ValueError, match="escapes output directory"):
+        escaping_prefix.kinship_path("1")
+
+    symlink_target = out_dir / "result.loco.cXX.chr1.npy"
+    symlink_target.symlink_to(outside)
+    loco = LocoConfig(kinship_output_dir=out_dir, legacy_text=False)
+    with pytest.raises(ValueError, match="escapes output directory"):
+        _save_loco_kinship(
+            np.eye(3, dtype=np.float64), "1", loco=loco, show_progress=False
+        )
+    assert not outside.exists()
+
+    assert (
+        loco_kinship_path(out_dir, "result", "NW_012345.1")
+        == out_dir / "result.loco.cXX.chrNW_012345.1.npy"
+    )
 
 
 @pytest.mark.parametrize("bad_token", _UNSAFE_PATH_TOKENS)
@@ -118,6 +175,119 @@ def test_eigen_generation_rejects_escaping_prefix_and_cache_manifest(
     assert resolve_eigen_cache(unsafe_manifest, out_dir, "result", ["1"]) is None
 
 
+def test_legacy_eigen_sidecar_symlink_escape_rejected(tmp_path: Path) -> None:
+    """Managed legacy .txt eigen reads reject .npy sidecar symlinks outside root."""
+    gen_dir = tmp_path / "eigen"
+    gen_dir.mkdir()
+    outside = tmp_path / "outside.npy"
+    np.save(outside, np.array([999.0, 999.0], dtype=np.float64))
+
+    d_path, u_path = write_eigen_files(
+        np.array([1.0, 2.0], dtype=np.float64),
+        np.eye(2, dtype=np.float64),
+        gen_dir,
+        prefix="study",
+        legacy_text=True,
+    )
+    d_sidecar = d_path.with_suffix(".npy")
+    d_sidecar.unlink()
+    d_sidecar.symlink_to(outside)
+
+    with pytest.raises(ValueError, match="escapes directory"):
+        read_eigen_files(
+            gen_dir / "study.eigenD.txt",
+            gen_dir / "study.eigenU.txt",
+        )
+    with pytest.raises(ValueError, match="escapes directory"):
+        read_eigen_files(d_path, u_path)
+
+    loco_gen = EigenGeneration(gen_dir, "loco", "gen01")
+    loco_d, loco_u = loco_gen.write_member(
+        "1",
+        np.array([1.0, 2.0], dtype=np.float64),
+        np.eye(2, dtype=np.float64),
+        legacy_text=True,
+    )
+    loco_sidecar = loco_d.with_suffix(".npy")
+    loco_sidecar.unlink()
+    loco_sidecar.symlink_to(outside)
+
+    loco_manifest: dict[str, object] = {
+        "generation": "gen01",
+        "artifacts": {"1": {"eigenD": loco_d.name, "eigenU": loco_u.name}},
+    }
+    assert resolve_eigen_cache(loco_manifest, gen_dir, "loco", ["1"]) is None
+
+
+def test_read_array_artifact_confines_sidecar_read_and_cache_write(
+    tmp_path: Path,
+) -> None:
+    """allowed_root blocks both escaping sidecar reads and escaping cache writes."""
+    root = tmp_path / "confined"
+    root.mkdir()
+    outside_dir = tmp_path / "outside"
+    outside_dir.mkdir()
+
+    txt_path = root / "custom.txt"
+    txt_path.write_text("1.0\n2.0\n", encoding="utf-8")
+
+    (root / "jamma-arrays").symlink_to(outside_dir)
+    with pytest.raises(ValueError, match="escapes directory"):
+        read_array_artifact(
+            txt_path,
+            what="eigenvalue",
+            parse_text=lambda p: np.loadtxt(p, dtype=np.float64),
+            check=lambda a, p: a,
+            allowed_root=root,
+        )
+    assert list(outside_dir.glob("*")) == []
+
+
+def test_eigen_confinement_converts_symlink_loop_to_value_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Symlink loops (OSError or Python 3.11/3.12 RuntimeError) become ValueError."""
+    gen_dir = tmp_path / "eigen"
+    gen_dir.mkdir()
+    gen = EigenGeneration(gen_dir, "study", "loopgen")
+    loop_d = gen_dir / "study.generation.loopgen.loco.chr1.eigenD.npy"
+    loop_u = gen_dir / "study.generation.loopgen.loco.chr1.eigenU.npy"
+    loop_d.symlink_to(loop_d)
+    loop_u.symlink_to(loop_u)
+
+    manifest: dict[str, object] = {
+        "generation": "loopgen",
+        "artifacts": {"1": {"eigenD": loop_d.name, "eigenU": loop_u.name}},
+    }
+    assert resolve_eigen_cache(manifest, gen_dir, "study", ["1"]) is None
+
+    real_resolve = Path.resolve
+    for exc_factory in (
+        lambda p: RuntimeError(f"Symlink loop from {p}"),
+        lambda p: OSError(f"Too many levels of symbolic links: {p}"),
+    ):
+
+        def fake_resolve(self: Path, strict: bool = False, _make=exc_factory) -> Path:
+            if self.name == loop_d.name:
+                raise _make(self)
+            return real_resolve(self, strict=strict)
+
+        monkeypatch.setattr(Path, "resolve", fake_resolve)
+        with pytest.raises(ValueError, match="Cannot resolve"):
+            require_path_within_root(loop_d, gen_dir, what="eigen member")
+        with pytest.raises(ValueError, match="Cannot resolve"):
+            gen.member_paths("1", ".npy")
+        with pytest.raises(ValueError, match="Cannot resolve"):
+            read_array_artifact(
+                loop_d,
+                what="eigenvalue",
+                parse_text=lambda p: np.zeros(1),
+                check=lambda a, p: a,
+                allowed_root=gen_dir,
+            )
+        assert resolve_eigen_cache(manifest, gen_dir, "study", ["1"]) is None
+
+
 def test_zstd_bounded_inflate_caps_decompression_bomb() -> None:
     """Bounded zstd helper halts at max_bytes instead of inflating a full bomb."""
     zstd_mod = _zstd_module()
@@ -137,6 +307,42 @@ def test_zstd_bounded_inflate_caps_decompression_bomb() -> None:
 
     with pytest.raises(ValueError, match="truncated zstd frame"):
         inflate(part1[:-2], 64)
+
+
+def test_zstd_chunked_multiframe_and_window_limit() -> None:
+    """Chunked zstd inflation handles multi-frame streams and caps decoder windows."""
+    zstd_mod = _zstd_module()
+    if zstd_mod is None:
+        pytest.skip("zstd module unavailable on this interpreter")
+
+    inflate = _require_zstd()
+
+    n_frames = (_ZSTD_INPUT_CHUNK * 3) // 20
+    payload_piece = b"0123456789abcdef"
+    multi_stream = b"".join(zstd_mod.compress(payload_piece) for _ in range(n_frames))
+    assert len(multi_stream) > _ZSTD_INPUT_CHUNK * 2
+    expected = payload_piece * n_frames
+    assert inflate(multi_stream, len(expected) + 1) == expected
+    assert len(inflate(multi_stream, 50)) == 50
+
+    rng = np.random.default_rng(12345)
+    incompressible = rng.integers(0, 256, size=_ZSTD_INPUT_CHUNK * 3, dtype=np.uint8)
+    raw_bytes = incompressible.tobytes()
+    compressed_big = zstd_mod.compress(raw_bytes)
+    assert len(compressed_big) > _ZSTD_INPUT_CHUNK * 2
+    assert inflate(compressed_big, len(raw_bytes) + 1) == raw_bytes
+
+    empty_frame = zstd_mod.compress(b"")
+    many_empty = empty_frame * 2_000 + zstd_mod.compress(b"tail")
+    assert inflate(many_empty, 16) == b"tail"
+    assert inflate(empty_frame, 1) == b""
+
+    comp_big_win = zstd_mod.ZstdCompressor(
+        options={zstd_mod.CompressionParameter.window_log: 27}
+    )
+    huge_window_stream = comp_big_win.compress(b"x" * 64) + comp_big_win.flush()
+    with pytest.raises(zstd_mod.ZstdError):
+        inflate(huge_window_stream, 128)
 
 
 @requires_c

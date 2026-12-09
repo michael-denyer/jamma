@@ -16,6 +16,26 @@ from loguru import logger
 from jamma.utils.atomic_publish import AtomicOutput
 
 
+def require_path_within_root(path: Path, root: Path, *, what: str) -> None:
+    """Verify ``path`` resolves inside ``root``.
+
+    Converts ``Path.resolve()`` failures — including ``RuntimeError`` from
+    symlink loops on Python 3.11/3.12 and ``OSError`` (``ELOOP``) on newer
+    Pythons — into ``ValueError`` so cache resolvers treat them as unusable.
+    """
+    try:
+        resolved_root = Path(root).resolve()
+        resolved_path = Path(path).resolve()
+    except (OSError, RuntimeError) as exc:
+        raise ValueError(
+            f"Cannot resolve {what} path {path} within {root}: {exc}"
+        ) from exc
+    if not resolved_path.is_relative_to(resolved_root):
+        raise ValueError(
+            f"{what.capitalize()} path escapes directory {resolved_root}: {path}"
+        )
+
+
 def sidecar_npy_path(txt_path: Path) -> Path:
     """Keep GEMMA output names and preserve the full name of custom sources."""
     txt_path = Path(txt_path)
@@ -194,6 +214,7 @@ def read_array_artifact(
     parse_text: Callable[[Path], np.ndarray],
     check: Callable[[np.ndarray, Path], np.ndarray],
     mmap_mode: Literal["r", "c"] | None = None,
+    allowed_root: Path | None = None,
 ) -> np.ndarray:
     """Read one array from .npy, its .npy sidecar, or GEMMA text.
 
@@ -203,18 +224,26 @@ def read_array_artifact(
     parse. ``check`` runs on every branch before the array is returned or
     cached, so a sidecar never holds an array the caller would reject; it may
     return a promoted view of its input.
-    ``mmap_mode`` applies to direct binary and sidecar loads.
+    ``mmap_mode`` applies to direct binary and sidecar loads. When
+    ``allowed_root`` is set, the input path, any selected ``.npy`` sidecar,
+    and the cache write destination must all resolve within ``allowed_root``.
 
     Raises:
-        ValueError: If the text cannot be parsed, is empty, or ``check``
-            rejects the array.
+        ValueError: If the text cannot be parsed, is empty, ``check``
+            rejects the array, or a confined path escapes ``allowed_root``.
     """
     path = Path(path)
+    if allowed_root is not None:
+        require_path_within_root(path, allowed_root, what=what)
     if path.suffix == ".npy":
         logger.info(f"Reading {what} from {path}")
         return check(np.load(path, mmap_mode=mmap_mode, allow_pickle=False), path)
 
     read_path, npy_path = _array_cache_paths(path)
+    if allowed_root is not None:
+        require_path_within_root(read_path, allowed_root, what=f"{what} cache")
+        if npy_path != read_path:
+            require_path_within_root(npy_path, allowed_root, what=f"{what} cache")
     if read_path != npy_path:
         logger.warning(f"Reading {what} from legacy binary {read_path} for {path}")
     if npy_cache_valid(path, read_path):
@@ -233,6 +262,8 @@ def read_array_artifact(
         raise ValueError(f"{what.capitalize()} file is empty: {path}")
     data = check(data, path)
     if _effective_mtime_ns(path) == source_mtime_ns:
+        if allowed_root is not None:
+            require_path_within_root(npy_path, allowed_root, what=f"{what} cache")
         write_npy_cache(data, npy_path, source_mtime_ns=source_mtime_ns)
     else:
         logger.warning(f"{path} changed while it was read; not caching it")

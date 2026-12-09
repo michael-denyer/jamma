@@ -157,6 +157,47 @@ def _validate_path_token(value: str, label: str) -> str:
     return value
 
 
+def loco_kinship_path(
+    output_dir: Path,
+    prefix: str,
+    chr_name: str,
+    *,
+    legacy_text: bool = False,
+) -> Path:
+    """Build and validate the destination path for one chromosome's LOCO kinship.
+
+    Binary naming: ``{prefix}.loco.cXX.chr{chr_name}.npy``
+    Text naming: ``{prefix}.loco.cXX.chr{chr_name}.txt``
+
+    Shared by standalone LOCO kinship writes and LOCO association with
+    ``save_kinship=True`` so untrusted chromosome names or escaping prefixes
+    cannot write outside ``output_dir``.
+
+    Raises:
+        ValueError: If ``chr_name`` contains unsafe path tokens, ``prefix``
+            contains a NUL byte, or the resolved path escapes ``output_dir``.
+    """
+    _validate_path_token(chr_name, "chromosome name")
+    if "\x00" in prefix:
+        raise ValueError(f"Unsafe prefix: {prefix!r}")
+    output_dir = Path(output_dir)
+    suffix = ".txt" if legacy_text else ".npy"
+    candidate = output_dir / f"{prefix}.loco.cXX.chr{chr_name}{suffix}"
+    try:
+        resolved_output_dir = output_dir.resolve()
+        resolved_candidate = candidate.resolve()
+    except (OSError, RuntimeError) as exc:
+        raise ValueError(
+            f"Cannot resolve LOCO kinship path {candidate}: {exc}"
+        ) from exc
+    if not resolved_candidate.is_relative_to(resolved_output_dir):
+        raise ValueError(
+            f"LOCO kinship path escapes output directory {resolved_output_dir}: "
+            f"{candidate}"
+        )
+    return candidate
+
+
 def write_loco_kinship_matrices(
     loco_kinships: Iterable[tuple[str, np.ndarray]],
     output_dir: Path,
@@ -198,20 +239,15 @@ def write_loco_kinship_matrices(
     """
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
-    resolved_output_dir = output_dir.resolve()
     written: list[Path] = []
 
     for chr_name, K in loco_kinships:
-        _validate_path_token(chr_name, "chromosome name")
-        base_path = output_dir / f"{prefix}.loco.cXX.chr{chr_name}.txt"
-        if not base_path.resolve().is_relative_to(resolved_output_dir):
-            raise ValueError(
-                f"LOCO kinship path escapes output directory {resolved_output_dir}: "
-                f"{base_path}"
-            )
+        target = loco_kinship_path(
+            output_dir, prefix, chr_name, legacy_text=legacy_text
+        )
         if not legacy_text:
             K = np.ascontiguousarray(K)
-        kinship_path = write_kinship_matrix(K, base_path, legacy_text=legacy_text)
+        kinship_path = write_kinship_matrix(K, target, legacy_text=legacy_text)
         written.append(kinship_path)
 
     return written

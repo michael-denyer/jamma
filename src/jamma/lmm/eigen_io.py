@@ -37,6 +37,7 @@ from jamma.io.matrix_writer import write_matrix_parallel
 from jamma.utils.atomic_publish import AtomicOutput
 from jamma.utils.npy_cache import (
     read_array_artifact,
+    require_path_within_root,
     save_npy_atomic,
     sidecar_npy_path,
     write_npy_cache,
@@ -78,6 +79,7 @@ def _read_array(
     what: str,
     ndim: int,
     parse_text: Callable[[Path], np.ndarray],
+    allowed_root: Path | None = None,
 ) -> np.ndarray:
     """Read one eigen array from .npy, its .npy sidecar, or GEMMA text.
 
@@ -90,10 +92,11 @@ def _read_array(
         parse_text=parse_text,
         check=lambda data, p: _checked_shape(data, what=what, ndim=ndim, path=p),
         mmap_mode="r",
+        allowed_root=allowed_root,
     )
 
 
-def _read_eigenvalues(path: Path) -> np.ndarray:
+def _read_eigenvalues(path: Path, *, allowed_root: Path | None = None) -> np.ndarray:
     """1-D float64 eigenvalues from .eigenD.npy or GEMMA .eigenD.txt.
 
     A read-only ``np.memmap`` whenever the bytes come from a .npy file,
@@ -108,10 +111,11 @@ def _read_eigenvalues(path: Path) -> np.ndarray:
         what="eigenvalue",
         ndim=1,
         parse_text=lambda p: np.loadtxt(p, dtype=np.float64),
+        allowed_root=allowed_root,
     )
 
 
-def _read_eigenvectors(path: Path) -> np.ndarray:
+def _read_eigenvectors(path: Path, *, allowed_root: Path | None = None) -> np.ndarray:
     """2-D float64 eigenvectors from .eigenU.npy or GEMMA .eigenU.txt.
 
     Text parsing goes through ``read_matrix_parallel``. A read-only
@@ -127,6 +131,7 @@ def _read_eigenvectors(path: Path) -> np.ndarray:
         what="eigenvector",
         ndim=2,
         parse_text=lambda p: read_matrix_parallel(p, delimiter=None),
+        allowed_root=allowed_root,
     )
 
 
@@ -136,6 +141,7 @@ def read_eigen_files(
     n_samples: int | None = None,
     *,
     sample_digest: str | None = None,
+    allowed_root: Path | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Read both eigenvalue and eigenvector files with cross-validation.
 
@@ -148,13 +154,16 @@ def read_eigen_files(
         eigenU_path: Path to eigenvector file (.eigenU.npy or .eigenU.txt).
         n_samples: Expected number of samples (optional validation).
         sample_digest: Expected ordered analysis rows for a tagged generation.
+        allowed_root: Directory that resolved files and any ``.npy`` sidecars
+            must stay confined within. Set automatically for managed
+            generations.
 
     Returns:
         Tuple of (eigenvalues, eigenvectors).
 
     Raises:
-        ValueError: If dimensions are inconsistent or do not match
-            n_samples.
+        ValueError: If dimensions are inconsistent, do not match
+            ``n_samples``, or a managed member/sidecar escapes its root.
     """
     eigenD_path = Path(eigenD_path)
     eigenU_path = Path(eigenU_path)
@@ -167,12 +176,15 @@ def read_eigen_files(
             "Eigen files name different managed generations; use both paths "
             "returned by one write_eigen_files call"
         )
+    generation_root = allowed_root
     stable = _stable_pair_identity(eigenD_path, eigenU_path)
     if stable is not None:
         directory, prefix = stable
         manifest = eigen_manifest_path(directory, prefix)
         if manifest.is_file():
             eigenD_path, eigenU_path = resolve_eigen_generation(directory, prefix)
+            if generation_root is None:
+                generation_root = directory
 
     identity = _member_generation(eigenD_path)
     if sample_digest is not None:
@@ -189,8 +201,10 @@ def read_eigen_files(
                 "Regenerate eigen files for these samples in this order."
             )
 
-    eigenvalues = _read_eigenvalues(eigenD_path)
-    eigenvectors = _read_eigenvectors(eigenU_path)
+    d_root = generation_root or (eigenD_path.parent if identity is not None else None)
+    u_root = generation_root or (eigenU_path.parent if identity is not None else None)
+    eigenvalues = _read_eigenvalues(eigenD_path, allowed_root=d_root)
+    eigenvectors = _read_eigenvectors(eigenU_path, allowed_root=u_root)
 
     n_eval = eigenvalues.shape[0]
     n_rows = eigenvectors.shape[0]
@@ -393,11 +407,13 @@ class EigenGeneration:
             raise ValueError(f"Unsafe eigen suffix: {suffix!r}")
         eigenD_path = self.directory / f"{stem}.eigenD{suffix}"
         eigenU_path = self.directory / f"{stem}.eigenU{suffix}"
-        resolved_dir = self.directory.resolve()
         for candidate in (eigenD_path, eigenU_path):
-            if not candidate.resolve().is_relative_to(resolved_dir):
-                raise ValueError(
-                    f"Eigen member path escapes directory {resolved_dir}: {candidate}"
+            require_path_within_root(candidate, self.directory, what="eigen member")
+            if suffix == ".txt":
+                require_path_within_root(
+                    _npy_cache_path(candidate),
+                    self.directory,
+                    what="eigen member cache",
                 )
         return (eigenD_path, eigenU_path)
 

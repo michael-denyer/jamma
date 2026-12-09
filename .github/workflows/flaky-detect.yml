@@ -35,7 +35,8 @@ concurrency:
 
 jobs:
   rotate-seeds:
-    runs-on: ubuntu-latest
+    name: rotate-seeds
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -44,7 +45,7 @@ jobs:
         # bumping is cheap once the workflow is established.
         seed: [11, 41867, 2718281, 31415926, 1234567890]
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
 
@@ -52,21 +53,25 @@ jobs:
         uses: ./.github/actions/setup-jamma
 
       - name: Run default suite under seed ${{ matrix.seed }}
+        env:
+          RANDOMLY_SEED: ${{ matrix.seed }}
         run: |
           uv run pytest \
-            --randomly-seed=${{ matrix.seed }} \
+            --randomly-seed="$RANDOMLY_SEED" \
             --no-cov \
             -o "addopts=-n 3 --timeout=120 --benchmark-skip -m 'not slow and not tier2'"
 
   flake-summary:
+    name: flake-summary
     needs: rotate-seeds
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: read
       issues: write  # to file a triage issue on flake detection
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
 

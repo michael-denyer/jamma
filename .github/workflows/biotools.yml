@@ -13,12 +13,18 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: biotools-update
+  cancel-in-progress: false
+
 jobs:
   update:
     name: Send docs/biotools.json to bio.tools
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: biotools
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
 

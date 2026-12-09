@@ -83,8 +83,60 @@ def test_setup_jamma_action_exists():
     assert action.exists()
     spec = _load_workflow(action)
     assert spec["runs"]["using"] == "composite"
-    step_names = {step.get("run", "") for step in spec["runs"]["steps"]}
-    assert any("uv sync --locked" in run for run in step_names)
+    steps = spec["runs"]["steps"]
+    step_runs = {step.get("run", "") for step in steps}
+    assert any("uv sync --locked" in run for run in step_runs)
+
+    mkl_step = next(s for s in steps if s.get("name") == "Install MKL ILP64 numpy")
+    mkl_run = mkl_step["run"]
+    assert "docker/requirements-container.txt" in mkl_run
+    assert "docker/requirements-numpy-mkl.txt" in mkl_run
+    assert "--require-hashes" in mkl_run
+
+    compile_steps = [s for s in steps if "Compile" in s.get("name", "")]
+    assert compile_steps
+    for step in compile_steps:
+        assert "uv run --no-sync " in step["run"]
+
+
+def test_ci_mkl_leg_preserves_and_verifies_mkl_backend():
+    ci = _load_workflow(_WORKFLOWS_DIR / "ci.yml")
+    test_job = ci["jobs"]["test"]
+    mkl_legs = [
+        entry
+        for entry in test_job["strategy"]["matrix"]["include"]
+        if entry.get("ilp64_numpy")
+    ]
+    assert len(mkl_legs) == 1
+    assert mkl_legs[0]["expected_blas_backend"] == "MKL-ILP64"
+
+    steps = test_job["steps"]
+    for step in steps:
+        run = step.get("run", "")
+        if "uv run " in run:
+            assert "uv run --no-sync " in run, (
+                f"test job step {step.get('name')!r} must use `uv run --no-sync` "
+                "so uv does not overwrite the MKL ILP64 numpy overlay"
+            )
+    blas_step = next(s for s in steps if s.get("name") == "Verify numpy BLAS config")
+    assert "assert 'mkl'" in blas_step["run"]
+
+
+def test_biotools_concurrency_does_not_collide_with_caller():
+    biotools = _load_workflow(_WORKFLOWS_DIR / "biotools.yml")
+    group = biotools["concurrency"]["group"]
+    assert "github.workflow" not in group
+    assert "biotools-update" in group
+
+
+def test_dependabot_pre_commit_uses_supported_cooldown_keys():
+    dependabot = _load_workflow(_REPO_ROOT / ".github" / "dependabot.yml")
+    pre_commit_entries = [
+        u for u in dependabot["updates"] if u.get("package-ecosystem") == "pre-commit"
+    ]
+    assert len(pre_commit_entries) == 1
+    cooldown = pre_commit_entries[0]["cooldown"]
+    assert cooldown == {"default-days": 7}
 
 
 def test_triage_issue_action_exists():

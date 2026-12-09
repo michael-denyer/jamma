@@ -22,10 +22,10 @@ concurrency:
 jobs:
   kinship-digest:
     name: Kinship digest vs base
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -43,8 +43,8 @@ jobs:
         run: |
           set -euo pipefail
           head_sha=$(git rev-parse HEAD)
-          git fetch origin "${BASE_REF#origin/}" --depth=1 2>/dev/null || true
-          base_sha=$(git rev-parse "${BASE_REF}")
+          git fetch --depth=1 -- origin "${BASE_REF#origin/}" 2>/dev/null || true
+          base_sha=$(git rev-parse --verify --end-of-options "${BASE_REF}")
           echo "head=${head_sha}" >> "$GITHUB_OUTPUT"
           echo "base=${base_sha}" >> "$GITHUB_OUTPUT"
           echo "Comparing ${head_sha} against ${base_sha}"

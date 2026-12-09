@@ -40,6 +40,24 @@ static PyObject *workspace_bytes_tuple(workspace_bytes_t b)
                          (unsigned long long)b.per_thread);
 }
 
+#define MAX_WORKSPACE_THREADS 4096
+
+static int check_workspace_size_overflow(int n_samples, int n_cvt, int n_grid,
+                                         int n_threads)
+{
+    size_t rows_check = (size_t)n_cvt + 2;
+    size_t index_check = ((size_t)n_cvt + 3) * rows_check / 2;
+    size_t largest_factor = index_check > (size_t)n_grid
+        ? index_check : (size_t)n_grid;
+    if ((size_t)n_samples > SIZE_MAX / largest_factor / sizeof(double) / 16 ||
+        (size_t)n_threads > SIZE_MAX / largest_factor /
+            (size_t)n_samples / sizeof(double) / 4) {
+        PyErr_SetString(PyExc_OverflowError, "workspace dimensions overflow size_t");
+        return -1;
+    }
+    return 0;
+}
+
 /* Prices a workspace from the layout its family's creator allocates from,
  * so Python can gate a run before any allocation. */
 static PyObject *workspace_sizes_c(PyObject *self, PyObject *args)
@@ -53,16 +71,8 @@ static PyObject *workspace_sizes_c(PyObject *self, PyObject *args)
         PyErr_SetString(PyExc_ValueError, "invalid workspace sizing dimensions");
         return NULL;
     }
-    size_t rows_check = (size_t)n_cvt + 2;
-    size_t index_check = ((size_t)n_cvt + 3) * rows_check / 2;
-    size_t largest_factor = index_check > (size_t)n_grid
-        ? index_check : (size_t)n_grid;
-    if ((size_t)n_samples > SIZE_MAX / largest_factor / sizeof(double) / 16 ||
-        (size_t)n_threads > SIZE_MAX / largest_factor /
-            (size_t)n_samples / sizeof(double) / 4) {
-        PyErr_SetString(PyExc_OverflowError, "workspace dimensions overflow size_t");
+    if (check_workspace_size_overflow(n_samples, n_cvt, n_grid, n_threads) < 0)
         return NULL;
-    }
     lmm_tests_t tests = lmm_tests(lmm_mode);
     return workspace_bytes_tuple(n_cvt == 1
         ? ncvt1_workspace_bytes(n_samples, n_grid, tests)
@@ -147,9 +157,16 @@ static PyObject *create_workspace_c(PyObject *self, PyObject *args,
                      in.n_samples, in.n_cvt + 1);
         return NULL;
     }
-#ifdef _OPENMP
     if (in.n_threads < 1) in.n_threads = 1;
-#else
+    if (check_workspace_size_overflow(in.n_samples, in.n_cvt, in.n_grid,
+                                      in.n_threads) < 0)
+        return NULL;
+    if (in.n_threads > MAX_WORKSPACE_THREADS) {
+        PyErr_Format(PyExc_ValueError, "n_threads must be <= %d, got %d",
+                     MAX_WORKSPACE_THREADS, in.n_threads);
+        return NULL;
+    }
+#ifndef _OPENMP
     in.n_threads = 1;
 #endif
 

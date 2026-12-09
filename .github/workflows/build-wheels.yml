@@ -16,7 +16,7 @@ jobs:
   release-gate:
     if: github.event_name == 'release'
     name: Verify release tag and CI
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -39,16 +39,72 @@ jobs:
             | python3 -c 'import sys, tomllib; print(tomllib.load(sys.stdin.buffer)["project"]["version"])')
           [[ $GITHUB_REF_NAME == "v$version" ]]
 
-  build_wheels:
-    name: Build ${{ matrix.os }} wheels
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-
+  build_wheels_linux:
+    name: Build Linux wheels
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      sha256: ${{ steps.checksum.outputs.sha256 }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build wheels
+        uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e  # v4.3.5
+        env:
+          # Build for CPython 3.11-3.14 only
+          CIBW_BUILD: "cp311-* cp312-* cp313-* cp314-*"
+          # Skip 32-bit, musllinux, and Windows
+          CIBW_SKIP: "*-win* *-manylinux_i686 *-musllinux*"
+          # Linux: x86_64 only
+          CIBW_ARCHS_LINUX: "x86_64"
+          # Install libgomp and zlib headers (BGEN decoder links -lz) in manylinux_2_28 (AlmaLinux 8, dnf)
+          CIBW_BEFORE_BUILD_LINUX: "dnf install -y libgomp zlib-devel"
+          CIBW_REPAIR_WHEEL_COMMAND_LINUX: "auditwheel repair -w {dest_dir} {wheel}"
+          # Smoke test: import + numerical sanity (catches ABI mismatches)
+          CIBW_TEST_COMMAND: >-
+            python {project}/scripts/smoke_test_c_extension.py &&
+            python {project}/scripts/smoke_test_eigen_extension.py &&
+            python {project}/scripts/smoke_test_jlinalg.py &&
+            python {project}/scripts/smoke_test_matrix_text.py
+          # Install test deps (numpy required for import)
+          CIBW_TEST_REQUIRES: "numpy"
+
+      - name: Verify wheel contents and record checksums
+        id: checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          wheels=(./wheelhouse/*.whl)
+          if [ ${#wheels[@]} -eq 0 ]; then
+            echo "FAIL: no wheels found"
+            exit 1
+          fi
+          for whl in "${wheels[@]}"; do
+            echo "OK: $(basename "$whl")"
+          done
+          (cd wheelhouse && LC_ALL=C sha256sum -- *.whl > SHA256SUMS.linux)
+          digest=$(sha256sum wheelhouse/SHA256SUMS.linux | cut -d' ' -f1)
+          echo "sha256=$digest" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: wheels-ubuntu-24.04
+          path: |
+            ./wheelhouse/*.whl
+            ./wheelhouse/SHA256SUMS.linux
+          if-no-files-found: error
+
+  build_wheels_macos:
+    name: Build macOS wheels
+    runs-on: macos-latest
+    timeout-minutes: 45
+    outputs:
+      sha256: ${{ steps.checksum.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
 
@@ -62,11 +118,6 @@ jobs:
           # macOS: build arm64 only (Intel Mac is EOL)
           CIBW_ARCHS_MACOS: "arm64"
           CIBW_ENVIRONMENT_MACOS: 'MACOSX_DEPLOYMENT_TARGET=14.0'
-          # Linux: x86_64 only
-          CIBW_ARCHS_LINUX: "x86_64"
-          # Install libgomp and zlib headers (BGEN decoder links -lz) in manylinux_2_28 (AlmaLinux 8, dnf)
-          CIBW_BEFORE_BUILD_LINUX: "dnf install -y libgomp zlib-devel"
-          CIBW_REPAIR_WHEEL_COMMAND_LINUX: "auditwheel repair -w {dest_dir} {wheel}"
           CIBW_REPAIR_WHEEL_COMMAND_MACOS: "delocate-wheel --require-archs {delocate_archs} -w {dest_dir} -v {wheel}"
           # Smoke test: import + numerical sanity (catches ABI mismatches)
           CIBW_TEST_COMMAND: >-
@@ -77,9 +128,11 @@ jobs:
           # Install test deps (numpy required for import)
           CIBW_TEST_REQUIRES: "numpy"
 
-      - name: Verify wheel contents
+      - name: Verify wheel contents and record checksums
+        id: checksum
         shell: bash
         run: |
+          set -euo pipefail
           shopt -s nullglob
           wheels=(./wheelhouse/*.whl)
           if [ ${#wheels[@]} -eq 0 ]; then
@@ -89,17 +142,26 @@ jobs:
           for whl in "${wheels[@]}"; do
             echo "OK: $(basename "$whl")"
           done
+          (cd wheelhouse && LC_ALL=C shasum -a 256 -- *.whl > SHA256SUMS.macos)
+          digest=$(shasum -a 256 wheelhouse/SHA256SUMS.macos | cut -d' ' -f1)
+          echo "sha256=$digest" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: wheels-${{ matrix.os }}
-          path: ./wheelhouse/*.whl
+          name: wheels-macos-latest
+          path: |
+            ./wheelhouse/*.whl
+            ./wheelhouse/SHA256SUMS.macos
+          if-no-files-found: error
 
   build_avx2_wheels:
     name: Build AVX2 wheels (Linux x86_64)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      sha256: ${{ steps.checksum.outputs.sha256 }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
 
@@ -121,9 +183,11 @@ jobs:
             python {project}/scripts/smoke_test_matrix_text.py
           CIBW_TEST_REQUIRES: "numpy"
 
-      - name: Verify AVX2 instructions in wheels
+      - name: Verify AVX2 instructions in wheels and record checksums
+        id: checksum
         shell: bash
         run: |
+          set -euo pipefail
           shopt -s nullglob
           wheels=(./wheelhouse/*.whl)
           if [ ${#wheels[@]} -eq 0 ]; then
@@ -156,11 +220,17 @@ jobs:
             echo "OK: AVX2 instructions verified in $(basename "$whl") [_jlinalg]"
             rm -rf "$tmpdir"
           done
+          (cd wheelhouse && LC_ALL=C sha256sum -- *.whl > SHA256SUMS.avx2)
+          digest=$(sha256sum wheelhouse/SHA256SUMS.avx2 | cut -d' ' -f1)
+          echo "sha256=$digest" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: avx2-wheels
-          path: ./wheelhouse/*.whl
+          path: |
+            ./wheelhouse/*.whl
+            ./wheelhouse/SHA256SUMS.avx2
+          if-no-files-found: error
 
   # Attach AVX2 wheels to GitHub Release (NOT uploaded to PyPI — same
   # platform tags as baseline wheels would conflict). Users wanting AVX2
@@ -168,28 +238,46 @@ jobs:
   upload_avx2_release:
     name: Attach AVX2 wheels to release
     needs: [release-gate, build_avx2_wheels]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     if: github.event_name == 'release'
     permissions:
       contents: write # attach tested AVX2 wheels to the release
+      id-token: write # sign build provenance attestations
+      attestations: write # store AVX2 wheel provenance
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: avx2-wheels
           path: avx2-dist
+
+      - name: Verify AVX2 wheel checksums
+        env:
+          EXPECTED_SHA256: ${{ needs.build_avx2_wheels.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          printf '%s  avx2-dist/SHA256SUMS.avx2\n' "$EXPECTED_SHA256" | sha256sum --check
+          (cd avx2-dist && sha256sum --check SHA256SUMS.avx2)
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-path: 'avx2-dist/*.whl'
 
       - name: Upload AVX2 wheels to release
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
           GH_REPO: ${{ github.repository }}
-        run: gh release upload "$RELEASE_TAG" avx2-dist/*.whl --clobber --repo "$GH_REPO"
+        run: gh release upload "$RELEASE_TAG" avx2-dist/*.whl avx2-dist/SHA256SUMS.avx2 --clobber --repo "$GH_REPO"
 
   build_sdist:
     name: Build sdist
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      sha256: ${{ steps.checksum.outputs.sha256 }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
 
@@ -206,15 +294,27 @@ jobs:
       - name: Build sdist
         run: uv build --sdist
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
+      - name: Record sdist checksum
+        id: checksum
+        run: |
+          set -euo pipefail
+          (cd dist && LC_ALL=C sha256sum -- *.tar.gz > SHA256SUMS.sdist)
+          digest=$(sha256sum dist/SHA256SUMS.sdist | cut -d' ' -f1)
+          echo "sha256=$digest" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: sdist
-          path: dist/*.tar.gz
+          path: |
+            dist/*.tar.gz
+            dist/SHA256SUMS.sdist
+          if-no-files-found: error
 
   upload_pypi:
     name: Upload to PyPI
-    needs: [release-gate, build_wheels, build_sdist]
-    runs-on: ubuntu-latest
+    needs: [release-gate, build_wheels_linux, build_wheels_macos, build_sdist]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     if: github.event_name == 'release'
     environment: pypi
     permissions:
@@ -222,20 +322,33 @@ jobs:
       attestations: write # store distribution provenance
       contents: read
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
-          name: wheels-ubuntu-latest
+          name: wheels-ubuntu-24.04
           path: dist
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: wheels-macos-latest
           path: dist
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: sdist
           path: dist
+
+      - name: Verify distribution checksums
+        env:
+          LINUX_SHA256: ${{ needs.build_wheels_linux.outputs.sha256 }}
+          MACOS_SHA256: ${{ needs.build_wheels_macos.outputs.sha256 }}
+          SDIST_SHA256: ${{ needs.build_sdist.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          printf '%s  dist/SHA256SUMS.linux\n' "$LINUX_SHA256" | sha256sum --check
+          printf '%s  dist/SHA256SUMS.macos\n' "$MACOS_SHA256" | sha256sum --check
+          printf '%s  dist/SHA256SUMS.sdist\n' "$SDIST_SHA256" | sha256sum --check
+          (cd dist && sha256sum --check SHA256SUMS.linux SHA256SUMS.macos SHA256SUMS.sdist)
+          rm -f dist/SHA256SUMS.linux dist/SHA256SUMS.macos dist/SHA256SUMS.sdist
 
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
         with:

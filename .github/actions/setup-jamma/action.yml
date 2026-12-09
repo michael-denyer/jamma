@@ -38,21 +38,24 @@ runs:
       if: inputs.ilp64-numpy == 'true'
       shell: bash
       run: |
-        uv run pip install numpy \
-          --index-url https://michael-denyer.github.io/numpy-mkl \
-          --force-reinstall --upgrade
+        uv pip install --no-deps --require-hashes \
+          -r docker/requirements-container.txt
+        uv pip install --no-deps --require-hashes \
+          -r docker/requirements-numpy-mkl.txt \
+          --default-index https://michael-denyer.github.io/numpy-mkl \
+          --reinstall
 
     - name: Compile C extensions
       if: inputs.build-extensions == 'true'
       shell: bash
-      run: uv run python -m jamma.lmm._compile_accel
+      run: uv run --no-sync python -m jamma.lmm._compile_accel
 
     - name: Compile jlinalg extension
       if: inputs.build-extensions == 'true'
       shell: bash
-      run: uv run python -m jamma.jlinalg._compile_jlinalg
+      run: uv run --no-sync python -m jamma.jlinalg._compile_jlinalg
 
     - name: Compile matrix text extension
       if: inputs.build-extensions == 'true'
       shell: bash
-      run: uv run python -m jamma.io._compile_matrix_text
+      run: uv run --no-sync python -m jamma.io._compile_matrix_text

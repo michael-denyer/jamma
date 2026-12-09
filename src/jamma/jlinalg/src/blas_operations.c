@@ -3,6 +3,8 @@
  */
 
 #include <limits.h>
+#include <math.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -93,6 +95,19 @@ static int _info_to_int(long long info, npy_intp N) {
     return (int)info;
 }
 
+static int _validate_lapack_work(double work_query, long long iwork_query, long long *lwork_out,
+                                 long long *liwork_out) {
+    const size_t max_work_elems = (SIZE_MAX / sizeof(double)) / 2;
+    const size_t max_iwork_elems = (SIZE_MAX / sizeof(long long)) / 2;
+    if (!isfinite(work_query) || work_query < 1.0 || work_query >= (double)max_work_elems ||
+        iwork_query < 1 || (size_t)iwork_query > max_iwork_elems) {
+        return 0;
+    }
+    *lwork_out = (long long)work_query + 1; /* +1 for double→integer rounding */
+    *liwork_out = iwork_query;
+    return 1;
+}
+
 int jlinalg_dsyevd_ext(npy_intp N, double *K, npy_intp ldk, double *eigenvalues) {
     if (!blas_has_dsyevd() || !active_backend()->is_ilp64) return JLINALG_EXT_UNAVAILABLE;
 
@@ -131,8 +146,9 @@ int jlinalg_dsyevd_ext(npy_intp N, double *K, npy_intp ldk, double *eigenvalues)
             return (int)info;
         }
 
-        lwork = (long long)work_query + 1; /* +1 for double→integer rounding */
-        liwork = iwork_query;
+        if (!_validate_lapack_work(work_query, iwork_query, &lwork, &liwork)) {
+            return JLINALG_EXT_ALLOC_FAIL;
+        }
         double *work = (double *)malloc((size_t)lwork * sizeof(double));
         long long *iwork = (long long *)malloc((size_t)liwork * sizeof(long long));
         if (!work || !iwork) {
@@ -210,11 +226,14 @@ int jlinalg_dsyevr_ext(npy_intp N, double *K, npy_intp ldk, double *eigenvalues,
             return _info_to_int(info, N);
         }
 
-        lwork = (long long)work_query + 1;
-        liwork = iwork_query;
+        if (!_validate_lapack_work(work_query, iwork_query, &lwork, &liwork) || N < 1 ||
+            (size_t)N > SIZE_MAX / (2 * sizeof(long long)) ||
+            (size_t)N > SIZE_MAX / sizeof(double) / (size_t)N) {
+            return JLINALG_EXT_ALLOC_FAIL;
+        }
         double *work = (double *)malloc((size_t)lwork * sizeof(double));
         long long *iwork = (long long *)malloc((size_t)liwork * sizeof(long long));
-        long long *isuppz = (long long *)malloc((size_t)(2 * N) * sizeof(long long));
+        long long *isuppz = (long long *)malloc((size_t)2 * (size_t)N * sizeof(long long));
         /* Reuse the caller's tightly packed output buffer when possible. */
         int use_output_as_z = (ldz == N && eigenvectors != K);
         double *Z_col = use_output_as_z ? eigenvectors

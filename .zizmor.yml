@@ -32,4 +32,7 @@
 # informational findings such as unnamed jobs. Those are deliberately not
 # gated; run it by hand when tidying workflows.
 
-rules: {}
+rules:
+  # actionlint 1.7.12 rejects GitHub's $/... self-repository syntax.
+  self-repository:
+    disable: true

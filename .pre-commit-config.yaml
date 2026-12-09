@@ -1,6 +1,6 @@
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v5.0.0
+    rev: cef0300fd0fc4d2a87a85fa2093c6b283ea36f4b  # v5.0.0
     hooks:
       - id: check-yaml
       - id: check-merge-conflict
@@ -12,13 +12,13 @@ repos:
         # the existing ones.
         args: [--maxkb=500]
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.15.7
+    rev: e05c5c0818279e5ac248ac9e954431ba58865e61  # v0.15.7
     hooks:
       - id: ruff
         args: [--fix]
       - id: ruff-format
   - repo: https://github.com/pre-commit/mirrors-clang-format
-    rev: v19.1.7
+    rev: f9a52e87b6cdcb01b0a62b8611d9ba9f2dad0067  # v19.1.7
     hooks:
       - id: clang-format
         types_or: [c, c++]
@@ -29,7 +29,7 @@ repos:
   # to remote dispatch had this run locally first (review HIGH finding,
   # commit cbd7127). Includes shellcheck integration for `run:` blocks.
   - repo: https://github.com/rhysd/actionlint
-    rev: v1.7.12
+    rev: 914e7df21a07ef503a81201c76d2b11c789d3fca  # v1.7.12
     hooks:
       - id: actionlint
   # Workflow security audit. Catches privilege escalation paths, SHA-pin
@@ -38,7 +38,7 @@ repos:
   # posture this repo already takes per the user-level CLAUDE.md
   # "CI/CD Hardening".
   - repo: https://github.com/woodruffw/zizmor-pre-commit
-    rev: v1.24.1
+    rev: c7d31dc612dffdd4d3b2f2b88b9660d3ab057ee8  # v1.33.1
     hooks:
       - id: zizmor
         # Default severity, not `--min-severity high`: the pre-existing
@@ -51,7 +51,7 @@ repos:
   # any workflow. Together they reach all shell logic in the repo.
   # shellcheck-py wraps the binary so no Docker daemon is required.
   - repo: https://github.com/shellcheck-py/shellcheck-py
-    rev: v0.11.0.1
+    rev: 745eface02aef23e168a8afb6b5737818efbea95  # v0.11.0.1
     hooks:
       - id: shellcheck
         files: ^scripts/.*\.sh$
@@ -60,7 +60,7 @@ repos:
   # false-positive noise low — flags only obvious dead code, not
   # speculative `_unused` arg parameters.
   - repo: https://github.com/jendrikseipp/vulture
-    rev: v2.16
+    rev: b0f67ba0044693aa9ec0d38fe460590facc98004  # v2.16
     hooks:
       - id: vulture
         args:
@@ -76,7 +76,7 @@ repos:
   # commit. Where refurb and ruff implement the same rule, the decision
   # lives once in [tool.refurb] in pyproject.toml — see the note there.
   - repo: https://github.com/dosisod/refurb
-    rev: v2.3.1
+    rev: 0dbb127465ca9398b6c89c32a7fd86d78ca755c4  # v2.3.1
     hooks:
       - id: refurb
         files: ^src/.*\.py$
@@ -104,7 +104,7 @@ repos:
   # (`prek run` does not reproduce the failure — no GIT_DIR is set — so this
   # has to be checked with a real commit that stages a markdown file.)
   - repo: https://github.com/lycheeverse/lychee
-    rev: lychee-v0.24.2
+    rev: 2bba271688c1abb1503097a064e6c3bc1d1b6a9b  # lychee-v0.24.2
     hooks:
       - id: lychee
         name: lychee (offline link check)
@@ -120,7 +120,7 @@ repos:
   # rule config, and the CI markdown-lint job (.github/workflows/ci.yml)
   # runs the same binary with the same config so the two cannot drift.
   - repo: https://github.com/DavidAnson/markdownlint-cli2
-    rev: v0.18.1
+    rev: d7a4f7cf4914d3bffb9b83bdbc45fd2a00c91ff9  # v0.18.1
     hooks:
       - id: markdownlint-cli2
         files: \.md$
@@ -131,7 +131,7 @@ repos:
   # written. No --diff-base: CI's checkout is shallow and has no
   # origin/master, so the whole file must be clean.
   - repo: https://github.com/mpfaffenberger/vocabguard
-    rev: v0.3.1
+    rev: 12e10bbdfe86921dbe088982fe81621dcb2c6259  # v0.3.1
     hooks:
       - id: vocabguard
         args: [--watchlist, .vocabguard.json]
@@ -154,7 +154,7 @@ repos:
   # Spell checker for code and docs. Shared config in _typos.toml, same
   # consistency rule as lychee/markdownlint/maid.
   - repo: https://github.com/crate-ci/typos
-    rev: v1.45.0
+    rev: 02ea592e44b3a53c302f697cddca7641cd051c3d  # v1.45.0
     hooks:
       - id: typos
   - repo: local

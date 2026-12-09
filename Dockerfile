@@ -1,7 +1,7 @@
 # Reproducible linux/amd64 JAMMA image with MKL-backed ILP64 NumPy.
 # The build-capable stage compiles this checkout's native extensions; the
 # runtime stage remains slim and receives only /usr/local from the builder.
-FROM python:3.12.13-bookworm@sha256:3cd9086bdb30f7c9bc08a3fa621d9842e0d3f6f9291aeb4677e0547817c10b12 AS build
+FROM python:3.15.0-bookworm@sha256:4f531c055767345fb2391f9def4613624805139ffc2d7472af9021935277f4d9 AS build
 
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /app
@@ -62,7 +62,7 @@ omp = sorted({l.split()[-1] for l in maps if ('libiomp' in l or 'libgomp' in l) 
 assert len(omp) == 1, f'Expected one OpenMP runtime, got: {omp}'; \
 print(f'OpenMP runtime: {omp[0]}')"
 
-FROM python:3.12.13-slim-bookworm@sha256:4766d8b510c428e595d74b9cc5bbb2fae8e26316fffb4adc89908d79aacd58a2
+FROM python:3.15.0-slim-bookworm@sha256:0e019bbdfb5d9874cb2389f1c2884b64aa2ac97c99960b5bc521cef978c0617d
 
 COPY --from=build /usr/local /usr/local
 

@@ -18,7 +18,7 @@ repos:
         args: [--fix]
       - id: ruff-format
   - repo: https://github.com/pre-commit/mirrors-clang-format
-    rev: f9a52e87b6cdcb01b0a62b8611d9ba9f2dad0067  # v19.1.7
+    rev: ce4bd7270237e95464b37d808b942f02785192c4  # v23.1.5
     hooks:
       - id: clang-format
         types_or: [c, c++]

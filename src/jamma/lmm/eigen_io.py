@@ -334,6 +334,20 @@ WHOLE_GENOME = None
 Partition = str | None
 
 
+def _validate_path_token(value: str, label: str) -> str:
+    """Reject path separators, parent traversal, and NUL bytes in filename tokens."""
+    if (
+        not value
+        or value in {".", ".."}
+        or "/" in value
+        or "\\" in value
+        or "\x00" in value
+        or ".." in value
+    ):
+        raise ValueError(f"Unsafe {label}: {value!r}")
+    return value
+
+
 @dataclass(frozen=True)
 class EigenGeneration:
     """One immutable set of eigenpair members, one pair per partition.
@@ -349,6 +363,9 @@ class EigenGeneration:
     prefix: str
     generation: str = field(default_factory=lambda: uuid.uuid4().hex)
 
+    def __post_init__(self) -> None:
+        _validate_path_token(self.generation, "eigen generation")
+
     @classmethod
     def committed(
         cls, manifest: Mapping[str, object], directory: Path, prefix: str, source: Path
@@ -356,7 +373,7 @@ class EigenGeneration:
         """The generation a parsed manifest commits to.
 
         Raises:
-            ValueError: If the manifest names no generation.
+            ValueError: If the manifest names no generation or an unsafe token.
         """
         generation = manifest.get("generation")
         if not isinstance(generation, str) or not generation:
@@ -365,13 +382,24 @@ class EigenGeneration:
 
     def member_paths(self, partition: Partition, suffix: str) -> tuple[Path, Path]:
         """``(eigenD, eigenU)`` paths of one partition's member pair."""
+        _validate_path_token(self.generation, "eigen generation")
         stem = f"{self.prefix}{_GENERATION_MARK}{self.generation}"
         if partition is not WHOLE_GENOME:
+            _validate_path_token(partition, "eigen partition")
             stem = f"{stem}.loco.chr{partition}"
-        return (
-            self.directory / f"{stem}.eigenD{suffix}",
-            self.directory / f"{stem}.eigenU{suffix}",
-        )
+        if suffix and (
+            "/" in suffix or "\\" in suffix or "\x00" in suffix or ".." in suffix
+        ):
+            raise ValueError(f"Unsafe eigen suffix: {suffix!r}")
+        eigenD_path = self.directory / f"{stem}.eigenD{suffix}"
+        eigenU_path = self.directory / f"{stem}.eigenU{suffix}"
+        resolved_dir = self.directory.resolve()
+        for candidate in (eigenD_path, eigenU_path):
+            if not candidate.resolve().is_relative_to(resolved_dir):
+                raise ValueError(
+                    f"Eigen member path escapes directory {resolved_dir}: {candidate}"
+                )
+        return (eigenD_path, eigenU_path)
 
     def write_member(
         self,
@@ -409,10 +437,10 @@ class EigenGeneration:
                 raise ValueError(f"Unsafe or malformed member record in {source}")
             names = (record.get("eigenD"), record.get("eigenU"))
             suffix = Path(names[0]).suffix if isinstance(names[0], str) else ""
+            if suffix not in {".npy", ".txt"}:
+                raise ValueError(f"Unsafe or malformed member record in {source}")
             expected = self.member_paths(partition, suffix)
-            if suffix not in {".npy", ".txt"} or names != tuple(
-                p.name for p in expected
-            ):
+            if names != tuple(p.name for p in expected):
                 raise ValueError(f"Unsafe or malformed member record in {source}")
             resolved[partition] = expected
         return resolved

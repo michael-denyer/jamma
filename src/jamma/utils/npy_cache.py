@@ -172,7 +172,7 @@ def load_npy_cache(
     binary-only write can leave the ``.npy`` as the sole copy.
     """
     try:
-        loaded = np.load(npy_path, mmap_mode=mmap_mode)
+        loaded = np.load(npy_path, mmap_mode=mmap_mode, allow_pickle=False)
         if not isinstance(loaded, np.ndarray):
             close = getattr(loaded, "close", None)
             if callable(close):
@@ -212,7 +212,7 @@ def read_array_artifact(
     path = Path(path)
     if path.suffix == ".npy":
         logger.info(f"Reading {what} from {path}")
-        return check(np.load(path, mmap_mode=mmap_mode), path)
+        return check(np.load(path, mmap_mode=mmap_mode, allow_pickle=False), path)
 
     read_path, npy_path = _array_cache_paths(path)
     if read_path != npy_path:

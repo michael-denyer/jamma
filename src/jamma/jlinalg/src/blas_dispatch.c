@@ -307,7 +307,8 @@ static int scan_dir_for_blas_candidate(const char *dirpath, blas_candidate_t *c)
         if (!strstr(entry->d_name, ".so") && !strstr(entry->d_name, ".dylib")) continue;
 
         char fullpath[4096];
-        snprintf(fullpath, sizeof(fullpath), "%s/%s", dirpath, entry->d_name);
+        int path_len = snprintf(fullpath, sizeof(fullpath), "%s/%s", dirpath, entry->d_name);
+        if (path_len < 0 || (size_t)path_len >= sizeof(fullpath)) continue;
 
         if (dbg) fprintf(stderr, "jlinalg_dispatch:   trying dlopen: %s\n", fullpath);
         void *handle = dlopen(fullpath, RTLD_LAZY | RTLD_GLOBAL);
@@ -590,7 +591,8 @@ static int _visit_pip_mkl_dir(const char *kind, const char *dirpath, blas_candid
             if (!strstr(entry->d_name, ".so") && !strstr(entry->d_name, ".dylib")) continue;
 
             char fullpath[4096];
-            snprintf(fullpath, sizeof(fullpath), "%s/%s", dirpath, entry->d_name);
+            int path_len = snprintf(fullpath, sizeof(fullpath), "%s/%s", dirpath, entry->d_name);
+            if (path_len < 0 || (size_t)path_len >= sizeof(fullpath)) continue;
             if (dbg) fprintf(stderr, "jlinalg_dispatch: pip-mkl -- dlopen %s\n", fullpath);
 
             void *h = dlopen(fullpath, RTLD_LAZY | RTLD_GLOBAL);

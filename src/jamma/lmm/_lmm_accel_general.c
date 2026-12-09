@@ -280,6 +280,24 @@ static int init_general_grid(
     return 0;
 }
 
+static double *alloc_thread_doubles(int n_threads, size_t per_thread)
+{
+    if (n_threads < 1 || per_thread == 0) {
+        PyErr_SetString(PyExc_ValueError, "invalid thread buffer dimensions");
+        return NULL;
+    }
+    if ((size_t)n_threads > SIZE_MAX / per_thread ||
+        (size_t)n_threads * per_thread > SIZE_MAX / sizeof(double)) {
+        PyErr_SetString(PyExc_OverflowError,
+                        "thread buffer dimensions overflow size_t");
+        return NULL;
+    }
+    double *buf = (double *)malloc(
+        (size_t)n_threads * per_thread * sizeof(double));
+    if (!buf) PyErr_NoMemory();
+    return buf;
+}
+
 /* Fill a calloc'd general workspace whose table build_pab_table already built:
  * eigenvalues, uab_inv, UtW (transposed), Uty, per-thread scratch, the
  * lambda grid and invariant sums the layout asks for, and the beta/REML
@@ -328,24 +346,20 @@ static int init_fused_general_workspace(lmm_workspace_general_t *ws,
     /* Allocate per-thread scratch: n_var * n_samples per thread */
     int actual_threads = in->n_threads;
     ws->actual_threads = actual_threads;
-    ws->scratch_flat = (double *)malloc(
-        (size_t)actual_threads * layout->scratch * sizeof(double));
-    if (!ws->scratch_flat) { PyErr_NoMemory(); return -1; }
+    ws->scratch_flat = alloc_thread_doubles(actual_threads, layout->scratch);
+    if (!ws->scratch_flat) return -1;
 
     /* Per-thread heap buffers for Pab recursion (avoids stack overflow) */
     int pab_size = n_rows * n_index;
     ws->pab_size = pab_size;
-    ws->pab_per_thread = (double *)malloc(
-        (size_t)actual_threads * layout->pab * sizeof(double));
-    if (!ws->pab_per_thread) { PyErr_NoMemory(); return -1; }
+    ws->pab_per_thread = alloc_thread_doubles(actual_threads, layout->pab);
+    if (!ws->pab_per_thread) return -1;
     if (layout->dpab) {
-        ws->dpab_per_thread = (double *)malloc(
-            (size_t)actual_threads * layout->dpab * sizeof(double));
-        if (!ws->dpab_per_thread) { PyErr_NoMemory(); return -1; }
+        ws->dpab_per_thread = alloc_thread_doubles(actual_threads, layout->dpab);
+        if (!ws->dpab_per_thread) return -1;
     }
-    ws->row0_per_thread = (double *)malloc(
-        (size_t)actual_threads * layout->row0 * sizeof(double));
-    if (!ws->row0_per_thread) { PyErr_NoMemory(); return -1; }
+    ws->row0_per_thread = alloc_thread_doubles(actual_threads, layout->row0);
+    if (!ws->row0_per_thread) return -1;
 
     /* Compute df, reml_const, beta params */
     int df = ws->table.df;

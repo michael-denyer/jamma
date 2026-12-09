@@ -240,7 +240,7 @@ def _member_complete(path: Path) -> bool:
     if path.suffix != ".npy":
         return path.stat().st_size > 0
     try:
-        np.load(path, mmap_mode="r")
+        np.load(path, mmap_mode="r", allow_pickle=False)
     except (OSError, ValueError, EOFError):
         return False
     return True

@@ -306,6 +306,9 @@ PyObject *decode_bgen_probabilities_c(PyObject *self, PyObject *args,
         PyErr_NoMemory();
         goto done;
     }
+    const uint64_t layout_cap = (uint64_t)10 + (uint64_t)9 * (uint64_t)n;
+    const uint64_t max_allowed =
+        layout_cap < (uint64_t)UINT32_MAX ? layout_cap : (uint64_t)UINT32_MAX;
     int64_t max_inflated = 0;
     for (Py_ssize_t j = 0; j < k; j++) {
         if (PyObject_GetBuffer(PyTuple_GET_ITEM(buffers, j), &views[j],
@@ -319,7 +322,10 @@ PyObject *decode_bgen_probabilities_c(PyObject *self, PyObject *args,
                                 "uncompressed_lengths must be in 0..2**32-1");
                 goto done;
             }
-            if (inflated[j] > max_inflated) max_inflated = inflated[j];
+            if ((uint64_t)inflated[j] <= max_allowed &&
+                inflated[j] > max_inflated) {
+                max_inflated = inflated[j];
+            }
         }
     }
 
@@ -356,6 +362,10 @@ PyObject *decode_bgen_probabilities_c(PyObject *self, PyObject *args,
         const uint8_t *raw = (const uint8_t *)views[j].buf;
         size_t len = (size_t)views[j].len;
         if (zlib_input) {
+            if ((uint64_t)inflated[j] > max_allowed) {
+                status[j] = BGEN_SIZE;
+                continue;
+            }
 #ifdef _OPENMP
             uint8_t *dst = scratch[omp_get_thread_num()];
 #else

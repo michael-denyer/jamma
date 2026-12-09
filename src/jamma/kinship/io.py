@@ -143,6 +143,20 @@ def write_kinship_matrix(
         return npy_path
 
 
+def _validate_path_token(value: str, label: str) -> str:
+    """Reject path separators, parent traversal, and NUL bytes in filename tokens."""
+    if (
+        not value
+        or value in {".", ".."}
+        or "/" in value
+        or "\\" in value
+        or "\x00" in value
+        or ".." in value
+    ):
+        raise ValueError(f"Unsafe {label}: {value!r}")
+    return value
+
+
 def write_loco_kinship_matrices(
     loco_kinships: Iterable[tuple[str, np.ndarray]],
     output_dir: Path,
@@ -184,10 +198,17 @@ def write_loco_kinship_matrices(
     """
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
+    resolved_output_dir = output_dir.resolve()
     written: list[Path] = []
 
     for chr_name, K in loco_kinships:
+        _validate_path_token(chr_name, "chromosome name")
         base_path = output_dir / f"{prefix}.loco.cXX.chr{chr_name}.txt"
+        if not base_path.resolve().is_relative_to(resolved_output_dir):
+            raise ValueError(
+                f"LOCO kinship path escapes output directory {resolved_output_dir}: "
+                f"{base_path}"
+            )
         if not legacy_text:
             K = np.ascontiguousarray(K)
         kinship_path = write_kinship_matrix(K, base_path, legacy_text=legacy_text)

@@ -66,14 +66,34 @@ def _zstd_module() -> ModuleType | None:
     return None
 
 
-def _require_zstd() -> Callable[[bytes], bytes]:
+def _require_zstd() -> Callable[[bytes | memoryview, int], bytes]:
     module = _zstd_module()
     if module is None:
         raise BgenDependencyError(
             "this BGEN file is zstd-compressed, which needs the zstd module: "
             "install jamma[zstd] (backports.zstd) on Python < 3.14"
         )
-    return module.decompress
+    decompressor_cls = module.ZstdDecompressor
+
+    def inflate(data: bytes | memoryview, max_bytes: int) -> bytes:
+        """Stream-decompress zstd with a hard upper bound on output bytes."""
+        chunks: list[bytes] = []
+        total = 0
+        remaining: bytes | memoryview = data
+        while remaining:
+            limit = max_bytes - total
+            decompressor = decompressor_cls()
+            chunk = decompressor.decompress(remaining, max_length=limit)
+            chunks.append(chunk)
+            total += len(chunk)
+            if total >= max_bytes:
+                return chunks[0] if len(chunks) == 1 else b"".join(chunks)
+            if not decompressor.eof:
+                raise ValueError("truncated zstd frame")
+            remaining = decompressor.unused_data
+        return chunks[0] if len(chunks) == 1 else b"".join(chunks)
+
+    return inflate
 
 
 @dataclass(frozen=True, slots=True)
@@ -409,7 +429,7 @@ class BgenReader:
         self._header = header
         self._index = index
         self._n_threads = n_threads
-        self._inflate: Callable[[bytes], bytes] | None = (
+        self._inflate: Callable[[bytes | memoryview, int], bytes] | None = (
             _require_zstd() if header.compression == 2 else None
         )
 
@@ -494,7 +514,7 @@ class BgenReader:
                 zip(payloads, lengths, strict=True)
             ):
                 try:
-                    decompressed = self._inflate(raw_payload)
+                    decompressed = self._inflate(raw_payload, inflated + 1)
                 except Exception as exc:
                     raise BgenFormatError(
                         f"{self._bgen}: variant {self._describe(int(columns[i]))}: "

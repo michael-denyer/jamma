@@ -124,6 +124,7 @@ def test_replacing_a_comment_with_a_new_one_fails(tmp_path):
     "line",
     [
         "x: int = f()  # type: ignore[assignment]",
+        "x: int = f()  # ty: ignore[invalid-assignment]",
         "import os  # noqa: F401",
         "def f(): pass  # pragma: no cover",
         'flag = "-O3"  # allow-compile-flag-literal: build backend',

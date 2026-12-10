@@ -12,7 +12,7 @@ import math
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Literal, cast
+from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
     from jamma.lmm.assoc_output import AssocResult
@@ -31,7 +31,7 @@ def parse_lmm_mode(value: int) -> LmmMode:
         raise ValueError(
             f"lmm_mode must be 1 (Wald), 2 (LRT), 3 (Score), or 4 (All), got {value}"
         )
-    return cast(LmmMode, value)
+    return value
 
 
 @dataclass(frozen=True, slots=True)

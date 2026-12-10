@@ -20,7 +20,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
@@ -36,7 +36,7 @@ _ROOT = Path(__file__).resolve().parents[1]
 
 
 @contextmanager
-def process_writer() -> Iterator[None]:
+def process_writer() -> Generator[None, None, None]:
     """Select the fallback without changing numerical work or format semantics."""
     with patch.object(matrix_writer, "native_formatter", return_value=None):
         yield

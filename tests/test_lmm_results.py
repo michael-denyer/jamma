@@ -9,6 +9,8 @@ own kernel and offset.
 
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 import pytest
 
@@ -98,7 +100,7 @@ def test_output_path_streaming_matches_inmemory(lmm_mode, tmp_path):
     """Streaming via output_path produces identical results to in-memory."""
     genotypes, phenotypes, kinship, snp_info = make_runner_synthetic_data()
 
-    common_kwargs = {
+    common_kwargs: dict[str, Any] = {
         "genotypes": genotypes,
         "phenotypes": phenotypes,
         "snp_info": snp_info,

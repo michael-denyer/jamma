@@ -226,9 +226,9 @@ print(f"Will fit: {fits(quote.total_peak_gb, available_ram_gb())}")
 
 ### Type Safety
 
-Full type annotations throughout, so IDE autocomplete works. [pyrefly](https://pyrefly.org)
+Full type annotations throughout, so IDE autocomplete works. [ty](https://docs.astral.sh/ty/)
 type-checks `src`, `tests`, and `scripts` on every commit and in CI, and the gate is
-absolute: the project sits at zero errors with no baseline file to hide behind.
+absolute: the project sits at zero diagnostics with no baseline file to hide behind.
 
 ---
 

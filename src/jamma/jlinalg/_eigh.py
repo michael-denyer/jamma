@@ -89,7 +89,7 @@ def native_wrapper(native_eigh: Callable[..., object]) -> EighBackend:
         k: np.ndarray, inplace: bool = False, driver: Driver = "auto"
     ) -> tuple[np.ndarray, np.ndarray, EighStatus]:
         result = native_eigh(k, inplace=inplace, driver=driver)
-        eigenvalues, eigenvectors, driver_used = result  # type: ignore[misc]
+        eigenvalues, eigenvectors, driver_used = result  # ty: ignore[not-iterable]
         return (
             eigenvalues,
             eigenvectors,

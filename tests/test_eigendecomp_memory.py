@@ -1,6 +1,7 @@
 """Tests for eigendecomposition memory pre-flight check."""
 
 from array import array
+from typing import Any
 
 import numpy as np
 import pytest
@@ -184,7 +185,7 @@ class TestPlanEigenDriver:
         assert plan.required_gb == pytest.approx(dsyevr_peak_gb(self.N))
 
     def test_pure_function_is_deterministic(self):
-        args = {
+        args: dict[str, Any] = {
             "has_dsyevd": True,
             "has_dsyevr": True,
             "forced_numpy": False,

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -64,7 +65,7 @@ MISSING = Path("/nonexistent/p15/study")
 @pytest.mark.tier0
 def test_mode_outside_1_2_is_rejected() -> None:
     with pytest.raises(ValueError, match="invalid kinship mode 3"):
-        compute_kinship(PipelineConfig(bfile=MISSING), 3)  # type: ignore[arg-type]
+        compute_kinship(PipelineConfig(bfile=MISSING), 3)  # ty: ignore[invalid-argument-type]
 
 
 @pytest.mark.tier0
@@ -474,7 +475,7 @@ class TestEarlySampleFiltering:
         )
         n_valid = _N_SAMPLES - len(_NAN_INDICES)
 
-        common_kwargs = {
+        common_kwargs: dict[str, Any] = {
             "bfile": bfile,
             "lmm_mode": 1,
             "check_memory": False,

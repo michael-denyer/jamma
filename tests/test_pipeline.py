@@ -337,7 +337,7 @@ def test_pipeline_loco_prices_and_threads_one_plan(tmp_path: Path, monkeypatch):
     seen: dict = {}
     real_run_loco = jamma.pipeline.run_loco
 
-    def _spy(run, output_path):  # type: ignore[no-untyped-def]
+    def _spy(run, output_path):
         seen["execution"] = run.execution
         return real_run_loco(run, output_path)
 

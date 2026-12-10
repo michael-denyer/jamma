@@ -20,7 +20,7 @@ from jamma.pipeline_plan import (
 pytestmark = pytest.mark.tier0
 
 
-def _execution():  # type: ignore[no-untyped-def]
+def _execution():
     return plan_association(
         10,
         20,
@@ -103,7 +103,7 @@ def test_loco_plan_owns_lmm_and_loco_configuration(tmp_path: Path) -> None:
     assert plan.loco.kinship_output_dir == tmp_path
 
 
-def _subset_execution():  # type: ignore[no-untyped-def]
+def _subset_execution():
     return plan_association(
         10,
         20,

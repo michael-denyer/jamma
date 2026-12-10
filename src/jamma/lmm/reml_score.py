@@ -140,13 +140,14 @@ def _refine_reml_optima(
         x = result[indices]
         low = coarse_a[indices]
         high = coarse_b[indices]
-        delta = np.minimum.reduce(
+        delta = np.min(
             (
                 np.full_like(x, _SCORE_PROBE_DELTA),
                 0.25 * (high - low),
                 0.5 * (x - low),
                 0.5 * (high - x),
-            )
+            ),
+            axis=0,
         )
         score = score_at(x, indices)
         score_minus = score_at(x - delta, indices)

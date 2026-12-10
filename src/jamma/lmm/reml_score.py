@@ -11,7 +11,7 @@ from collections.abc import Callable
 
 import numpy as np
 
-from jamma.lmm.pab import build_index_table, calc_pab, guard_p_yy
+from jamma.lmm.pab import build_index_table, calc_iab, calc_pab, guard_p_yy
 from jamma.lmm.uab import _fill_pab_recursion
 
 _SCORE_PROBE_DELTA = 1e-3
@@ -96,9 +96,10 @@ def null_reml_dev2(
         return second[cell] / value - (first[cell] / value) ** 2
 
     table = build_index_table(n_cvt)
+    iab = calc_iab(n_cvt, Uab)
     logdet_hiw_dev2 = 0.0
     for cell in table.logdet_diag_indices[:n_cvt]:
-        if not pab[cell] > 0.0:
+        if not (pab[cell] > 0.0 and iab[cell] > 0.0):
             return float("nan")
         logdet_hiw_dev2 += log_dev2(cell, pab[cell])
     yy = (n_cvt, table.idx_yy)

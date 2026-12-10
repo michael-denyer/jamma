@@ -24,8 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   log-likelihood. The difference stencil it replaces returned rounding noise
   when the null lambda sat on its lower bound, so `se(pve)` could be wrong or
   missing: on one 97-sample test study it reported 0.0166 where the value is
-  0.4645. Away from the bound it moves by about 1e-5 relative. `pve` is
-  unchanged.
+  0.4645. Away from the bound it moved by less than 1e-5 relative in the cases
+  measured. `pve` is unchanged.
 
 ## [8.2.6] - 2026-12-09
 

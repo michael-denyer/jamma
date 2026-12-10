@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import platform
 import struct
 import subprocess
@@ -66,6 +67,7 @@ def _header() -> dict[str, Any]:
         "numpy_version": np.__version__,
         "platform": platform.platform(),
         "machine": platform.machine(),
+        "mkl_cbwr": os.environ.get("MKL_CBWR"),
         "sha": sha,
     }
 
@@ -79,12 +81,12 @@ def _diff(path_a: Path, path_b: Path) -> int:
     header_a, digests_a = _load(path_a)
     header_b, digests_b = _load(path_b)
 
-    for field in ("blas_backend", "platform"):
+    for field in ("blas_backend", "platform", "mkl_cbwr"):
         if header_a.get(field) != header_b.get(field):
             print(
                 f"ERROR: {field} differs between runs "
                 f"({header_a.get(field)!r} vs {header_b.get(field)!r}); "
-                "a digest comparison across backends or platforms is meaningless.",
+                f"a digest comparison across {field} values is meaningless.",
                 file=sys.stderr,
             )
             return 2

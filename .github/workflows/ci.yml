@@ -110,24 +110,24 @@ jobs:
       - name: Ruff format check
         run: uv run ruff format --check .
 
-      # Static type check. The project is at zero pyrefly errors, so this
-      # gate is absolute: any error fails the build. Reads .pyi stubs (no
+      # Static type check. The project is at zero ty diagnostics, so this
+      # gate is absolute: any one fails the build. Reads .pyi stubs (no
       # compiled C extension needed), so it runs in the lint job without a
-      # build step. Config is in [tool.pyrefly] (pyproject.toml). Split out
+      # build step. Config is in [tool.ty] (pyproject.toml). Split out
       # from `prek run` below (which also runs it) so a failure report names
       # the type checker explicitly, mirroring the ruff steps.
-      - name: Pyrefly type check
-        run: uv run pyrefly check
+      - name: ty type check
+        run: uv run ty check
 
       # The step above checks against the default interpreter's numpy stubs.
       # numpy 2.5 dropped Python 3.11, so the floor resolves numpy 2.4 with
       # different stubs, and an error can exist only there (#574). A separate
       # environment keeps the default .venv for the steps below; it lives
       # outside the checkout so the prek file globs never lint its contents.
-      - name: Pyrefly type check (Python 3.11 floor)
+      - name: ty type check (Python 3.11 floor)
         env:
           UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/venv-py311
-        run: uv run --python 3.11 pyrefly check
+        run: uv run --python 3.11 ty check
 
       - name: Lint and format check
         run: prek run --all-files
@@ -179,6 +179,7 @@ jobs:
       - name: Verify numpy BLAS config
         if: matrix.ilp64_numpy
         run: |
+          lscpu | grep "Model name"
           uv run --no-sync python -c "
           import numpy as np
           cfg = np.show_config('dicts')

@@ -20,6 +20,7 @@ import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -44,7 +45,7 @@ from tests import fixture_paths  # noqa: E402
 from tests.builders import read_plink_genotypes  # noqa: E402
 from tests.reference.kinship import compute_centered_kinship  # noqa: E402
 
-RUNNER_CONFIG_KWARGS = {
+RUNNER_CONFIG_KWARGS: dict[str, Any] = {
     "n_grid": 50,
     "n_refine": 20,
     "show_progress": False,

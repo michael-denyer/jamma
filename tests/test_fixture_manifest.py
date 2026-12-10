@@ -35,7 +35,7 @@ def _load_checker():
 
     Same sys.path dance as tests/test_check_c_extension_freshness.py, rather
     than spec_from_file_location, so the module's attributes stay visible to
-    the type checker (``scripts`` is on pyrefly's search-path).
+    the type checker (``scripts`` is on ty's import roots).
     """
     sys.path.insert(0, str(_SCRIPT_DIR))
     try:

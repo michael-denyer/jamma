@@ -116,7 +116,7 @@ class TestPipelineConfig:
         )
 
         with pytest.raises(FrozenInstanceError):
-            config.output_prefix = "../escaped"  # type: ignore[misc]
+            config.output_prefix = "../escaped"  # ty: ignore[invalid-assignment]
 
         assert config.log_path == Path("safe/result.log.txt")
 
@@ -423,7 +423,7 @@ class TestPipelineConfigGridResolution:
 def test_pipeline_config_backend_validation() -> None:
     """PipelineConfig raises ValueError for invalid backend value."""
     with pytest.raises(ValueError, match="backend must be"):
-        PipelineConfig(bfile=Path("dummy"), backend="invalid")  # type: ignore[bad-argument-type]
+        PipelineConfig(bfile=Path("dummy"), backend="invalid")  # ty: ignore[invalid-argument-type]
 
 
 @pytest.mark.tier1
@@ -458,14 +458,14 @@ class TestMultiPhenotypeConfig:
             ):
                 PipelineConfig(
                     bfile=Path("test"),
-                    phenotype_columns=bad,  # type: ignore[bad-argument-type]
+                    phenotype_columns=bad,  # ty: ignore[invalid-argument-type]
                 )
 
     def test_numpy_integer_phenotype_columns_accepted(self) -> None:
         """np.int64 indices normalize to plain int rather than being rejected."""
         config = PipelineConfig(
             bfile=Path("test"),
-            phenotype_columns=np.array([1, 2], dtype=np.int64),  # type: ignore[bad-argument-type]
+            phenotype_columns=np.array([1, 2], dtype=np.int64),  # ty: ignore[invalid-argument-type]
         )
         assert config.phenotype_columns == (1, 2)
         assert all(type(col) is int for col in config.phenotype_columns)

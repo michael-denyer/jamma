@@ -309,7 +309,7 @@ def _yaml_findings(lines: list[str]) -> Iterator[tuple[int, str]]:
     scalars = {t.end_mark.index: t for t in tokens if isinstance(t, ScalarToken)}
     runs = []
     for node, shell in _workflow_runs(yaml.compose(source, Loader=yaml.BaseLoader)):
-        value = scalars[node.end_mark.index]
+        value = scalars[node.end_mark.index]  # ty: ignore[missing-union-attribute]
         runs.append((value, shell))
         start, end = value.start_mark.index, value.end_mark.index
         masked[start:end] = re.sub(r"[^\n]", " ", source[start:end])

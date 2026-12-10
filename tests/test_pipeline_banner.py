@@ -70,7 +70,7 @@ class TestFormatPipelineBanner:
                 blas="mkl",
                 eigen_driver="DSYEVD",
                 c_ext=False,
-                some_extra_param=4,  # type: ignore[unexpected-keyword]
+                some_extra_param=4,  # ty: ignore[unknown-argument]
             )
 
     def test_jlinalg_backend_appended_when_given(self) -> None:

@@ -216,7 +216,9 @@ from jamma.lmm.association_plan import plan_association
 
 # Before starting a big job
 quote = plan_association(
-    200_000, 95_000, backend="numpy-streaming",
+    200_000,
+    95_000,
+    backend="numpy-streaming",
     genotype_encoding=GenotypeEncoding.HARD_CALLS,
 ).price(eigen=None)
 print(f"Peak: {quote.total_peak_gb:.1f}GB")
@@ -265,6 +267,7 @@ def run_lmm_association_numpy(
     max_chunk_size: int | None = None,
 ) -> LmmRunResult: ...
 
+
 # Dataclasses for structured returns
 @dataclass
 class AssocResult:
@@ -277,12 +280,12 @@ class AssocResult:
     af: float
     beta: float = float("nan")
     se: float = float("nan")
-    logl_H1: float | None = None   # Wald/LRT/All
-    l_remle: float | None = None    # Wald/All
-    p_wald: float | None = None     # Wald/All
-    p_score: float | None = None    # Score/All
-    l_mle: float | None = None      # LRT/All
-    p_lrt: float | None = None      # LRT/All
+    logl_H1: float | None = None  # Wald/LRT/All
+    l_remle: float | None = None  # Wald/All
+    p_wald: float | None = None  # Wald/All
+    p_score: float | None = None  # Score/All
+    l_mle: float | None = None  # LRT/All
+    p_lrt: float | None = None  # LRT/All
 ```
 
 ### Testing Philosophy
@@ -318,7 +321,9 @@ Every long-running operation can be monitored:
 ```python
 # Progress logging (streaming runners)
 results = run_lmm_association_numpy_streaming(
-    dataset, phenotypes, kinship,
+    dataset,
+    phenotypes,
+    kinship,
     config=LmmConfig(show_progress=True),  # Progress bar + RSS logging
 )
 
@@ -328,9 +333,9 @@ from jamma.genotype.dataset import GenotypeEncoding
 from jamma.lmm.association_plan import plan_association
 
 require(
-    plan_association(
-        n_samples, n_snps, genotype_encoding=GenotypeEncoding.HARD_CALLS
-    ).price(eigen=None).association_gb,
+    plan_association(n_samples, n_snps, genotype_encoding=GenotypeEncoding.HARD_CALLS)
+    .price(eigen=None)
+    .association_gb,
     available_ram_gb(),
     "LMM",
 )

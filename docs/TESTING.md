@@ -108,6 +108,7 @@ per-class, or module-level:
 
 ```python
 import pytest
+
 pytestmark = pytest.mark.tier0
 ```
 
@@ -290,6 +291,7 @@ returns `None` otherwise:
 
 ```python
 from tests.support import require_fixture
+
 
 def test_something():
     require_fixture(MOUSE_BFILE.with_suffix(".bed"), MOUSE_KINSHIP)
@@ -643,6 +645,7 @@ Live in [`tests/test_hypothesis.py`](../tests/test_hypothesis.py):
 
 ```python
 from hypothesis import given, strategies as st
+
 
 @given(st.integers(min_value=10, max_value=100))
 def test_kinship_symmetry(n_samples): ...

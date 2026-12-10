@@ -617,8 +617,8 @@ run_result = run_lmm_association_numpy(
     config=LmmConfig(lmm_mode=1),  # 1=Wald, 2=LRT, 3=Score, 4=All
 )
 results = run_result.associations  # list[AssocResult]
-pve = run_result.pve               # heritability estimate
-pve_se = run_result.pve_se         # SE of PVE via delta method (None if flat likelihood)
+pve = run_result.pve  # heritability estimate
+pve_se = run_result.pve_se  # SE of PVE via delta method (None if flat likelihood)
 ```
 
 Passing pre-computed `eigenvalues`/`eigenvectors` instead of `kinship` is still
@@ -692,9 +692,10 @@ Install numpy-mkl using the commands in [Linux / Windows](#linux--windows) above
 
 ```python
 import numpy as np
+
 cfg = np.show_config(mode="dicts")
 blas = cfg["Build Dependencies"]["blas"]
-print(f"BLAS: {blas['name']}")           # Should show: mkl
+print(f"BLAS: {blas['name']}")  # Should show: mkl
 print(f"Symbol suffix: {blas.get('symbol suffix', 'none')}")  # Should show: _64
 ```
 
@@ -982,7 +983,9 @@ from jamma.lmm.association_plan import plan_association
 # The quote the pipeline preflight gates on. plan_association reads the
 # machine once to size its chunks; price() itself is pure.
 plan = plan_association(
-    200_000, 95_000, backend="numpy-streaming",
+    200_000,
+    95_000,
+    backend="numpy-streaming",
     genotype_encoding=GenotypeEncoding.HARD_CALLS,
 )
 quote = plan.price(eigen=None)  # pass an EigenDriverPlan to price the decomposition

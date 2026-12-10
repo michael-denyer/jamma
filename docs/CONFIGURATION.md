@@ -306,8 +306,10 @@ jamma --version
 
 ```python
 from jamma.jlinalg import blas_backend, blas_is_ilp64
-print(blas_backend)    # e.g. "MKL-ILP64", "OpenBLAS-ILP64", "Accelerate-ILP64", "numpy-fallback"
-print(blas_is_ilp64)   # 1 if ILP64, 0 if not
+
+# e.g. "MKL-ILP64", "OpenBLAS-ILP64", "Accelerate-ILP64", "numpy-fallback"
+print(blas_backend)
+print(blas_is_ilp64)  # 1 if ILP64, 0 if not
 ```
 
 ## Bit-Exactness Fingerprint Reproduce Recipe

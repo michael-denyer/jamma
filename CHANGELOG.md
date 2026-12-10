@@ -2303,12 +2303,22 @@ review for a change none of them can observe.
 
   ```python
   # before
-  run_lmm_loco(bed_path=..., phenotypes=..., maf_threshold=0.05, lmm_mode=1,
-               save_kinship=True, kinship_output_dir=d, show_progress=False)
+  run_lmm_loco(
+      bed_path=...,
+      phenotypes=...,
+      maf_threshold=0.05,
+      lmm_mode=1,
+      save_kinship=True,
+      kinship_output_dir=d,
+      show_progress=False,
+  )
   # after
-  run_lmm_loco(bed_path=..., phenotypes=...,
-               config=LmmConfig(maf_threshold=0.05, lmm_mode=1, show_progress=False),
-               loco=LocoConfig(save_kinship=True, kinship_output_dir=d))
+  run_lmm_loco(
+      bed_path=...,
+      phenotypes=...,
+      config=LmmConfig(maf_threshold=0.05, lmm_mode=1, show_progress=False),
+      loco=LocoConfig(save_kinship=True, kinship_output_dir=d),
+  )
   ```
 
   `LocoConfig` validates at construction, so `write_eigen=True` without
@@ -3693,11 +3703,13 @@ review for a change none of them can observe.
   ```python
   # Before (2.x)
   results = run_lmm_association_numpy(...)
-  for r in results: ...
+  for r in results:
+      ...
 
   # After (3.0)
   run_result = run_lmm_association_numpy(...)
-  for r in run_result.associations: ...
+  for r in run_result.associations:
+      ...
   ```
 
 ### Added

@@ -402,9 +402,17 @@ def test_dgemm_throughput() -> None:
     N=1410 is the mouse_hs1940 rotation size. Both calls reach the same
     vendor library through the same thread pool, so the ratio is a routing
     regression gate (an extra copy, a serialised call), not a kernel contest.
-    Measured on Accelerate-ILP64 (2026-09-23): idle ratio 0.995 to 1.001, and
-    0.71 to 1.38 with two background BLAS loops mimicking ``-n 3``. The 0.5
-    floor clears every sample by 1.4x and still catches a serialised call.
+    The two calls alternate, swapping order each round, so a burst of load
+    from another xdist worker slows both sides; timing all of one call and
+    then all of the other let a burst land on one side only (#609). Measured
+    2026-12-10 against that blocked timing, best of 5 per side:
+
+    - MKL-ILP64, eight CI runners, 90 rounds each beside a ``-n 2`` run of the
+      default suite: blocked fell below 0.5 in 2 of 720 rounds, minimum 0.449,
+      and this timing stayed at or above 0.637.
+    - Accelerate-ILP64, 80 rounds beside two loops alternating BLAS bursts and
+      idle gaps of 0.05 to 0.6 s: blocked fell below 0.5 twice, minimum 0.417,
+      and this timing stayed at or above 0.803. Idle, both read 0.969 to 1.049.
     """
     import time
 
@@ -424,18 +432,15 @@ def test_dgemm_throughput() -> None:
     _ = dgemm(A, B)
     _ = np.matmul(A, B)
 
-    n_iters = 5
-    best_jlinalg = float("inf")
-    for _ in range(n_iters):
-        t0 = time.perf_counter()
-        dgemm(A, B)
-        best_jlinalg = min(best_jlinalg, time.perf_counter() - t0)
-
-    best_numpy = float("inf")
-    for _ in range(n_iters):
-        t0 = time.perf_counter()
-        np.matmul(A, B)
-        best_numpy = min(best_numpy, time.perf_counter() - t0)
+    best = {"jlinalg": float("inf"), "numpy": float("inf")}
+    calls = [("jlinalg", dgemm), ("numpy", np.matmul)]
+    for i in range(10):
+        for name, fn in calls if i % 2 == 0 else calls[::-1]:
+            t0 = time.perf_counter()
+            fn(A, B)
+            best[name] = min(best[name], time.perf_counter() - t0)
+    best_jlinalg = best["jlinalg"]
+    best_numpy = best["numpy"]
 
     flops = 2.0 * M * N * K
     gflops_jlinalg = flops / best_jlinalg / 1e9

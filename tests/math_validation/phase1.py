@@ -5,7 +5,7 @@ from __future__ import annotations
 import csv
 import json
 from pathlib import Path
-from typing import TypedDict, cast
+from typing import Any, TypedDict, cast
 
 import numpy as np
 
@@ -65,7 +65,7 @@ def _production_results(data, backend) -> dict[int, dict[str, np.ndarray | None]
         data.eigenvalues, data.UtW, data.Uty, data.n_cvt
     )
     hi_null = 1.0 / (lambda_null * data.eigenvalues + 1.0)
-    common = {
+    common: dict[str, Any] = {
         "n_cvt": data.n_cvt,
         "eigenvalues": data.eigenvalues,
         "n_samples": data.n_samples,

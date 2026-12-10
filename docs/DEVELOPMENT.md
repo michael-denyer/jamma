@@ -13,7 +13,7 @@ uv sync
 prek install
 ```
 
-`uv sync` installs all runtime and dev dependencies (including scipy, which is dev-only). `prek install` sets up the hooks listed in `.pre-commit-config.yaml`: ruff lint and format, pyrefly, clang-format, cppcheck, markdownlint, `maid` (mermaid syntax), lychee, typos, actionlint, zizmor, shellcheck, vulture, refurb, and the JAMMA-specific gates, `check_doc_anchors.py` among them. Two more run at pre-push, because prek only inspects staged files and would miss them. Those are a repo-wide `ruff format --check` and the C-extension freshness check.
+`uv sync` installs all runtime and dev dependencies (including scipy, which is dev-only). `prek install` sets up the hooks listed in `.pre-commit-config.yaml`: ruff lint and format, ty, clang-format, cppcheck, markdownlint, `maid` (mermaid syntax), lychee, typos, actionlint, zizmor, shellcheck, vulture, refurb, and the JAMMA-specific gates, `check_doc_anchors.py` among them. Two more run at pre-push, because prek only inspects staged files and would miss them. Those are a repo-wide `ruff format --check` and the C-extension freshness check.
 
 `check_doc_anchors.py` verifies that every `path#Lnnn` link in the docs still lands on the symbol it names, which neither lychee nor markdownlint can do because the *file* resolves and only the line is wrong. Read its guarantee narrowly: for CODEMAP's tables it has to guess which symbol a row means, so a green run says no anchor is provably wrong rather than every anchor is provably right. The module docstring has the details under "What a passing run does not prove".
 
@@ -49,7 +49,7 @@ uv run python -c "from jamma.jlinalg._compile_jlinalg import compile_extension; 
 | `uv run pytest tests/ -x -k lmm` | Run only tests matching `lmm` |
 | `uv run ruff check .` | Lint all Python source |
 | `uv run ruff format .` | Format all Python source |
-| `uv run pyrefly check` | Static type check (gate is zero errors) |
+| `uv run ty check` | Static type check (gate is zero diagnostics) |
 | `prek run --all-files` | Run all pre-commit hooks across all files |
 | `uv build` | Build sdist and wheel |
 | `uv run python -m jamma.lmm._compile_accel` | Compile the LMM C extension |
@@ -82,11 +82,11 @@ Pre-commit hooks run ruff on staged files automatically. A pre-push hook runs `r
 ```bash
 uv run ruff check .        # Lint (shows violations)
 uv run ruff format .       # Format in place
-uv run pyrefly check       # Static types (must be zero errors)
+uv run ty check            # Static types (must be zero diagnostics)
 prek run --all-files       # Every hook, over every file
 ```
 
-**Type checking:** [pyrefly](https://pyrefly.org) is pinned exactly in `pyproject.toml`, because the gate is "zero errors" and a minor bump that adds a check turns green into red with no code change. It type-checks `src`, `tests`, and `scripts` against Python 3.11, the floor of `requires-python`, so 3.12-only syntax is caught. There is no baseline file. Group work by root cause rather than by file, since one loose declaration scatters errors across every caller.
+**Type checking:** [ty](https://docs.astral.sh/ty/) is pinned exactly in `pyproject.toml`, because the gate is "zero diagnostics" and a minor bump that adds a check turns green into red with no code change. It type-checks `src`, `tests`, and `scripts` against Python 3.11, the floor of `requires-python`, so 3.12-only syntax is caught. There is no baseline file. Group work by root cause rather than by file, since one loose declaration scatters errors across every caller. Suppress with `# ty: ignore[rule]`: ty does not read a mypy-style code such as `# type: ignore[arg-type]`, and an unused `ty: ignore` fails the run.
 
 **C code style:** prek runs clang-format (v19.1.7) over `.c` files under `src/jamma/jlinalg/src/`, and cppcheck over both C trees, `src/jamma/jlinalg/src/` and `src/jamma/lmm/`.
 
@@ -96,7 +96,7 @@ prek run --all-files       # Every hook, over every file
 python3 scripts/check_no_comments.py --update-baseline
 ```
 
-`--update-baseline` only ever removes entries. Comments that a tool reads are exempt: `# type: ignore`, `# noqa`, `# pragma:`, `# pyrefly:`, `# fmt:`, `# ruff:`, shebangs, `shellcheck` directives, and the lint markers `allow-compile-flag-literal`, `allow-home-path`, `allow-patch`, `allow-quiet` and `# justified:`. A marker's reason may continue on up to three comment lines directly below it. `--extract OUT` writes every remaining comment block, with its context, as JSON lines, and `--delete IDS` removes blocks by id.
+`--update-baseline` only ever removes entries. Comments that a tool reads are exempt: `# type: ignore`, `# noqa`, `# pragma:`, `# ty:`, `# fmt:`, `# ruff:`, shebangs, `shellcheck` directives, and the lint markers `allow-compile-flag-literal`, `allow-home-path`, `allow-patch`, `allow-quiet` and `# justified:`. A marker's reason may continue on up to three comment lines directly below it. `--extract OUT` writes every remaining comment block, with its context, as JSON lines, and `--delete IDS` removes blocks by id.
 
 **Conventions:**
 
@@ -141,7 +141,7 @@ refactor: extract _yield_loco_matrices helper
    - **Test plan**: How to verify the changes
 
 4. CI runs the following checks automatically (`.github/workflows/ci.yml`):
-   - **lint** job: `uv sync --locked`, `ruff check --no-fix`, `ruff format --check`, `uv run pyrefly check`, then `prek run --all-files` on Python 3.12 (Ubuntu)
+   - **lint** job: `uv sync --locked`, `ruff check --no-fix`, `ruff format --check`, `uv run ty check`, then `prek run --all-files` on Python 3.12 (Ubuntu)
    - **test** job: pytest on Linux (3.11, 3.12, 3.13, 3.14), ARM macOS (3.12), and Linux with MKL ILP64 numpy
    - **package-smoke** job: builds the sdist and wheel, asserts both ship `_build_support/`, then installs the wheel in a clean venv and imports it
    - **coverage** job: slipcover with `--fail-under 80` (single-threaded, tier0/tier1 only), plus per-subsystem floors from `scripts/check_subsystem_coverage.py`

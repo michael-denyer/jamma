@@ -9,7 +9,7 @@ are not comments, and neither are C and C++ ``/** */`` doc comments, which are
 C's docstrings.
 
 Directive comments that a tool reads are exempt: ``# type: ignore``,
-``# noqa``, ``# pragma:``, ``# pyrefly:``, ``# fmt:``, ``# ruff:``, shebangs,
+``# noqa``, ``# pragma:``, ``# ty:``, ``# fmt:``, ``# ruff:``, shebangs,
 ``shellcheck`` directives, and this repo's own lint escape hatches
 (``allow-compile-flag-literal``, ``allow-home-path``, ``allow-patch``,
 ``allow-quiet``, and the ``# justified:`` marker on long test timeouts).
@@ -50,7 +50,7 @@ BASELINE = Path("scripts/comment_baseline.json")
 CONTEXT_LINES = 6
 
 DIRECTIVE = re.compile(
-    r"#\s*(type:|noqa\b|pragma:|pyrefly:|fmt:|ruff:|nosec\b|pylint:|mypy:|pyright:"
+    r"#\s*(type:|noqa\b|pragma:|ty:|fmt:|ruff:|nosec\b|pylint:|mypy:|pyright:"
     r"|isort:|justified\b)"
     r"|^#!|shellcheck\s"
     r"|allow-(compile-flag-literal|home-path|patch|quiet)\b"

@@ -181,7 +181,7 @@ def test_eigh_inplace_rejection_leaves_input_untouched() -> None:
     K32 = np.array([[2.0, 1.0], [1.0, 3.0]], dtype=np.float32)
     snapshot = K32.copy()
     with pytest.raises(ValueError, match="temporary copy"):
-        _mod().eigh(K32, inplace=True)  # type: ignore[bad-argument-type]
+        _mod().eigh(K32, inplace=True)
     np.testing.assert_array_equal(K32, snapshot)
 
 

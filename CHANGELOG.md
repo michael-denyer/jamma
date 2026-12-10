@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Static type checking uses [ty](https://docs.astral.sh/ty/) in place of
+  pyrefly. Run it with `uv run ty check`. Warnings fail the run, and
+  suppressions are written `# ty: ignore[rule]`.
+
 ## [8.2.6] - 2026-12-09
 
 ### Changed

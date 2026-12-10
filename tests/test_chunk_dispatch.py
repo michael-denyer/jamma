@@ -9,6 +9,8 @@ so they live here rather than beside the GEMMA parity runs.
 
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 import pytest
 
@@ -109,7 +111,7 @@ def test_runner_lrt_mode_c_vs_python():
 
     genotypes, phenotypes, kinship, snp_info = make_runner_synthetic_data()
 
-    kwargs = {
+    kwargs: dict[str, Any] = {
         "genotypes": genotypes,
         "phenotypes": phenotypes,
         "kinship": kinship.copy(),
@@ -151,7 +153,7 @@ def test_runner_score_mode_c_vs_python():
 
     genotypes, phenotypes, kinship, snp_info = make_runner_synthetic_data()
 
-    kwargs = {
+    kwargs: dict[str, Any] = {
         "genotypes": genotypes,
         "phenotypes": phenotypes,
         "kinship": kinship.copy(),

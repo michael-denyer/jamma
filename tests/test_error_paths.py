@@ -134,7 +134,7 @@ class TestPipelineErrorPaths:
     def test_pipeline_config_invalid_backend_raises(self) -> None:
         """PipelineConfig raises ValueError for unrecognised backend value."""
         with pytest.raises(ValueError, match="backend must be"):
-            PipelineConfig(bfile=Path("test"), backend="gpu")  # type: ignore[arg-type]
+            PipelineConfig(bfile=Path("test"), backend="gpu")  # ty: ignore[invalid-argument-type]
 
     def test_all_phenotypes_missing_raises(self, tmp_path: Path) -> None:
         """The phenotype loader raises ValueError when every phenotype is -9."""

@@ -56,9 +56,7 @@ def recorded(tmp_path_factory) -> list[tuple[str, str, str]]:
             f"stdout tail:\n{result.stdout[-2000:]}"
         )
     return [
-        tuple(line.split("\t"))  # type: ignore[misc]
-        for line in out.read_text().splitlines()
-        if line.strip()
+        tuple(line.split("\t")) for line in out.read_text().splitlines() if line.strip()
     ]
 
 

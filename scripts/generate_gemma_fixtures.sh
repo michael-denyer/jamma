@@ -94,7 +94,7 @@ run_gemma() {
 }
 
 loco_selected() {
-    selected_rows | grep -q '^gemma_loco_chr'
+    selected_rows | grep '^gemma_loco_chr' > /dev/null
 }
 
 if loco_selected; then

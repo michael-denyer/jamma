@@ -33,7 +33,7 @@ def _record(**overrides: object) -> BenchmarkRecord:
         "n_snps": 1000,
         "backend": "numpy-batch",
     }
-    record.update(overrides)  # type: ignore[typeddict-item]
+    record.update(overrides)  # ty: ignore[invalid-argument-type]
     return record
 
 
@@ -313,10 +313,10 @@ def test_non_serializable_value_warns_not_raises(
     monkeypatch.delenv("JAMMA_NO_TELEMETRY", raising=False)
     monkeypatch.delenv("DO_NOT_TRACK", raising=False)
     dest = tmp_path / "benchmarks.jsonl"
-    bad_record = {"bad_value": object()}  # type: ignore[dict-item]
+    bad_record = {"bad_value": object()}
 
     with patch.object(logger, "warning") as mock_warning:
-        append_benchmark_record(bad_record, path=dest)  # type: ignore[arg-type]
+        append_benchmark_record(bad_record, path=dest)  # ty: ignore[invalid-argument-type]
         assert mock_warning.call_count == 1
 
 

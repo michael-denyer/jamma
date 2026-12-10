@@ -302,7 +302,7 @@ class TestPlinkEdgeCaseRegressions:
         assert empty.a1.dtype.kind == "U"
         assert empty.a0.dtype.kind == "U"
 
-        from_lists = SnpMeta(["1"], ["rs1"], [100], ["A"], ["G"])  # type: ignore[arg-type]
+        from_lists = SnpMeta(["1"], ["rs1"], [100], ["A"], ["G"])  # ty: ignore[invalid-argument-type]
         assert isinstance(from_lists.rs, np.ndarray)
         assert from_lists.pos.dtype == np.int64
 
@@ -322,7 +322,7 @@ class TestPlinkEdgeCaseRegressions:
                 return {}
 
         ds = GenotypeDataset(
-            _BadShapeReader(),  # type: ignore[arg-type]
+            _BadShapeReader(),
             GenotypeEncoding.HARD_CALLS,
             SampleTable(fid=np.array(["1", "2"]), iid=np.array(["1", "2"])),
             SnpMeta.from_dicts(

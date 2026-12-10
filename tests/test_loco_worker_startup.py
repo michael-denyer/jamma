@@ -20,7 +20,7 @@ def _stop_leaked_workers(threads: list[threading.Thread]) -> None:
     for thread in threads:
         if not thread.is_alive():
             continue
-        target = thread._target  # type: ignore[missing-attribute]
+        target = thread._target  # ty: ignore[missing-attribute]
         for cell in target.__closure__:
             work = cell.cell_contents
             if isinstance(work, queue.SimpleQueue):

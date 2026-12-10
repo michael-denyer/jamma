@@ -13,7 +13,7 @@ import multiprocessing as mp
 import os
 import shutil
 import tempfile
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Generator, Iterable
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -54,7 +54,7 @@ class MemmapRef:
 
 
 @contextmanager
-def temp_dir_beside(target: Path, prefix: str) -> Iterator[Path]:
+def temp_dir_beside(target: Path, prefix: str) -> Generator[Path, None, None]:
     """Create a temp dir on the same filesystem as ``target`` for one block.
 
     Tries the target's parent directory first so large temp files land beside
@@ -116,7 +116,7 @@ def run_spawn_pool(
     """
     ctx = mp.get_context("spawn")
     with ctx.Pool(processes=n_workers) as pool:
-        processes = tuple(pool._pool)  # type: ignore[missing-attribute]
+        processes = tuple(pool._pool)  # ty: ignore[missing-attribute]
         try:
             results = pool.imap(worker_fn, args)
             while True:

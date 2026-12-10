@@ -9,7 +9,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Iterable, Iterator
-from typing import TypeVar
+from typing import Any, TypeVar
 
 import progressbar
 
@@ -28,13 +28,13 @@ class SeededETA(progressbar.AdaptiveETA):
         super().__init__(**kwargs)
         self._initial_eta = initial_eta_seconds
 
-    def __call__(self, progress, data, **kwargs):
+    def __call__(self, progress, data, value=None, elapsed=None, **kwargs):
         if data.get("value", 0) < 1:
             s = int(self._initial_eta)
             h, s = divmod(s, 3600)
             m, s = divmod(s, 60)
             return f"ETA:  {h:02d}:{m:02d}:{s:02d}"
-        return super().__call__(progress, data, **kwargs)
+        return super().__call__(progress, data, value, elapsed, **kwargs)
 
 
 def _make_eta_widget(
@@ -83,7 +83,7 @@ def create_progress_bar(
         " ",
         _make_eta_widget(initial_eta_seconds),
     ]
-    kwargs = {"max_value": total, "widgets": widgets, "fd": sys.stdout}
+    kwargs: dict[str, Any] = {"max_value": total, "widgets": widgets, "fd": sys.stdout}
     if poll_interval is not None:
         kwargs["poll_interval"] = poll_interval
     bar = progressbar.ProgressBar(**kwargs)

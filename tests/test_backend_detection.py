@@ -139,12 +139,12 @@ class TestExecutionMode:
     def test_invalid_requested_backend_raises(self):
         """Unknown requested backend raises ValueError."""
         with pytest.raises(ValueError, match="Unknown backend"):
-            _select_mode(100, 1000, backend="gpu")  # type: ignore[bad-argument-type]
+            _select_mode(100, 1000, backend="gpu")
 
     def test_jax_requested_raises(self):
         """Requesting 'jax' backend raises ValueError (removed backend)."""
         with pytest.raises(ValueError, match="Unknown backend"):
-            _select_mode(100, 1000, backend="jax")  # type: ignore[bad-argument-type]
+            _select_mode(100, 1000, backend="jax")
 
     def test_runner_name_property(self):
         """ExecutionPlan.runner_name returns 'numpy-{mode}'."""

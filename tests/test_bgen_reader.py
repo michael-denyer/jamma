@@ -71,7 +71,7 @@ def _sql(bgi: Path, statement: str) -> None:
 
 
 def _bits(a: np.ndarray) -> np.ndarray:
-    return np.ascontiguousarray(a).view(np.uint64)
+    return np.ascontiguousarray(a).view(np.dtype(np.uint64))
 
 
 @pytest.mark.parametrize("compression", [None, "zlib", "zstd"])

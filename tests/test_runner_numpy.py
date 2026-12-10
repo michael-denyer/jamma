@@ -8,6 +8,7 @@ files (see GEMMA_EQUIVALENCE.md for tolerance rationale).
 from __future__ import annotations
 
 from dataclasses import asdict
+from typing import Any
 
 import numpy as np
 import pytest
@@ -93,7 +94,7 @@ def test_public_runner_supplied_eigenpairs_take_precedence(synthetic_data):
         kinship.copy(), check_memory=False
     )
     config = LmmConfig(lmm_mode=1, check_memory=False, show_progress=False)
-    common = {
+    common: dict[str, Any] = {
         "genotypes": genotypes,
         "phenotypes": phenotypes,
         "snp_info": snp_info,
@@ -324,7 +325,7 @@ def test_numpy_multi_chunk_pvalue_equivalence(monkeypatch):
     kinship_filtered = kinship[np.ix_(valid_mask, valid_mask)]
     eigenvalues, eigenvectors = np.linalg.eigh(kinship_filtered)
 
-    common_kwargs = {
+    common_kwargs: dict[str, Any] = {
         "genotypes": genotypes,
         "phenotypes": phenotypes,
         "kinship": None,

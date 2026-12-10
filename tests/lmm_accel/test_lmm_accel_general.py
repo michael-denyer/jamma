@@ -4,6 +4,8 @@ Split from the original single test_lmm_accel module. Shared fixtures
 live in tests/lmm_accel/_helpers.py.
 """
 
+from typing import Any
+
 import numpy as np
 import pytest
 
@@ -143,7 +145,7 @@ def test_general_ncvt_all_modes(synthetic_covariate_data_ncvt2, monkeypatch):
 
     monkeypatch.setattr(accel, "_accel", None)
 
-    common = {
+    common: dict[str, Any] = {
         "n_cvt": n_cvt,
         "eigenvalues": eigenvalues,
         "Uab_batch": Uab_batch,

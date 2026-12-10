@@ -554,7 +554,7 @@ def test_import_and_validate_missing_required_attrs_logs_warning_with_names(
 
     sys_key = "jamma._fake_ext_missing_attr"
     fake_mod = type(sys)(sys_key)
-    fake_mod.ABI_VERSION = 1  # type: ignore[attr-defined]
+    fake_mod.ABI_VERSION = 1  # ty: ignore[missing-attribute]
     monkeypatch.setitem(sys.modules, sys_key, fake_mod)
 
     spec = _fake_build_spec(
@@ -623,7 +623,7 @@ def test_rebuild_after_stale_abi_load_falls_back_and_asks_for_restart(
 
     sys_key = "jamma._fake_ext_stale_abi"
     stale = type(sys)(sys_key)
-    stale.ABI_VERSION = 1
+    stale.ABI_VERSION = 1  # ty: ignore[missing-attribute]
 
     class _ExtensionCache(importlib.abc.MetaPathFinder, importlib.abc.Loader):
         """Serve the one loaded module, as CPython's extension cache does."""
@@ -725,7 +725,7 @@ def test_load_c_module_does_not_recompile_repeatedly_after_stale_abi_load(monkey
 
     sys_key = "jamma._fake_ext_stale_repeat"
     stale = type(sys)(sys_key)
-    stale.ABI_VERSION = 1  # type: ignore[attr-defined]
+    stale.ABI_VERSION = 1  # ty: ignore[missing-attribute]
 
     class _ExtensionCache(importlib.abc.MetaPathFinder, importlib.abc.Loader):
         def find_spec(self, fullname, path=None, target=None):

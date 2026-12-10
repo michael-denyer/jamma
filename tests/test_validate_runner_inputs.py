@@ -266,7 +266,7 @@ class TestLmmConfigValidation:
             PipelineConfig(
                 bfile=SYNTHETIC.bfile,
                 covariate_file=cov,
-                cat_columns=[1.5],  # type: ignore[list-item]
+                cat_columns=[1.5],  # ty: ignore[invalid-argument-type]
             )
         with pytest.raises(ValueError, match="-cat"):
             PipelineConfig(

@@ -142,19 +142,19 @@ class TestJlinalgABIValidation:
         )
 
         matched = types.ModuleType(key)
-        matched.ABI_VERSION = 14  # type: ignore[attr-defined]
-        matched.NEEDED = object()  # type: ignore[attr-defined]
+        matched.ABI_VERSION = 14  # ty: ignore[missing-attribute]
+        matched.NEEDED = object()  # ty: ignore[missing-attribute]
         monkeypatch.setitem(sys.modules, key, matched)
         assert _import_and_validate(spec, 14) is matched
 
         wrong_abi = types.ModuleType(key)
-        wrong_abi.ABI_VERSION = 13  # type: ignore[attr-defined]
-        wrong_abi.NEEDED = object()  # type: ignore[attr-defined]
+        wrong_abi.ABI_VERSION = 13  # ty: ignore[missing-attribute]
+        wrong_abi.NEEDED = object()  # ty: ignore[missing-attribute]
         monkeypatch.setitem(sys.modules, key, wrong_abi)
         assert _import_and_validate(spec, 14) is None
 
         missing_symbol = types.ModuleType(key)
-        missing_symbol.ABI_VERSION = 14  # type: ignore[attr-defined]
+        missing_symbol.ABI_VERSION = 14  # ty: ignore[missing-attribute]
         monkeypatch.setitem(sys.modules, key, missing_symbol)
         assert _import_and_validate(spec, 14) is None
 

@@ -191,7 +191,7 @@ class IncrementalAssocWriter:
             )
         else:
             logger.error(f"Write failed after {attempt + 1} retries: {self._temp_path}")
-        raise last_error  # type: ignore[misc]
+        raise last_error
 
     def write_arrays_batch(
         self,

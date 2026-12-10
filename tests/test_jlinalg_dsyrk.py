@@ -407,11 +407,11 @@ class TestDsyrkOutput:
 
     def test_non_array_output_raises(self) -> None:
         with pytest.raises(TypeError, match="numpy array"):
-            dsyrk(np.ones((3, 2)), out=[[0.0] * 3] * 3)  # type: ignore[arg-type]
+            dsyrk(np.ones((3, 2)), out=[[0.0] * 3] * 3)  # ty: ignore[invalid-argument-type]
 
     def test_output_is_keyword_only(self) -> None:
         with pytest.raises(TypeError):
-            dsyrk(np.ones((3, 2)), np.empty((3, 3)))  # type: ignore[call-arg]
+            dsyrk(np.ones((3, 2)), np.empty((3, 3)))  # ty: ignore[too-many-positional-arguments]
 
     @pytest.mark.parametrize("beta", [0.0, 1.0, 2.0])
     def test_overlapping_output_matches_non_overlapping(self, beta: float) -> None:
@@ -511,7 +511,7 @@ class TestDsyrkFallback:
     def test_fallback_rejects_non_array_output(self) -> None:
         """Fallback matches the native output type contract."""
         with pytest.raises(TypeError, match="numpy array"):
-            _dsyrk_numpy(np.ones((3, 2)), out=[[0.0] * 3] * 3)  # type: ignore[arg-type]
+            _dsyrk_numpy(np.ones((3, 2)), out=[[0.0] * 3] * 3)  # ty: ignore[invalid-argument-type]
 
     def test_fallback_rejects_non_2d_output(self) -> None:
         """Fallback reports dimensionality before shape mismatch."""

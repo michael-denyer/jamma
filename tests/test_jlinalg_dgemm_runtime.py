@@ -27,7 +27,7 @@ class TestDgemmInit:
     def test_c_extension_has_dgemm(self) -> None:
         if not HAS_C_EXTENSION:
             pytest.skip("C extension not compiled")
-        from jamma.jlinalg import _jlinalg  # type: ignore[import]
+        from jamma.jlinalg import _jlinalg
 
         assert hasattr(_jlinalg, "dgemm")
 

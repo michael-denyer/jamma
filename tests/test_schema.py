@@ -106,7 +106,7 @@ class TestModeSpecs:
 
     def test_mode_specs_is_immutable(self) -> None:
         with pytest.raises(TypeError):
-            MODE_SPECS[99] = "should fail"  # type: ignore[index]
+            MODE_SPECS[99] = "should fail"  # ty: ignore[invalid-assignment]
 
 
 def _make_snp_info(n: int) -> SnpMeta:

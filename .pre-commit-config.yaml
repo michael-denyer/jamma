@@ -236,7 +236,7 @@ repos:
       # 7.2.0 — lychee and markdownlint both pass, because the *file*
       # resolves and only the line is wrong. Whole-project (a moved function
       # invalidates an anchor in a file the commit never touched), so
-      # always_run with pass_filenames false, same shape as the pyrefly hook.
+      # always_run with pass_filenames false, same shape as the ty hook.
       # Runs in ~0.2s.
       - id: check-doc-anchors
         name: doc line anchors point at the symbols they name
@@ -279,20 +279,20 @@ repos:
         files: ^(hatch_build\.py|src/jamma/(jlinalg/_compile_jlinalg|lmm/_compile_accel|io/_compile_matrix_text)\.py|src/jamma/_build_support/)
         pass_filenames: false
       # Static type checker. Runs whole-project (not per-file), so
-      # pass_filenames must stay false. The project is at zero pyrefly
-      # errors, so this gate is absolute: any error fails. There is no
+      # pass_filenames must stay false. The project is at zero ty
+      # diagnostics, so this gate is absolute: any one fails. There is no
       # baseline file to add to — a new error has to be fixed or given a
-      # narrow inline `# type: ignore[code]` at the offending line. CI runs
-      # the same command as an explicit "Pyrefly type check" step
+      # narrow inline `# ty: ignore[rule]` at the offending line. CI runs
+      # the same command as an explicit "ty type check" step
       # (.github/workflows/ci.yml) so local and CI cannot drift. Config
-      # lives in [tool.pyrefly] (pyproject.toml). Reads .pyi stubs, so no
+      # lives in [tool.ty] (pyproject.toml). Reads .pyi stubs, so no
       # compiled C extension needed.
-      - id: pyrefly
-        name: pyrefly type check
-        entry: uv run pyrefly check
+      - id: ty
+        name: ty type check
+        entry: uv run ty check
         language: system
         # always_run (not a files filter) so config-only edits —
-        # pyproject.toml [tool.pyrefly] — also trigger the whole-project
+        # pyproject.toml [tool.ty] — also trigger the whole-project
         # gate, not just .py/.pyi changes. Mirrors the no-quiet-flags hook.
         # pass_filenames stays false (project-mode).
         always_run: true

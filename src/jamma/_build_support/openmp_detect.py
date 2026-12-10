@@ -366,7 +366,7 @@ def _openmp_flags_for_libiomp5(
                     "falling back to GCC"
                 )
             else:
-                if result.returncode == 0:  # type: ignore[unbound-name]
+                if result.returncode == 0:
                     report.detail(
                         f"Using clang ({clang_path}) for libiomp5 compatibility "
                         f"(avoids GCC GOMP shim assertion failures)"

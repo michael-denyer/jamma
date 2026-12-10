@@ -18,6 +18,7 @@ kinship matrix and reports se(pve) = 0.032753. The two are not
 interchangeable.
 """
 
+import mpmath
 import numpy as np
 import pytest
 
@@ -596,3 +597,91 @@ class TestComputeAndLogPveMultiCvt:
             pve_se_check = trace_G / (denom * denom) * se_lam
 
             np.testing.assert_allclose(pve_se, pve_se_check, rtol=1e-2)
+
+
+def _reml_curvature_at_60_digits(lam, eigenvalues, UtW, Uty):
+    """Second derivative in lambda of the null REML log-likelihood.
+
+    Written from the GLS form in the eigenbasis, with no Pab recursion and no
+    JAMMA code.
+    """
+    with mpmath.workdps(60):
+        values = [mpmath.mpf(float(v)) for v in eigenvalues]
+        W = mpmath.matrix(UtW.tolist())
+        y = mpmath.matrix(Uty.tolist())
+
+        def reml(ratio):
+            Hi = mpmath.diag([1 / (1 + ratio * v) for v in values])
+            information = W.T * Hi * W
+            moment = W.T * Hi * y
+            explained = moment.T * mpmath.lu_solve(information, moment)
+            rss = (y.T * Hi * y)[0] - explained[0]
+            logdet_h = mpmath.fsum(mpmath.log(1 + ratio * v) for v in values)
+            logdet_information = mpmath.log(mpmath.det(information))
+            return (
+                -(logdet_h + logdet_information + (W.rows - W.cols) * mpmath.log(rss))
+                / 2
+            )
+
+        return float(mpmath.diff(reml, mpmath.mpf(float(lam)), 2))
+
+
+def _null_study(seed, phenotype_scale, n=60):
+    rng = np.random.default_rng(seed)
+    eigenvalues = np.sort(rng.uniform(0.0, 2.0, n))
+    UtW = rng.standard_normal((n, 2))
+    Uty = phenotype_scale(eigenvalues) * rng.standard_normal(n)
+    return eigenvalues, UtW, Uty
+
+
+def _kinship_aligned(eigenvalues):
+    return np.sqrt(1 + 1.5 * eigenvalues)
+
+
+def _kinship_opposed(strength):
+    return lambda eigenvalues: 1 / np.sqrt(1 + strength * eigenvalues)
+
+
+PVE_SE_STUDIES = {
+    "interior": (3, _kinship_aligned),
+    "lower-bound-peak": (1, _kinship_aligned),
+    "lower-bound-convex": (1, _kinship_opposed(3.0)),
+    "lower-bound-concave": (3, _kinship_opposed(0.3)),
+}
+
+
+class TestPveStandardError:
+    """se(pve) is the delta method on the REML curvature at the null lambda."""
+
+    @pytest.mark.parametrize("study", PVE_SE_STUDIES)
+    def test_matches_the_curvature_computed_at_60_digits(self, study):
+        eigenvalues, UtW, Uty = _null_study(*PVE_SE_STUDIES[study])
+        lam, _ = compute_null_model_lambda(eigenvalues, UtW, Uty, 2)
+        curvature = _reml_curvature_at_60_digits(lam, eigenvalues, UtW, Uty)
+        trace_G = np.sum(eigenvalues) / len(eigenvalues)
+
+        _, pve_se = compute_and_log_pve(eigenvalues, UtW, Uty, 2)
+
+        if curvature >= 0:
+            assert pve_se is None
+        else:
+            expected = trace_G / (trace_G * lam + 1) ** 2 * np.sqrt(-1 / curvature)
+            assert pve_se == pytest.approx(expected, rel=1e-9)
+
+    @pytest.mark.parametrize("study", PVE_SE_STUDIES)
+    def test_one_ulp_of_input_noise_does_not_move_it(self, study):
+        """Two BLAS runs on one input can differ in the last bit of any value."""
+        eigenvalues, UtW, Uty = _null_study(*PVE_SE_STUDIES[study])
+        _, expected = compute_and_log_pve(eigenvalues, UtW, Uty, 2)
+        rng = np.random.default_rng(0)
+
+        def nudge(values):
+            toward = np.where(rng.random(values.shape) < 0.5, -np.inf, np.inf)
+            return np.nextafter(values, toward)
+
+        for _ in range(20):
+            _, actual = compute_and_log_pve(nudge(eigenvalues), UtW, nudge(Uty), 2)
+            if expected is None:
+                assert actual is None
+            else:
+                assert actual == pytest.approx(expected, rel=1e-11)

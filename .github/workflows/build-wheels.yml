@@ -202,7 +202,7 @@ jobs:
               echo "FAIL: no _lmm_accel .so found in $whl"
               exit 1
             fi
-            if ! objdump -d "$so" | grep -q 'vmovdqu\|vbroadcastsd\|vfmadd'; then
+            if ! objdump -d "$so" | grep 'vmovdqu\|vbroadcastsd\|vfmadd' > /dev/null; then
               echo "FAIL: no AVX2 instructions found in $so"
               exit 1
             fi
@@ -213,7 +213,7 @@ jobs:
               echo "FAIL: no _jlinalg .so found in $(basename "$whl")"
               exit 1
             fi
-            if ! objdump -d "$jlinalg_so" | grep -q 'vfmadd\|vmulpd\|vaddpd'; then
+            if ! objdump -d "$jlinalg_so" | grep 'vfmadd\|vmulpd\|vaddpd' > /dev/null; then
               echo "FAIL: no AVX2 instructions in $jlinalg_so"
               exit 1
             fi

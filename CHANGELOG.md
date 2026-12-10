@@ -27,6 +27,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   0.4645. Away from the bound it moved by less than 1e-5 relative in the cases
   measured. `pve` is unchanged.
 
+- `scripts/kinship_digest.py` and `scripts/assoc_digest.py` set
+  `MKL_CBWR=COMPATIBLE` before NumPy loads MKL, unless the caller set it, and
+  record the value in the digest header. Without it, two kinship digest runs on
+  one Intel CPU disagreed on the eigen keys, because MKL's eigensolver returns
+  different last bits for one matrix at different memory addresses. `--diff`
+  refuses two files whose `MKL_CBWR` differs.
+
 ## [8.2.6] - 2026-12-09
 
 ### Changed

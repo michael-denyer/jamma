@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -26,6 +28,7 @@ def digest_module(monkeypatch):
     assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     sys.modules["kinship_digest"] = module
+    monkeypatch.setenv("MKL_CBWR", "COMPATIBLE")
     spec.loader.exec_module(module)
     monkeypatch.setattr(module, "FIXTURES", {"gemma_synthetic": SYNTHETIC.bfile})
     monkeypatch.setattr(module, "LOCO_FIXTURES", set())
@@ -33,14 +36,50 @@ def digest_module(monkeypatch):
     del sys.modules["kinship_digest"]
 
 
-def test_two_runs_on_the_same_fixture_agree_exactly(digest_module, tmp_path):
+_FRESH_PROCESS_DRIVER = """
+import sys
+from pathlib import Path
+
+sys.path.insert(0, sys.argv[1])
+import kinship_digest
+
+kinship_digest.FIXTURES = {"gemma_synthetic": Path(sys.argv[2])}
+kinship_digest.LOCO_FIXTURES = set()
+sys.exit(kinship_digest.main(["--out", sys.argv[3]]))
+"""
+
+
+def _digest_in_a_fresh_process(out: Path) -> None:
+    env = {key: value for key, value in os.environ.items() if key != "MKL_CBWR"}
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            _FRESH_PROCESS_DRIVER,
+            str(SCRIPT_PATH.parent),
+            str(SYNTHETIC.bfile),
+            str(out),
+        ],
+        env=env,
+        check=True,
+    )
+
+
+def test_two_runs_in_separate_processes_agree_exactly(digest_module, tmp_path):
+    """A base run and a head run are separate processes, as in kinship-digest.yml.
+
+    Unset, MKL_CBWR lets MKL's eigensolver return different last bits for one
+    matrix at different addresses, so on Intel CPUs the eigen keys of two runs
+    differed (#608). The script pins it before NumPy loads MKL.
+    """
     require_fixture(SYNTHETIC.bed, SYNTHETIC.bim, SYNTHETIC.fam)
 
     out_a = tmp_path / "a.json"
     out_b = tmp_path / "b.json"
-    assert digest_module.main(["--out", str(out_a)]) == 0
-    assert digest_module.main(["--out", str(out_b)]) == 0
+    _digest_in_a_fresh_process(out_a)
+    _digest_in_a_fresh_process(out_b)
 
+    assert json.loads(out_a.read_text())["header"]["mkl_cbwr"] == "COMPATIBLE"
     assert digest_module.main(["--diff", str(out_a), str(out_b)]) == 0
 
 
@@ -86,15 +125,21 @@ def test_a_perturbed_matrix_names_a_gemma_synthetic_key(
     assert "differ" in err
 
 
-def test_header_mismatch_on_backend_refuses_to_compare(digest_module, tmp_path):
+@pytest.mark.parametrize(
+    ("field", "other_value"),
+    [("blas_backend", "SomeOtherBackend"), ("mkl_cbwr", "AUTO")],
+)
+def test_header_mismatch_refuses_to_compare(
+    digest_module, tmp_path, field, other_value
+):
     require_fixture(SYNTHETIC.bed, SYNTHETIC.bim, SYNTHETIC.fam)
 
     out = tmp_path / "k.json"
     digest_module.main(["--out", str(out)])
 
     data = json.loads(out.read_text())
-    data["header"]["blas_backend"] = "SomeOtherBackend"
-    tampered = tmp_path / "k_other_backend.json"
+    data["header"][field] = other_value
+    tampered = tmp_path / "k_tampered.json"
     tampered.write_text(json.dumps(data))
 
     assert digest_module.main(["--diff", str(out), str(tampered)]) == 2

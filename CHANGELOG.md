@@ -13,6 +13,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pyrefly. Run it with `uv run ty check`. Warnings fail the run, and
   suppressions are written `# ty: ignore[rule]`.
 
+### Removed
+
+- `jamma.lmm.likelihood.finite_difference_dev2`.
+  `jamma.lmm.reml_score.null_reml_dev2` replaces it.
+
+### Fixed
+
+- `se(pve)` comes from the analytic second derivative of the null REML
+  log-likelihood. The difference stencil it replaces returned rounding noise
+  when the null lambda sat on its lower bound, so `se(pve)` could be wrong or
+  missing: on one 97-sample test study it reported 0.0166 where the value is
+  0.4645. Away from the bound it moved by less than 1e-5 relative in the cases
+  measured. `pve` is unchanged.
+
 ## [8.2.6] - 2026-12-09
 
 ### Changed

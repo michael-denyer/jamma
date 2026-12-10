@@ -1,8 +1,8 @@
 """Scalar ports of GEMMA's CalcPPab, CalcPPPab, LogRL_dev2 and alternative LogRL_f.
 
-Production computes se(pve) by finite differences on the null REML
-log-likelihood (``jamma.lmm.likelihood.finite_difference_dev2``). The
-analytical second derivative here is what that stencil is checked against.
+Production computes se(pve) from the analytic second derivative of the null
+REML log-likelihood (``jamma.lmm.reml_score.null_reml_dev2``). The port of
+GEMMA's form here is what that derivative is checked against.
 Production evaluates the alternative-model REML only in batch; the scalar
 form here is what the batch Wald path is checked against.
 """

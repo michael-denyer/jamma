@@ -59,6 +59,13 @@ via `threadpoolctl` and does not affect OpenMP threads. On macOS with Apple Acce
 `JAMMA_BLAS_THREADS` has no effect — Accelerate provides no public thread-count API.
 The C extension still uses every physical core for its OpenMP threads.
 
+**Rerun reproducibility with MKL:** by default MKL's eigensolver returns
+different last bits for one kinship matrix at different memory addresses, so two
+runs on the same input can differ at rounding level. For bit-identical reruns,
+set `MKL_CBWR` before Python starts: `AUTO` for one machine, `COMPATIBLE` across
+different x86 CPUs at the same thread count. Intel states that these modes can
+cost performance; JAMMA has not measured how much.
+
 ## CLI Flags
 
 JAMMA's CLI is Click-based and mirrors GEMMA's flat flag interface. One of `-gk`

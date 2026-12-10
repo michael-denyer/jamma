@@ -6,7 +6,9 @@ phenotype loop down to the chunk engine. This script does, self-baselined the
 same way: there is no committed expected digest, because the values depend on
 the BLAS backend and the CPU. ``--out`` records ``key -> sha256`` for the
 current checkout, and ``--diff`` compares a base file against a head file
-built on the same machine.
+built on the same machine. Like ``kinship_digest.py``, it sets
+``MKL_CBWR=COMPATIBLE`` before NumPy loads MKL unless the caller set it, so
+MKL's eigensolver returns the same bits on every run.
 
 Key axes:
 
@@ -32,6 +34,10 @@ Usage::
 """
 
 from __future__ import annotations
+
+import os
+
+os.environ.setdefault("MKL_CBWR", "COMPATIBLE")
 
 import shutil
 import sys

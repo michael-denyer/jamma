@@ -7,7 +7,11 @@ self-baselines the same way ``scripts/run-fingerprint.sh`` does for the C
 accelerator: there is no committed expected-digest file, because digests
 depend on the BLAS backend and the CPU. ``--out`` records ``key -> sha256``
 for the current checkout, and ``--diff`` compares two such files, one from
-the base and one from the head, built on the same machine.
+the base and one from the head, built on the same machine. It sets
+``MKL_CBWR=COMPATIBLE`` before NumPy loads MKL unless the caller set it,
+because without it MKL's eigensolver returns different last bits for one
+matrix at different memory addresses, and two runs on an Intel CPU disagree
+on the eigen keys.
 
 Key axes (the committed coverage matrix):
 
@@ -33,10 +37,15 @@ Usage::
     uv run python scripts/kinship_digest.py --diff base.json head.json
 
 ``--diff`` refuses to compare two files whose header disagrees on BLAS
-backend or platform, since that comparison would not mean anything.
+backend, platform or ``MKL_CBWR``, since that comparison would not mean
+anything.
 """
 
 from __future__ import annotations
+
+import os
+
+os.environ.setdefault("MKL_CBWR", "COMPATIBLE")
 
 import sys
 from pathlib import Path

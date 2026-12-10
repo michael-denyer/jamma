@@ -61,9 +61,10 @@ The C extension still uses every physical core for its OpenMP threads.
 
 **Rerun reproducibility with MKL:** by default MKL's eigensolver returns
 different last bits for one kinship matrix at different memory addresses, so two
-runs on the same input can differ at rounding level. Set `MKL_CBWR=COMPATIBLE`
-before Python starts for bit-identical eigenpairs on one machine. Intel states
-that this mode can cost performance; JAMMA has not measured how much.
+runs on the same input can differ at rounding level. For bit-identical reruns,
+set `MKL_CBWR` before Python starts: `AUTO` for one machine, `COMPATIBLE` across
+different x86 CPUs at the same thread count. Intel states that these modes can
+cost performance; JAMMA has not measured how much.
 
 ## CLI Flags
 

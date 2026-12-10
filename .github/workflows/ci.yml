@@ -179,6 +179,7 @@ jobs:
       - name: Verify numpy BLAS config
         if: matrix.ilp64_numpy
         run: |
+          lscpu | grep "Model name"
           uv run --no-sync python -c "
           import numpy as np
           cfg = np.show_config('dicts')

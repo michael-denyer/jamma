@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pyrefly. Run it with `uv run ty check`. Warnings fail the run, and
   suppressions are written `# ty: ignore[rule]`.
 
+### Removed
+
+- `jamma.lmm.likelihood.finite_difference_dev2`.
+  `jamma.lmm.reml_score.null_reml_dev2` replaces it.
+
 ### Fixed
 
 - `se(pve)` comes from the analytic second derivative of the null REML

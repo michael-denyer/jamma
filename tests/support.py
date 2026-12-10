@@ -104,7 +104,7 @@ def install_lint_script(script: Path, scripts_dir: Path) -> Path:
     return destination
 
 
-def preflight(config, execution):  # type: ignore[no-untyped-def]
+def preflight(config, execution):
     """Run memory_preflight the way PipelineRunner.run does: from the resolved plan."""
     from jamma.pipeline_memory import memory_preflight
     from jamma.pipeline_plan import StandardAnalysisPlan, resolve_analysis_plan

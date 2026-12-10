@@ -126,7 +126,7 @@ def _real_engine(
 
 def _drive(engine: _ObservedEngine, rotation_threads: int = 2) -> float:
     return chunk_pipeline._drive_pipeline(
-        engine,  # type: ignore[arg-type]
+        engine,  # ty: ignore[invalid-argument-type]
         n_chunks=3,
         rotation_threads=rotation_threads,
         n_samples=4,
@@ -269,7 +269,7 @@ def test_pipeline_with_progress_bar_computes_every_chunk_without_overflow() -> N
     engine = _CountingEngine(n_chunks)
 
     chunk_pipeline._drive_pipeline(
-        engine,  # type: ignore[arg-type]
+        engine,  # ty: ignore[invalid-argument-type]
         n_chunks=n_chunks,
         rotation_threads=1,
         n_samples=4,

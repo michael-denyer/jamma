@@ -45,7 +45,7 @@ except RuntimeError as exc:
 assert w.shape == (n,), f"Expected ({n},) eigenvalues, got {w.shape}"
 assert v.shape == (n, n), f"Expected ({n},{n}) eigenvectors, got {v.shape}"
 np.testing.assert_allclose(w, np.ones(n), rtol=1e-14)
-print(f"Identity eigenvalues OK: min={w.min():.15f}, max={w.max():.15f}")
+print(f"Identity eigenvalues OK: min={np.min(w):.15f}, max={np.max(w):.15f}")
 
 rng = np.random.default_rng(42)
 A = rng.standard_normal((50, 50))

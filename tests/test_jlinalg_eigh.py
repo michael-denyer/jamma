@@ -573,7 +573,7 @@ class TestEighErrors:
         """An unrecognised driver name must raise ValueError."""
         K = np.eye(4)
         with pytest.raises(ValueError, match="driver"):
-            eigh(K, driver="bogus")  # type: ignore[bad-argument-type]
+            eigh(K, driver="bogus")  # ty: ignore[invalid-argument-type]
 
     def test_readonly_input_allowed_when_not_inplace(self):
         """Read-only K (e.g. mmap_mode='r') works with inplace=False on all backends."""

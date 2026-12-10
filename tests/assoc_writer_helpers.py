@@ -1,6 +1,6 @@
 """Shared batches and I/O fault injection for the association writer tests."""
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from io import TextIOWrapper
@@ -66,7 +66,7 @@ def _inject_write_failure(
 
 
 @contextmanager
-def _captured_warnings() -> Iterator[list[str]]:
+def _captured_warnings() -> Generator[list[str], None, None]:
     """Collect the loguru warnings emitted inside the block."""
     messages: list[str] = []
     handler_id = logger.add(messages.append, format="{message}", level="WARNING")

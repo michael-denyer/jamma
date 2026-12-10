@@ -9,6 +9,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Static type checking uses [ty](https://docs.astral.sh/ty/) in place of
+  pyrefly. Run it with `uv run ty check`. Warnings fail the run, and
+  suppressions are written `# ty: ignore[rule]`.
+
+### Removed
+
+- `jamma.lmm.likelihood.finite_difference_dev2`.
+  `jamma.lmm.reml_score.null_reml_dev2` replaces it.
+
+### Fixed
+
+- `se(pve)` comes from the analytic second derivative of the null REML
+  log-likelihood. The difference stencil it replaces returned rounding noise
+  when the null lambda sat on its lower bound, so `se(pve)` could be wrong or
+  missing: on one 97-sample test study it reported 0.0166 where the value is
+  0.4645. Away from the bound it moved by less than 1e-5 relative in the cases
+  measured. `pve` is unchanged.
+
+## [8.2.6] - 2026-12-09
+
+### Changed
+
 - Binary kinship and eigen files with custom names use
   `jamma-arrays/<full-name>.npy` beside the source. This keeps distinct inputs
   such as `study.kin` and `study.kin.txt` from overwriting each other.
@@ -64,6 +86,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Enforce `allow_pickle=False` on `.npy` loads, confine eigen and kinship cache
+  paths to their root directory, bound BGEN zstd decompression window and output
+  size, and guard C allocation and `snprintf` bounds in `jlinalg` and LMM
+  extensions.
+- Identify `RTLD_DEFAULT` BLAS backends via `dladdr` in `jlinalg` and verify
+  MKL ILP64 numpy wheels with `--require-hashes` in CI.
 - The Docker image installs every downloaded Python package in pip's
   hash-checking mode. `docker/requirements-container.txt` now carries a sha256
   for each pin, and the ILP64 `numpy` and `mkl-service` wheels moved from the

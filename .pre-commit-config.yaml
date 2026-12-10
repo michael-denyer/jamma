@@ -1,6 +1,6 @@
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: cef0300fd0fc4d2a87a85fa2093c6b283ea36f4b  # v5.0.0
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # v6.0.0
     hooks:
       - id: check-yaml
       - id: check-merge-conflict
@@ -18,7 +18,7 @@ repos:
         args: [--fix]
       - id: ruff-format
   - repo: https://github.com/pre-commit/mirrors-clang-format
-    rev: f9a52e87b6cdcb01b0a62b8611d9ba9f2dad0067  # v19.1.7
+    rev: ce4bd7270237e95464b37d808b942f02785192c4  # v23.1.5
     hooks:
       - id: clang-format
         types_or: [c, c++]
@@ -120,7 +120,7 @@ repos:
   # rule config, and the CI markdown-lint job (.github/workflows/ci.yml)
   # runs the same binary with the same config so the two cannot drift.
   - repo: https://github.com/DavidAnson/markdownlint-cli2
-    rev: d7a4f7cf4914d3bffb9b83bdbc45fd2a00c91ff9  # v0.18.1
+    rev: d4df4cec471ce155946474590d7b95920f623ccb  # v0.24.2
     hooks:
       - id: markdownlint-cli2
         files: \.md$
@@ -154,7 +154,7 @@ repos:
   # Spell checker for code and docs. Shared config in _typos.toml, same
   # consistency rule as lychee/markdownlint/maid.
   - repo: https://github.com/crate-ci/typos
-    rev: 02ea592e44b3a53c302f697cddca7641cd051c3d  # v1.45.0
+    rev: 530a344fe896d73d3051f14d9985d10463c95fba  # v1.53.0
     hooks:
       - id: typos
   - repo: local
@@ -236,7 +236,7 @@ repos:
       # 7.2.0 — lychee and markdownlint both pass, because the *file*
       # resolves and only the line is wrong. Whole-project (a moved function
       # invalidates an anchor in a file the commit never touched), so
-      # always_run with pass_filenames false, same shape as the pyrefly hook.
+      # always_run with pass_filenames false, same shape as the ty hook.
       # Runs in ~0.2s.
       - id: check-doc-anchors
         name: doc line anchors point at the symbols they name
@@ -279,20 +279,20 @@ repos:
         files: ^(hatch_build\.py|src/jamma/(jlinalg/_compile_jlinalg|lmm/_compile_accel|io/_compile_matrix_text)\.py|src/jamma/_build_support/)
         pass_filenames: false
       # Static type checker. Runs whole-project (not per-file), so
-      # pass_filenames must stay false. The project is at zero pyrefly
-      # errors, so this gate is absolute: any error fails. There is no
+      # pass_filenames must stay false. The project is at zero ty
+      # diagnostics, so this gate is absolute: any one fails. There is no
       # baseline file to add to — a new error has to be fixed or given a
-      # narrow inline `# type: ignore[code]` at the offending line. CI runs
-      # the same command as an explicit "Pyrefly type check" step
+      # narrow inline `# ty: ignore[rule]` at the offending line. CI runs
+      # the same command as an explicit "ty type check" step
       # (.github/workflows/ci.yml) so local and CI cannot drift. Config
-      # lives in [tool.pyrefly] (pyproject.toml). Reads .pyi stubs, so no
+      # lives in [tool.ty] (pyproject.toml). Reads .pyi stubs, so no
       # compiled C extension needed.
-      - id: pyrefly
-        name: pyrefly type check
-        entry: uv run pyrefly check
+      - id: ty
+        name: ty type check
+        entry: uv run ty check
         language: system
         # always_run (not a files filter) so config-only edits —
-        # pyproject.toml [tool.pyrefly] — also trigger the whole-project
+        # pyproject.toml [tool.ty] — also trigger the whole-project
         # gate, not just .py/.pyi changes. Mirrors the no-quiet-flags hook.
         # pass_filenames stays false (project-mode).
         always_run: true

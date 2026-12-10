@@ -147,4 +147,4 @@ class TestFrozen:
     def test_env_is_frozen(self) -> None:
         env = Env.current()
         with pytest.raises(AttributeError):
-            env.no_telemetry = True  # type: ignore[misc]
+            env.no_telemetry = True  # ty: ignore[invalid-assignment]

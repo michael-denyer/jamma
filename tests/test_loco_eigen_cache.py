@@ -15,6 +15,7 @@ from __future__ import annotations
 import os
 import shutil
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -706,7 +707,7 @@ class TestLocoEigenCacheStaleDetection:
         eigen_dir = tmp_path / "eigen_cache"
         eigen_dir.mkdir()
 
-        common = {
+        common: dict[str, Any] = {
             "dataset": GenotypeDataset.open_plink(MOUSE_HS1940_BFILE),
             "phenotypes": phenotypes,
         }
@@ -778,7 +779,7 @@ class TestLocoEigenCacheStaleDetection:
         eigen_dir = tmp_path / "eigen_cache"
         eigen_dir.mkdir()
 
-        common = {
+        common: dict[str, Any] = {
             "dataset": GenotypeDataset.open_plink(MOUSE_HS1940_BFILE),
             "phenotypes": phenotypes,
         }

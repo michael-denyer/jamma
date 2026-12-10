@@ -398,23 +398,16 @@ def test_boolean_case_control_phenotype_matches_zero_one_values():
     np.testing.assert_array_equal(actual.Hi_eval_null, expected.Hi_eval_null)
 
 
-def test_math_edge_cases_dev2_reml_score_golden_and_betainc(monkeypatch):
-    """Finite-difference stencil, REML non-PD diag, golden NaN probes, and betainc."""
+def test_math_edge_cases_reml_score_golden_and_betainc(monkeypatch):
+    """REML non-PD diag, golden NaN probes, and betainc."""
     from jamma.lmm import likelihood, likelihood_numpy, reml_score, special
     from jamma.lmm.pab import compute_Uab
 
-    evals_tight = np.array([-1.0 / 3.1e-8, 0.1, 0.1, 0.1])
-    UtW_tight = np.array([[10.0], [1.0], [1.0], [1.0]])
     Uty = np.array([1.0, -0.5, 0.8, -1.3])
-    Uab_tight = compute_Uab(UtW_tight, Uty, Utx=None)
-    dev2 = likelihood.finite_difference_dev2(
-        1.5e-8, evals_tight, Uab_tight, 1, l_min=1e-8, l_max=3e-8
-    )
-    assert np.isfinite(dev2)
-
     evals = np.array([0.2, 0.5, 1.0, 2.0])
     zero_w_uab = compute_Uab(np.zeros((4, 1)), Uty, Utx=None)
     assert np.isnan(likelihood.reml_log_likelihood(1.0, evals, zero_w_uab, 1))
+    assert np.isnan(reml_score.null_reml_dev2(1.0, evals, zero_w_uab, 1))
 
     log_grid = np.linspace(np.log(1e-5), np.log(1e5), 10)
     grid_logls = -((log_grid[:, None] - 0.0) ** 2)

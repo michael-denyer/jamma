@@ -20,9 +20,9 @@ from jamma.lmm.eigen import center_kinship, eigendecompose_kinship
 from jamma.lmm.likelihood import (
     compute_null_model_lambda,
     compute_null_model_mle,
-    finite_difference_dev2,
 )
 from jamma.lmm.pab import compute_Uab
+from jamma.lmm.reml_score import null_reml_dev2
 from jamma.lmm.schema import DEFAULT_L_MAX, DEFAULT_L_MIN, LmmConfig
 
 
@@ -592,14 +592,7 @@ def compute_and_log_pve(
     logger.info(f"pve estimate in the null model = {pve:.6f}")
 
     Uab = compute_Uab(UtW, Uty, Utx=None)
-    dev2 = finite_difference_dev2(
-        lambda_remle,
-        eigenvalues_np,
-        Uab,
-        n_cvt,
-        l_min=l_min,
-        l_max=l_max,
-    )
+    dev2 = null_reml_dev2(lambda_remle, eigenvalues_np, Uab, n_cvt)
 
     pve_se: float | None = None
     if dev2 < 0:

@@ -19,7 +19,7 @@ prek install
 
 This installs all runtime and dev dependencies and sets up the
 [prek](https://prek.j178.dev/)-managed git hooks. Hooks include ruff (lint + format),
-pyrefly (static types), clang-format, cppcheck, markdownlint, mermaid syntax
+ty (static types), clang-format, cppcheck, markdownlint, mermaid syntax
 (`maid`), lychee link check, typos (spell check), actionlint (workflow lint),
 zizmor (workflow security), shellcheck, vulture (dead-code),
 refurb (refactor suggestions), plus JAMMA-specific
@@ -28,9 +28,9 @@ compile-flag-literal lint, route-through-`_build_support` enforcement,
 doc line-anchor verification, `uv.lock` sync, and two pre-push checks
 (repo-wide `ruff format --check` and C-extension freshness).
 
-The pyrefly gate is absolute. The project sits at zero errors and there is no
-baseline file, so a new error has to be fixed or given a narrow inline
-`# type: ignore[code]` on the offending line. Run it with `uv run pyrefly check`.
+The ty gate is absolute. The project sits at zero diagnostics and there is no
+baseline file, so a new one has to be fixed or given a narrow inline
+`# ty: ignore[rule]` on the offending line. Run it with `uv run ty check`.
 
 ## Running Tests
 

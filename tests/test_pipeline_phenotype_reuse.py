@@ -116,6 +116,10 @@ def test_multi_phenotype_reads_genotypes_once_and_preserves_each_result(
     twice (kinship, then the one load it computes statistics and associations
     from). The covariate rotation produces no output, so this test checks its
     results against isolated single-phenotype runs instead.
+
+    PVE is compared to 1e-12 rather than exactly. Each run decomposes its own
+    kinship, and without ``MKL_CBWR`` MKL's DSYEVD returns different last bits
+    for one matrix at different buffer addresses.
     """
     bfile, phenotypes, covariate_path = _study(tmp_path)
     if force_fallback:
@@ -170,8 +174,12 @@ def test_multi_phenotype_reads_genotypes_once_and_preserves_each_result(
             combined_result.assoc_path.read_text()
             == individual_result.assoc_path.read_text()
         )
-        assert combined_result.pve_estimate == individual_result.pve_estimate
-        assert combined_result.pve_se == individual_result.pve_se
+        assert combined_result.pve_estimate == pytest.approx(
+            individual_result.pve_estimate, rel=1e-12, abs=0
+        )
+        assert combined_result.pve_se == pytest.approx(
+            individual_result.pve_se, rel=1e-12, abs=0
+        )
 
     timing = combined.phenotype_results
     assert combined.timing.rotation_s == sum(item.timing.rotation_s for item in timing)

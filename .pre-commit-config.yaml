@@ -18,7 +18,7 @@ repos:
         args: [--fix]
       - id: ruff-format
   - repo: https://github.com/pre-commit/mirrors-clang-format
-    rev: f9a52e87b6cdcb01b0a62b8611d9ba9f2dad0067  # v19.1.7
+    rev: ce4bd7270237e95464b37d808b942f02785192c4  # v23.1.5
     hooks:
       - id: clang-format
         types_or: [c, c++]
@@ -120,7 +120,7 @@ repos:
   # rule config, and the CI markdown-lint job (.github/workflows/ci.yml)
   # runs the same binary with the same config so the two cannot drift.
   - repo: https://github.com/DavidAnson/markdownlint-cli2
-    rev: d7a4f7cf4914d3bffb9b83bdbc45fd2a00c91ff9  # v0.18.1
+    rev: d4df4cec471ce155946474590d7b95920f623ccb  # v0.24.2
     hooks:
       - id: markdownlint-cli2
         files: \.md$

@@ -44,7 +44,7 @@ def _association_plan(
     n_snps: int,
     n_cvt: int,
     mem_budget: float | None = None,
-):  # type: ignore[no-untyped-def]
+):
     return plan_association(
         n_valid,
         n_snps,
@@ -55,7 +55,7 @@ def _association_plan(
     )
 
 
-def _make_runner(tmp_path: Path, **overrides) -> PipelineRunner:  # type: ignore[no-untyped-def]
+def _make_runner(tmp_path: Path, **overrides) -> PipelineRunner:
     """Construct a PipelineRunner with a dummy bfile and any config overrides."""
     bfile = tmp_path / "dummy"
     overrides.setdefault("check_memory", False)
@@ -289,7 +289,7 @@ class TestLoadAnalysedSamples:
         config = self._config_with_fam(
             tmp_path, pheno_cols=[["1.0", "2.0", "3.0", "4.0"]]
         )
-        config = PipelineConfig(bfile=str(config.bfile), check_memory=False)  # type: ignore[arg-type]
+        config = PipelineConfig(bfile=str(config.bfile), check_memory=False)  # ty: ignore[invalid-argument-type]
         samples = load_analysed_samples(config, n_samples=4)
         assert samples.phenotypes[1].tolist() == [1.0, 2.0, 3.0, 4.0]
 
@@ -344,7 +344,7 @@ class TestAssociateLoco:
         self,
         tmp_path: Path,
         *,
-        loco_result,  # type: ignore[no-untyped-def]
+        loco_result,
         monkeypatch: pytest.MonkeyPatch,
     ) -> PipelineRunner:
         """Construct a runner and stub out the LOCO orchestrator."""
@@ -446,7 +446,7 @@ class TestAssociateLoco:
         captured: dict[str, object] = {}
         phenos = np.array([1.0, 2.0, 3.0], dtype=np.float64)
 
-        def _capturing_loco(run, _output_path):  # type: ignore[no-untyped-def]
+        def _capturing_loco(run, _output_path):
             captured["config"] = run.config
             return LmmRunResult(associations=[], n_tested=0)
 
@@ -468,7 +468,7 @@ class TestAssociateLoco:
         self._call(runner, tmp_path, phenos, None)
 
         assert captured["config"] == runner.config.lmm_config(check_memory=True)
-        assert captured["config"].check_memory is True  # type: ignore[union-attr]
+        assert captured["config"].check_memory is True  # ty: ignore[missing-attribute]
 
     def test_propagates_loco_runner_exception(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

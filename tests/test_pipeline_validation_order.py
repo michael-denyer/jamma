@@ -40,7 +40,7 @@ pytestmark = pytest.mark.tier0
 
 def _rejected_at_construction(**fields: object) -> str:
     with pytest.raises(ValueError) as excinfo:
-        PipelineConfig(check_memory=False, **fields)  # type: ignore[arg-type]
+        PipelineConfig(check_memory=False, **fields)  # ty: ignore[invalid-argument-type]
     return str(excinfo.value)
 
 

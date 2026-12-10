@@ -32,7 +32,7 @@ import subprocess
 import sys
 import sysconfig
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Generator
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -67,7 +67,7 @@ def _lock_path_for(sys_module_key: str) -> Path:
 
 
 @contextlib.contextmanager
-def _file_lock(lock_path: Path) -> Iterator[None]:
+def _file_lock(lock_path: Path) -> Generator[None, None, None]:
     """Exclusive POSIX file lock, or proceed unlocked when locking is unavailable.
 
     Uses ``fcntl.flock`` where available. On any ``OSError`` (read-only

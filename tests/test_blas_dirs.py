@@ -9,6 +9,7 @@ rather than the actual BLAS backend on this machine.
 
 from __future__ import annotations
 
+import importlib.machinery
 import importlib.util
 from pathlib import Path
 from unittest.mock import patch

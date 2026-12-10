@@ -264,7 +264,7 @@ def test_natural_fallback_blas_backend_value(monkeypatch, reload_jlinalg_after_t
 
     sys.modules.pop("jamma.jlinalg._jlinalg", None)
     sys.modules.pop("jamma.jlinalg", None)
-    sys.modules["jamma.jlinalg._jlinalg"] = None  # type: ignore[assignment]
+    sys.modules["jamma.jlinalg._jlinalg"] = None  # ty: ignore[invalid-assignment]
 
     try:
         with warnings.catch_warnings():

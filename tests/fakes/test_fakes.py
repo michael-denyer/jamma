@@ -86,7 +86,7 @@ class TestFakeAssocWriter:
         """Unlike MagicMock, accessing an unknown attribute fails loudly."""
         writer = FakeAssocWriter()
         with pytest.raises(AttributeError):
-            writer.flush_to_disk_async()  # type: ignore[attr-defined]
+            writer.flush_to_disk_async()  # ty: ignore[missing-attribute]
 
 
 class TestFakeProgressBar:
@@ -118,7 +118,7 @@ class TestFakeProgressBar:
     def test_unknown_attribute_raises(self) -> None:
         bar = FakeProgressBar()
         with pytest.raises(AttributeError):
-            bar.set_color("red")  # type: ignore[attr-defined]
+            bar.set_color("red")  # ty: ignore[missing-attribute]
 
 
 class TestFakeProgressbarModule:
@@ -170,13 +170,13 @@ class TestFakePipelineRunnerFactory:
     def test_runner_unknown_attribute_raises(self) -> None:
         runner = FakePipelineRunner(config=_make_config([1]), result=_make_result())
         with pytest.raises(AttributeError):
-            runner.cancel()  # type: ignore[attr-defined]
+            runner.cancel()  # ty: ignore[missing-attribute]
 
     def test_dict_config_rejected_by_type_checker(self) -> None:
         """Real PipelineConfig only — dicts would silently accept stale fields.
 
         This test documents the contract; dict construction now causes a
-        type error at the call site (Pyrefly / mypy will flag it).
+        type error at the call site (ty / mypy will flag it).
         """
         factory = FakePipelineRunnerFactory(result=_make_result())
         config = _make_config([1])
@@ -257,7 +257,7 @@ class TestFakeJlinalg:
 
     def test_undeclared_attribute_raises(self) -> None:
         with pytest.raises(AttributeError):
-            _ = FakeJlinalg().dsyrk  # type: ignore[attr-defined]
+            _ = FakeJlinalg().dsyrk  # ty: ignore[missing-attribute]
 
     def test_declares_only_names_the_real_module_has(self) -> None:
         declared = {f.name for f in dataclasses.fields(FakeJlinalg)} | {"eigh"}
@@ -307,4 +307,4 @@ class TestFakePsutil:
 
     def test_undeclared_attribute_raises(self) -> None:
         with pytest.raises(AttributeError):
-            _ = FakeVirtualMemory(available=1.0, total=1.0).percent  # type: ignore[attr-defined]
+            _ = FakeVirtualMemory(available=1.0, total=1.0).percent  # ty: ignore[missing-attribute]

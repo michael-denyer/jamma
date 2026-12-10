@@ -59,6 +59,13 @@ via `threadpoolctl` and does not affect OpenMP threads. On macOS with Apple Acce
 `JAMMA_BLAS_THREADS` has no effect — Accelerate provides no public thread-count API.
 The C extension still uses every physical core for its OpenMP threads.
 
+**Rerun reproducibility with MKL:** by default MKL's eigensolver returns
+different last bits for one kinship matrix at different memory addresses, so two
+runs on the same input can differ at rounding level. For bit-identical reruns,
+set `MKL_CBWR` before Python starts: `AUTO` for one machine, `COMPATIBLE` across
+different x86 CPUs at the same thread count. Intel states that these modes can
+cost performance; JAMMA has not measured how much.
+
 ## CLI Flags
 
 JAMMA's CLI is Click-based and mirrors GEMMA's flat flag interface. One of `-gk`
@@ -236,12 +243,12 @@ the reason each one is there.
 ### Other tool configuration
 
 `pyproject.toml` also configures [refurb](https://github.com/dosisod/refurb)
-(`[tool.refurb]`) and [pyrefly](https://pyrefly.org) (`[tool.pyrefly]`). Where
+(`[tool.refurb]`) and [ty](https://docs.astral.sh/ty/) (`[tool.ty]`). Where
 refurb and ruff implement the same rule, the decision lives once in
 `[tool.refurb]` rather than in an inline `# noqa`, because ruff flags an
-unrecognised code in a noqa it does not own. pyrefly type-checks `src`, `tests`,
+unrecognised code in a noqa it does not own. ty type-checks `src`, `tests`,
 and `scripts` against Python 3.11, the floor of `requires-python`. Its gate is
-absolute. Any error fails the build.
+absolute. Any error or warning fails the build.
 
 ## BLAS Backend Dispatch
 

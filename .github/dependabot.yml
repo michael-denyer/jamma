@@ -64,6 +64,11 @@ updates:
       interval: "weekly"
     cooldown:
       default-days: 7
+    # A new Python minor needs numpy-mkl wheels for it at the build-system
+    # numpy pin and a CI leg on that Python, so it is a migration, not a bump.
+    ignore:
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
   # SHA-pinned hooks in .pre-commit-config.yaml.
   - package-ecosystem: "pre-commit"

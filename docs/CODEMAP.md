@@ -231,14 +231,14 @@ GEMMA algorithm reimplementation: kinship -> eigendecomp -> REML -> test statist
 | 3c' | `jlinalg.eigh()` | Facade dispatch to vendor DSYEVD/DSYEVR or the operation-specific NumPy fallback | [jlinalg/\_\_init\_\_.py:136](../src/jamma/jlinalg/__init__.py#L136), [jlinalg/\_eigh.py](../src/jamma/jlinalg/_eigh.py) |
 | 3c' | `jlinalg_dsyevd_ext()` | C: vendor DSYEVD dispatch (O(n^2) workspace) | [blas_operations.c](../src/jamma/jlinalg/src/blas_operations.c) |
 | 3c' | `jlinalg_dsyevr_ext()` | C: vendor DSYEVR dispatch (O(n) workspace, memory-pressure fallback) | [blas_operations.c](../src/jamma/jlinalg/src/blas_operations.c) |
-| 3d | `reml_log_likelihood()` | Null-model REML l(lambda) for variance component estimation | [likelihood.py:106](../src/jamma/lmm/likelihood.py#L106) |
-| 3d | `mle_log_likelihood()` | Null-model MLE l(lambda) for LRT | [likelihood.py:314](../src/jamma/lmm/likelihood.py#L314) |
+| 3d | `reml_log_likelihood()` | Null-model REML l(lambda) for variance component estimation | [likelihood.py:48](../src/jamma/lmm/likelihood.py#L48) |
+| 3d | `mle_log_likelihood()` | Null-model MLE l(lambda) for LRT | [likelihood.py:256](../src/jamma/lmm/likelihood.py#L256) |
 | 3d | `reml_log_likelihood_alt()` | Alternative-model REML l(lambda), scalar reference for the batch Wald path; tests only | [tests/reference/likelihood.py](../tests/reference/likelihood.py) |
 | 3d | `compute_Uab()` | Element-wise products of rotated vectors | [pab.py:164](../src/jamma/lmm/pab.py#L164) |
 | 3d | `calc_pab()` | Recursive Schur complement projection (GEMMA CalcPab) | [pab.py:219](../src/jamma/lmm/pab.py#L219) |
 | 3d | `get_ab_index()` | GEMMA GetabIndex -- 1-based upper triangular | [pab.py:110](../src/jamma/lmm/pab.py#L110) |
-| 3d | `compute_null_model_lambda()` | Null model REML for Score test | [likelihood.py:277](../src/jamma/lmm/likelihood.py#L277) |
-| 3d | `compute_null_model_mle()` | Null model MLE for LRT | [likelihood.py:366](../src/jamma/lmm/likelihood.py#L366) |
+| 3d | `compute_null_model_lambda()` | Null model REML for Score test | [likelihood.py:219](../src/jamma/lmm/likelihood.py#L219) |
+| 3d | `compute_null_model_mle()` | Null model MLE for LRT | [likelihood.py:308](../src/jamma/lmm/likelihood.py#L308) |
 | 3e | `golden_section_optimize_lambda_numpy()` | REML optimization per SNP (Wald) | [likelihood_numpy.py](../src/jamma/lmm/likelihood_numpy.py) |
 | 3e | `golden_section_optimize_lambda_mle_numpy()` | MLE optimization per SNP (LRT) | [likelihood_numpy.py](../src/jamma/lmm/likelihood_numpy.py) |
 | 3f | `AssocResult` | Per-SNP result dataclass (all test fields) | [assoc_output.py:42](../src/jamma/lmm/assoc_output.py#L42) |
@@ -586,7 +586,7 @@ Priority order: `JAMMA_BACKEND` env var -> `--backend` CLI flag -> auto (batch i
 | Matrix writer | [io/matrix_writer.py:82](../src/jamma/io/matrix_writer.py#L82) |
 | Kinship compute | [stream.py:333](../src/jamma/kinship/stream.py#L333) |
 | Eigendecomposition | [eigen.py](../src/jamma/lmm/eigen.py) |
-| REML likelihood (`reml_log_likelihood()`) | [likelihood.py:106](../src/jamma/lmm/likelihood.py#L106) |
+| REML likelihood (`reml_log_likelihood()`) | [likelihood.py:48](../src/jamma/lmm/likelihood.py#L48) |
 | Pab projection/indexing | [pab.py](../src/jamma/lmm/pab.py) |
 | Uab/Pab/Iab batches | [uab.py](../src/jamma/lmm/uab.py) |
 | Lambda optimization | [likelihood_numpy.py](../src/jamma/lmm/likelihood_numpy.py) |

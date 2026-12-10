@@ -40,67 +40,9 @@ from jamma.lmm.pab import (
 __all__ = [
     "compute_null_model_lambda",
     "compute_null_model_mle",
-    "finite_difference_dev2",
     "mle_log_likelihood",
     "reml_log_likelihood",
 ]
-
-
-def finite_difference_dev2(
-    lambda_val: float,
-    eigenvalues: np.ndarray,
-    Uab: np.ndarray,
-    n_cvt: int,
-    l_min: float = 1e-5,
-    l_max: float = 1e5,
-) -> float:
-    """Compute REML log-likelihood second derivative via central finite differences.
-
-    Full numerical second derivative using a central stencil on the null
-    model REML log-likelihood. This is the production path for se(pve);
-    ``tests/reference/likelihood.py`` holds the analytical LogRL_dev2 port it
-    is checked against. Uses h ~ O(eps^{1/4}) * lambda for optimal
-    second-derivative accuracy. Falls back to a one-sided stencil when lambda
-    is near the optimiser bounds.
-
-    Args:
-        lambda_val: REML-optimal lambda (null model).
-        eigenvalues: Kinship eigenvalues (n_samples,).
-        Uab: Null model Uab (n_samples, n_index).
-        n_cvt: Number of covariates.
-        l_min: Lower bound of lambda search range.
-        l_max: Upper bound of lambda search range.
-
-    Returns:
-        Second derivative d² ℓ / d λ² (negative at maximum).
-    """
-    span = l_max - l_min
-    if span <= 0.0:
-        logger.warning("lambda range too narrow for finite-difference stencil")
-        return np.nan
-    h = min(max(lambda_val * 1e-4, 1e-8), 0.25 * span)
-
-    can_go_left = (lambda_val - h) > l_min
-    can_go_right = (lambda_val + h) < l_max
-    can_go_left2 = (lambda_val - 2.0 * h) >= l_min
-    can_go_right2 = (lambda_val + 2.0 * h) <= l_max
-
-    def f(lam: float) -> float:
-        return reml_log_likelihood(lam, eigenvalues, Uab, n_cvt)
-
-    if can_go_left and can_go_right:
-        return (f(lambda_val + h) - 2.0 * f(lambda_val) + f(lambda_val - h)) / (h * h)
-    elif can_go_right2:
-        return (f(lambda_val + 2 * h) - 2.0 * f(lambda_val + h) + f(lambda_val)) / (
-            h * h
-        )
-    elif can_go_left2:
-        return (f(lambda_val) - 2.0 * f(lambda_val - h) + f(lambda_val - 2 * h)) / (
-            h * h
-        )
-    else:
-        logger.warning("lambda range too narrow for finite-difference stencil")
-        return np.nan
 
 
 def reml_log_likelihood(

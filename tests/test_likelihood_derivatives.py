@@ -26,13 +26,10 @@ from jamma.genotype.dataset import GenotypeDataset
 from jamma.io import read_fam_phenotypes
 from jamma.kinship.io import read_kinship_matrix
 from jamma.lmm.eigen import eigendecompose_kinship
-from jamma.lmm.likelihood import (
-    compute_null_model_lambda,
-    finite_difference_dev2,
-    reml_log_likelihood,
-)
+from jamma.lmm.likelihood import compute_null_model_lambda, reml_log_likelihood
 from jamma.lmm.pab import calc_pab, compute_Uab
 from jamma.lmm.prepare_common import compute_and_log_pve, compute_valid_mask
+from jamma.lmm.reml_score import null_reml_dev2
 from tests.fixture_paths import MOUSE, SYNTHETIC
 from tests.reference.likelihood import (
     calc_ppab,
@@ -294,14 +291,9 @@ class TestRemlLogLikelihoodDev2:
             err_msg=f"se(pve)={pve_se:.7f} vs GEMMA={GEMMA_SE_PVE}",
         )
 
-    @pytest.mark.parametrize("n_cvt", [2, 3, 4])
-    def test_analytical_dev2_vs_finite_difference_ncvt_general(self, n_cvt):
-        """Analytical dev2 matches finite_difference_dev2 within rtol=1e-4 for n_cvt>1.
-
-        Verifies that reml_log_likelihood_dev2 computes analytically (does NOT
-        delegate to finite_difference_dev2) and produces results matching the
-        finite-difference oracle.
-        """
+    @pytest.mark.parametrize("n_cvt", [1, 2, 3, 4])
+    def test_matches_production_dev2(self, n_cvt):
+        """GEMMA's LogRL_dev2 form and the production derivative agree."""
         n = 200
         rng = np.random.default_rng(42)
         eigenvalues = np.sort(rng.exponential(1.0, n))[::-1]
@@ -311,17 +303,10 @@ class TestRemlLogLikelihoodDev2:
         lam, _ = compute_null_model_lambda(eigenvalues, UtW, Uty, n_cvt)
         Uab = compute_Uab(UtW, Uty, Utx=None)
 
-        dev2_oracle = finite_difference_dev2(lam, eigenvalues, Uab, n_cvt)
-        dev2_analytical = reml_log_likelihood_dev2(lam, eigenvalues, Uab, n_cvt)
-
         np.testing.assert_allclose(
-            dev2_analytical,
-            dev2_oracle,
+            reml_log_likelihood_dev2(lam, eigenvalues, Uab, n_cvt),
+            null_reml_dev2(lam, eigenvalues, Uab, n_cvt),
             rtol=1e-4,
-            err_msg=(
-                f"n_cvt={n_cvt}: analytical dev2={dev2_analytical:.8e} vs "
-                f"oracle={dev2_oracle:.8e}"
-            ),
         )
 
     def test_analytical_dev2_ncvt2_is_finite(self):
@@ -459,98 +444,6 @@ class TestRemlLogLikelihoodDev2:
             se_lambda = np.sqrt(-1.0 / dev2)
             assert np.isfinite(se_lambda)
 
-    def test_analytical_dev2_vs_finite_difference_dev2_ncvt1(
-        self, synthetic_null_model
-    ):
-        """Analytical dev2 (n_cvt=1) matches finite_difference_dev2 within rtol=5e-3.
-
-        The analytical path (reml_log_likelihood_dev2 with n_cvt=1) omits the
-        d^2(logdet_hiw)/dlambda^2 term (see likelihood.py near the n_cvt=1
-        branch).  finite_difference_dev2 approximates the full second derivative
-        numerically via a central stencil (h=lam*1e-4) on the null REML log-likelihood,
-        implicitly capturing all terms.  This test pins the approximation error
-        upper bound at 0.5%.
-
-        This is distinct from test_dev2_matches_finite_differences (above),
-        which uses a hand-rolled stencil with h=lam*1e-3.  The present test
-        explicitly calls finite_difference_dev2 to compare the two code paths
-        and document their agreement.
-        """
-        data = synthetic_null_model
-        lam = data["lambda_remle"]
-        eigenvalues = data["eigenvalues"]
-        Uab = data["Uab"]
-        n_cvt = 1
-
-        dev2_analytical = reml_log_likelihood_dev2(lam, eigenvalues, Uab, n_cvt)
-        dev2_finite_diff = finite_difference_dev2(lam, eigenvalues, Uab, n_cvt)
-
-        np.testing.assert_allclose(
-            dev2_analytical,
-            dev2_finite_diff,
-            rtol=5e-3,
-            err_msg=(
-                f"Analytical dev2={dev2_analytical:.8e} vs "
-                f"finite_difference_dev2={dev2_finite_diff:.8e}: "
-                f"approximation error exceeds 0.5% bound"
-            ),
-        )
-
-
-class TestFiniteDifferenceDev2:
-    """Tests for finite_difference_dev2 (numerical second derivative fallback)."""
-
-    @pytest.mark.parametrize("n_cvt", [2, 3, 4])
-    def test_matches_direct_stencil(self, n_cvt):
-        """finite_difference_dev2 agrees with a direct central stencil."""
-        n = 200
-        rng = np.random.default_rng(200)
-        eigenvalues = rng.uniform(0.5, 3.0, size=n)
-        UtW = rng.standard_normal((n, n_cvt))
-        Uty = np.sqrt(eigenvalues) * rng.standard_normal(n) + rng.standard_normal(n)
-
-        lam, _ = compute_null_model_lambda(eigenvalues, UtW, Uty, n_cvt)
-        Uab = compute_Uab(UtW, Uty, Utx=None)
-
-        dev2 = finite_difference_dev2(lam, eigenvalues, Uab, n_cvt)
-
-        h = lam * 1e-3
-        f_plus = reml_log_likelihood(lam + h, eigenvalues, Uab, n_cvt)
-        f_center = reml_log_likelihood(lam, eigenvalues, Uab, n_cvt)
-        f_minus = reml_log_likelihood(lam - h, eigenvalues, Uab, n_cvt)
-        dev2_check = (f_plus - 2.0 * f_center + f_minus) / (h * h)
-
-        if dev2_check != 0:
-            np.testing.assert_allclose(dev2, dev2_check, rtol=1e-2)
-
-    def test_negative_at_optimum_ncvt4(self):
-        """dev2 is negative at REML optimum for n_cvt=4."""
-        n = 200
-        n_cvt = 4
-        rng = np.random.default_rng(200)
-        eigenvalues = rng.uniform(0.5, 3.0, size=n)
-        UtW = rng.standard_normal((n, n_cvt))
-        Uty = np.sqrt(eigenvalues) * rng.standard_normal(n) + rng.standard_normal(n)
-
-        lam, _ = compute_null_model_lambda(eigenvalues, UtW, Uty, n_cvt)
-        Uab = compute_Uab(UtW, Uty, Utx=None)
-
-        dev2 = finite_difference_dev2(lam, eigenvalues, Uab, n_cvt)
-        assert dev2 < 0, f"Expected negative dev2 at optimum, got {dev2}"
-
-    def test_near_lower_bound(self):
-        """Uses forward stencil when lambda is near l_min."""
-        n = 100
-        n_cvt = 2
-        rng = np.random.default_rng(42)
-        eigenvalues = rng.uniform(0.1, 2.0, size=n)
-        UtW = rng.standard_normal((n, n_cvt))
-        Uty = rng.standard_normal(n)
-        Uab = compute_Uab(UtW, Uty, Utx=None)
-
-        dev2 = finite_difference_dev2(1e-5, eigenvalues, Uab, n_cvt, l_min=1e-5)
-        assert np.isfinite(dev2), f"dev2 should be finite near l_min, got {dev2}"
-
 
 class TestComputeAndLogPveMultiCvt:
     """Tests that compute_and_log_pve produces correct pve_se for n_cvt > 1."""
@@ -626,10 +519,10 @@ def _reml_curvature_at_60_digits(lam, eigenvalues, UtW, Uty):
         return float(mpmath.diff(reml, mpmath.mpf(float(lam)), 2))
 
 
-def _null_study(seed, phenotype_scale, n=60):
+def _null_study(seed, phenotype_scale, n_cvt, n=60):
     rng = np.random.default_rng(seed)
     eigenvalues = np.sort(rng.uniform(0.0, 2.0, n))
-    UtW = rng.standard_normal((n, 2))
+    UtW = rng.standard_normal((n, n_cvt))
     Uty = phenotype_scale(eigenvalues) * rng.standard_normal(n)
     return eigenvalues, UtW, Uty
 
@@ -643,10 +536,12 @@ def _kinship_opposed(strength):
 
 
 PVE_SE_STUDIES = {
-    "interior": (3, _kinship_aligned),
-    "lower-bound-peak": (1, _kinship_aligned),
-    "lower-bound-convex": (1, _kinship_opposed(3.0)),
-    "lower-bound-concave": (3, _kinship_opposed(0.3)),
+    "interior": (3, _kinship_aligned, 2),
+    "interior-intercept-only": (3, _kinship_aligned, 1),
+    "interior-four-covariates": (2, _kinship_aligned, 4),
+    "lower-bound-peak": (1, _kinship_aligned, 2),
+    "lower-bound-convex": (1, _kinship_opposed(3.0), 2),
+    "lower-bound-concave": (3, _kinship_opposed(0.3), 2),
 }
 
 
@@ -656,11 +551,12 @@ class TestPveStandardError:
     @pytest.mark.parametrize("study", PVE_SE_STUDIES)
     def test_matches_the_curvature_computed_at_60_digits(self, study):
         eigenvalues, UtW, Uty = _null_study(*PVE_SE_STUDIES[study])
-        lam, _ = compute_null_model_lambda(eigenvalues, UtW, Uty, 2)
+        n_cvt = UtW.shape[1]
+        lam, _ = compute_null_model_lambda(eigenvalues, UtW, Uty, n_cvt)
         curvature = _reml_curvature_at_60_digits(lam, eigenvalues, UtW, Uty)
         trace_G = np.sum(eigenvalues) / len(eigenvalues)
 
-        _, pve_se = compute_and_log_pve(eigenvalues, UtW, Uty, 2)
+        _, pve_se = compute_and_log_pve(eigenvalues, UtW, Uty, n_cvt)
 
         if curvature >= 0:
             assert pve_se is None
@@ -672,7 +568,8 @@ class TestPveStandardError:
     def test_one_ulp_of_input_noise_does_not_move_it(self, study):
         """Two BLAS runs on one input can differ in the last bit of any value."""
         eigenvalues, UtW, Uty = _null_study(*PVE_SE_STUDIES[study])
-        _, expected = compute_and_log_pve(eigenvalues, UtW, Uty, 2)
+        n_cvt = UtW.shape[1]
+        _, expected = compute_and_log_pve(eigenvalues, UtW, Uty, n_cvt)
         rng = np.random.default_rng(0)
 
         def nudge(values):
@@ -680,7 +577,7 @@ class TestPveStandardError:
             return np.nextafter(values, toward)
 
         for _ in range(20):
-            _, actual = compute_and_log_pve(nudge(eigenvalues), UtW, nudge(Uty), 2)
+            _, actual = compute_and_log_pve(nudge(eigenvalues), UtW, nudge(Uty), n_cvt)
             if expected is None:
                 assert actual is None
             else:

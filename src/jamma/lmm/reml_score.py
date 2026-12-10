@@ -1,4 +1,4 @@
-"""Stable analytic REML and MLE scores and safeguarded refinement of optima.
+"""Stable analytic REML and MLE derivatives and safeguarded refinement of optima.
 
 Differentiate the weighted cross-products directly. Subtracting Pab and PPab
 would lose precision when lambda is small. Compensated reductions retain the
@@ -11,7 +11,7 @@ from collections.abc import Callable
 
 import numpy as np
 
-from jamma.lmm.pab import build_index_table
+from jamma.lmm.pab import build_index_table, calc_pab, guard_p_yy
 from jamma.lmm.uab import _fill_pab_recursion
 
 _SCORE_PROBE_DELTA = 1e-3
@@ -41,6 +41,73 @@ def _differentiate_pab_recursion(
                 * inv
                 * inv
             )
+
+
+def _differentiate_pab_recursion_twice(
+    pab: np.ndarray, first: np.ndarray, second: np.ndarray, n_cvt: int
+) -> None:
+    """Fill a Pab second derivative, given the first derivative at every level."""
+    table = build_index_table(n_cvt)
+    for p in range(1, n_cvt + 2):
+        for _a, _b, ab, aw, bw, ww in table.pab_recursion[p]:
+            q = pab[p - 1, ww]
+            inv = 1.0 / q if q != 0.0 else 0.0
+            ratio_a = pab[p - 1, aw] * inv
+            ratio_b = pab[p - 1, bw] * inv
+            slope_a = first[p - 1, aw] - ratio_a * first[p - 1, ww]
+            slope_b = first[p - 1, bw] - ratio_b * first[p - 1, ww]
+            second[p, ab] = (
+                second[p - 1, ab]
+                - ratio_a * second[p - 1, bw]
+                - ratio_b * second[p - 1, aw]
+                + ratio_a * ratio_b * second[p - 1, ww]
+                - 2.0 * slope_a * slope_b * inv
+            )
+
+
+def null_reml_dev2(
+    lambda_val: float, eigenvalues: np.ndarray, Uab: np.ndarray, n_cvt: int
+) -> float:
+    """Return the second derivative in lambda of the null REML log-likelihood.
+
+    Analytic, as in GEMMA's LogRL_dev2. A difference stencil on the
+    log-likelihood is rounding noise at the lower lambda bound.
+
+    Args:
+        lambda_val: Null-model REML lambda.
+        eigenvalues: Kinship eigenvalues (n_samples,).
+        Uab: Null-model Uab (n_samples, n_index).
+        n_cvt: Number of covariates.
+
+    Returns:
+        The second derivative, or NaN when the projection is degenerate.
+    """
+    hi = 1.0 / (lambda_val * eigenvalues + 1.0)
+    k_hi = eigenvalues * hi
+    pab = calc_pab(n_cvt, hi, Uab)
+    first = np.zeros_like(pab)
+    second = np.zeros_like(pab)
+    first[0] = (-k_hi * hi) @ Uab
+    second[0] = (2.0 * k_hi * k_hi * hi) @ Uab
+    _differentiate_pab_recursion(pab, first, n_cvt)
+    _differentiate_pab_recursion_twice(pab, first, second, n_cvt)
+
+    def log_dev2(cell: tuple[int, int], value: float) -> float:
+        return second[cell] / value - (first[cell] / value) ** 2
+
+    table = build_index_table(n_cvt)
+    logdet_hiw_dev2 = 0.0
+    for cell in table.logdet_diag_indices[:n_cvt]:
+        if not pab[cell] > 0.0:
+            return float("nan")
+        logdet_hiw_dev2 += log_dev2(cell, pab[cell])
+    yy = (n_cvt, table.idx_yy)
+    log_p_yy_dev2 = log_dev2(yy, float(guard_p_yy(pab[yy])))
+    return float(
+        0.5 * np.sum(k_hi * k_hi)
+        - 0.5 * logdet_hiw_dev2
+        - 0.5 * (len(eigenvalues) - n_cvt) * log_p_yy_dev2
+    )
 
 
 def _compensated_weighted_sum(weights: np.ndarray, values: np.ndarray) -> np.ndarray:

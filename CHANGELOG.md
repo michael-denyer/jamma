@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [8.2.6] - 2026-12-09
+
 ### Changed
 
 - Binary kinship and eigen files with custom names use
@@ -64,6 +66,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Enforce `allow_pickle=False` on `.npy` loads, confine eigen and kinship cache
+  paths to their root directory, bound BGEN zstd decompression window and output
+  size, and guard C allocation and `snprintf` bounds in `jlinalg` and LMM
+  extensions.
+- Identify `RTLD_DEFAULT` BLAS backends via `dladdr` in `jlinalg` and verify
+  MKL ILP64 numpy wheels with `--require-hashes` in CI.
 - The Docker image installs every downloaded Python package in pip's
   hash-checking mode. `docker/requirements-container.txt` now carries a sha256
   for each pin, and the ILP64 `numpy` and `mkl-service` wheels moved from the

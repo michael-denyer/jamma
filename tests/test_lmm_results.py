@@ -9,6 +9,8 @@ own kernel and offset.
 
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 import pytest
 
@@ -98,7 +100,7 @@ def test_output_path_streaming_matches_inmemory(lmm_mode, tmp_path):
     """Streaming via output_path produces identical results to in-memory."""
     genotypes, phenotypes, kinship, snp_info = make_runner_synthetic_data()
 
-    common_kwargs = {
+    common_kwargs: dict[str, Any] = {
         "genotypes": genotypes,
         "phenotypes": phenotypes,
         "snp_info": snp_info,
@@ -134,16 +136,13 @@ def test_output_path_streaming_matches_inmemory(lmm_mode, tmp_path):
         err_msg="PVE mismatch between streaming and in-memory",
     )
     if result_mem.pve_se is not None:
-        from jamma.jlinalg import blas_backend
-
         assert result_disk.pve_se is not None, (
             "in-memory run reported pve_se but streaming run did not"
         )
-        pve_se_rtol = 1e-4 if blas_backend == "MKL-ILP64" else 1e-10
         np.testing.assert_allclose(
             result_disk.pve_se,
             result_mem.pve_se,
-            rtol=pve_se_rtol,
+            rtol=1e-10,
             err_msg="PVE SE mismatch between streaming and in-memory",
         )
 

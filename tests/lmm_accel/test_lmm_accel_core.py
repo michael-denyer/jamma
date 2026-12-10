@@ -44,7 +44,7 @@ def _make_workspace(
 
     The overridable arguments are spelled out rather than merged from a dict so
     the call stays typed; a dict merge widens every value to the union of the
-    dict's types and pyrefly rejects the call.
+    dict's types and ty rejects the call.
     """
     fixture_eigenvalues, w, Uty, _, fixture_inv_soa, fixture_n = fused_data
     return accel.require().create_workspace_c(

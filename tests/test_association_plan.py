@@ -47,7 +47,7 @@ def test_plan_is_frozen_and_tightening_returns_a_chunk_plan(
 
     assert isinstance(tightened, LmmChunkPlan)
     with pytest.raises(FrozenInstanceError):
-        plan.n_samples = 2_000  # type: ignore[misc]
+        plan.n_samples = 2_000  # ty: ignore[invalid-assignment]
 
 
 @pytest.mark.parametrize(

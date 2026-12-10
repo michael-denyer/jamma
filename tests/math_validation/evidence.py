@@ -6,7 +6,7 @@ import os
 import platform
 import subprocess
 import sys
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager, redirect_stdout
 from dataclasses import asdict
 from pathlib import Path
@@ -53,7 +53,7 @@ def select_cases(declared: list[dict], case_ids, family: str) -> list[dict]:
 
 
 @contextmanager
-def evidence_bundle(destination: Path, **fields) -> Iterator[dict]:
+def evidence_bundle(destination: Path, **fields) -> Generator[dict, None, None]:
     """Yield a schema-1 bundle and write it to ``bundle.json`` on any exit.
 
     A comparison that raises records the exception under ``error`` before

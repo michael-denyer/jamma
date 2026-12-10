@@ -33,7 +33,7 @@ pytestmark = pytest.mark.tier0
 BFILE = SYNTHETIC.bfile
 
 
-def _streaming_plan(*, mem_budget: float | None = None):  # type: ignore[no-untyped-def]
+def _streaming_plan(*, mem_budget: float | None = None):
     return plan_association(
         100,
         500,
@@ -130,10 +130,10 @@ def _priced_uab_iab_gb(plan: ExecutableAssociationPlan) -> float:
     )
 
 
-def _recording_plan_association(recorded: list[ExecutableAssociationPlan]):  # type: ignore[no-untyped-def]
+def _recording_plan_association(recorded: list[ExecutableAssociationPlan]):
     """Wrap the real planner: keep the plan it built, then stop the run there."""
 
-    def record(*args, **kwargs):  # type: ignore[no-untyped-def]
+    def record(*args, **kwargs):
         recorded.append(plan_association(*args, **kwargs))
         raise RuntimeError("stop-at-plan-sentinel")
 
@@ -350,12 +350,13 @@ class TestNumpyFallbackKinshipMemory:
         import tracemalloc
 
         from jamma import jlinalg
+        from jamma.jlinalg._dsyrk import numpy_impl
         from jamma.kinship.accumulation import accumulate_kinship
 
         monkeypatch.setattr(
             jlinalg,
             "_dsyrk_backend",
-            jlinalg._dsyrk.numpy_impl,
+            numpy_impl,
             # allow-patch: forces the dispatch fallback. _dsyrk_backend is
             # resolved from blas_has_dsyrk at import time, so toggling that
             # flag afterwards would not redirect dispatch.
@@ -434,8 +435,9 @@ class TestNumpyFallbackKinshipMemory:
     def test_native_backend_declares_no_scratch(self):
         """The native path accumulates in place, so it budgets nothing extra."""
         from jamma import jlinalg
+        from jamma.jlinalg._dsyrk import numpy_impl
 
-        if jlinalg._dsyrk_backend is jlinalg._dsyrk.numpy_impl:
+        if jlinalg._dsyrk_backend is numpy_impl:
             pytest.skip("no native dsyrk on this build")
 
         assert jlinalg.dsyrk_scratch_bytes(50_000) == 0

@@ -111,7 +111,7 @@ def test_dgemm_exported():
 
     assert callable(dgemm)
     if HAS_C_EXTENSION:
-        from jamma.jlinalg import _jlinalg  # type: ignore[import]
+        from jamma.jlinalg import _jlinalg
 
         assert callable(getattr(_jlinalg, "dgemm", None)), (
             "C extension loaded but does not export 'dgemm'."

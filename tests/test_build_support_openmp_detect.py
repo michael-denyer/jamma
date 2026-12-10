@@ -47,7 +47,7 @@ def test_darwin_brew_timeout_returns_empty_and_logs():
     import jamma._build_support.openmp_detect as mod
 
     original = mod.subprocess.run
-    mod.subprocess.run = _fake_run
+    mod.subprocess.run = _fake_run  # ty: ignore[invalid-assignment]
     try:
         cflags, lflags = _detect_darwin_openmp_flags(
             BuildReport(detail=logs.append, warn=logs.append)
@@ -73,7 +73,7 @@ def test_darwin_brew_not_found_returns_empty_and_logs():
     import jamma._build_support.openmp_detect as mod
 
     original = mod.subprocess.run
-    mod.subprocess.run = _fake_run
+    mod.subprocess.run = _fake_run  # ty: ignore[invalid-assignment]
     try:
         cflags, lflags = _detect_darwin_openmp_flags(
             BuildReport(detail=logs.append, warn=logs.append)

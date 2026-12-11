@@ -154,7 +154,7 @@ repos:
   # Spell checker for code and docs. Shared config in _typos.toml, same
   # consistency rule as lychee/markdownlint/maid.
   - repo: https://github.com/crate-ci/typos
-    rev: 530a344fe896d73d3051f14d9985d10463c95fba  # v1.53.0
+    rev: ac9205aa5fb2a3f132f5f4eeccb0085667fb9f61  # varcon-core-v5.0.8
     hooks:
       - id: typos
   - repo: local

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [8.3.0] - 2026-12-11
+
 ### Changed
 
 - Static type checking uses [ty](https://docs.astral.sh/ty/) in place of

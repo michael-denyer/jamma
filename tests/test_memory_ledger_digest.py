@@ -11,10 +11,10 @@ it deliberately, in the same commit as the measured reason.
 The grid includes exact-tie rows (``required + margin == available``) so a
 change to the strictness of any inequality shows up as a digest change.
 
-The kinship phase budgets the dsyrk backend's scratch, which is zero on the
-native path and a pure function of ``n`` on the NumPy fallback. The table
-is always priced under the fallback so the digest is the same on every
-machine, whichever backend it built.
+The kinship phase budgets the dsyrk backend's scratch: the mirror's fixed
+tiles on the native path, and a larger figure that grows with ``n`` on the
+NumPy fallback. The table is always priced under the fallback so the digest
+is the same on every machine, whichever backend it built.
 
 Regenerate the digest with ``uv run python tests/test_memory_ledger_digest.py``.
 Name the rows a change moved by running ``uv run python
@@ -85,6 +85,10 @@ eigen, gate, or eigen-driver row moved.
 at 50k and 100k samples. At 50k, 45.005 and 46.005 GB of free RAM admit
 in-place DSYEVD where the old calculation selected DSYEVR. The original
 5030 rows and the capped-margin decisions at 100k are identical.
+
+LOCO now budgets the DSYRK update and closing mirror scratch. All 1026
+LOCO rows price that scratch in the single-pass estimate, and two rows
+change the selected batch or pass. The other 4010 rows are identical.
 """
 
 from __future__ import annotations
@@ -113,7 +117,7 @@ from jamma.lmm.workspace import WorkspaceSpec
 
 pytestmark = pytest.mark.tier0
 
-EXPECTED_DIGEST = "ea29801c565707012bdc74c2c174626e89dfa40550b47aaac8b232ea5fe9c6b9"
+EXPECTED_DIGEST = "09c26eb3b592ad7c78632217629c00e44f139308961c1412b6d7fcd731bafe2c"
 EXPECTED_ROWS = 5036
 
 N_SAMPLES = (30, 1_410, 5_000, 10_001, 50_000, 200_000)

@@ -165,29 +165,34 @@ cleanup:
     return result;
 }
 
-/* ---------------------------------------------------------------------------
+/**
  * py_dsyrk -- symmetric rank-k update K = X @ X.T
  *
- * Signature: dsyrk(X: ndarray, *, out=None, beta=0.0) -> ndarray
+ * Signature: dsyrk(X: ndarray, *, out=None, beta=0.0, mirror=True) -> ndarray
  * X must be 2-D C-contiguous float64 of shape (N, K).
  * out, when provided, must be writable, aligned, C-contiguous float64 of shape (N, N).
  * Computes out = X @ X.T + beta*out and returns the output, bitwise symmetric.
+ * With mirror false only the lower triangle and diagonal are defined.
  *
  * jamma.jlinalg.dsyrk validates the full public contract (beta requires out,
- * out shape) once in Python before calling this entry point on either
- * backend, so the semantic checks live there. This function keeps only what
- * memory safety needs: a wired vendor dsyrk (jlinalg_dsyrk_ext aborts
- * without one), dtype, contiguity, alignment, and writeability of
- * out, none of which Python re-derives from flags a caller could still get
- * wrong when calling this entry point directly (e.g. from C tests).
- * ---------------------------------------------------------------------------
+ * mirror=False requires out, out shape) once in Python before calling this
+ * entry point on either backend, so the semantic checks live there. This
+ * function keeps only what memory safety needs: a wired vendor dsyrk
+ * (jlinalg_dsyrk_ext aborts without one), dtype, contiguity, alignment, and
+ * writeability of out, none of which Python re-derives from flags a caller
+ * could still get wrong when calling this entry point directly (e.g. from C
+ * tests). It also refuses to return memory it never wrote: a fresh output
+ * needs beta == 0 and the mirror. The buffer for an out overlapping X copies
+ * the existing contents when the kernel needs them or leaves any unwritten.
  */
 static PyObject *py_dsyrk(PyObject *self, PyObject *args, PyObject *kwargs) {
-    static char *kwlist[] = {"X", "out", "beta", NULL};
+    static char *kwlist[] = {"X", "out", "beta", "mirror", NULL};
     PyObject *oX;
     PyObject *oOut = Py_None;
     double beta = 0.0;
-    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "O|$Od", kwlist, &oX, &oOut, &beta)) return NULL;
+    int mirror = 1;
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "O|$Odp", kwlist, &oX, &oOut, &beta, &mirror))
+        return NULL;
 
     if (!blas_has_dsyrk()) {
         PyErr_SetString(PyExc_RuntimeError,
@@ -243,12 +248,15 @@ static PyObject *py_dsyrk(PyObject *self, PyObject *args, PyObject *kwargs) {
     } else if (beta != 0.0) {
         PyErr_SetString(PyExc_ValueError, "dsyrk: beta requires out");
         goto cleanup;
+    } else if (!mirror) {
+        PyErr_SetString(PyExc_ValueError, "dsyrk: mirror=False requires out");
+        goto cleanup;
     }
     if (!aC) {
         npy_intp dims[2] = {N, N};
         aC = (PyArrayObject *)PyArray_SimpleNew(2, dims, NPY_DOUBLE);
         if (!aC) goto cleanup;
-        if (oOut != Py_None && beta != 0.0) {
+        if (oOut != Py_None && (beta != 0.0 || !mirror)) {
             memcpy(PyArray_DATA(aC), PyArray_DATA((PyArrayObject *)oOut),
                    (size_t)PyArray_NBYTES(aC));
         }
@@ -257,7 +265,7 @@ static PyObject *py_dsyrk(PyObject *self, PyObject *args, PyObject *kwargs) {
     const double *pX = (const double *)PyArray_DATA(aX);
     double *pC = (double *)PyArray_DATA(aC);
 
-    Py_BEGIN_ALLOW_THREADS jlinalg_dsyrk_ext(N, K, pX, K, pC, N, beta);
+    Py_BEGIN_ALLOW_THREADS jlinalg_dsyrk_ext(N, K, pX, K, pC, N, beta, mirror);
     Py_END_ALLOW_THREADS
 
         if (oOut != Py_None && (PyObject *)aC != oOut) {
@@ -630,8 +638,9 @@ static PyMethodDef JlinalgMethods[] = {
      "dgemm(A, B, transa='N', transb='N') -> ndarray\n"
      "Matrix-matrix product C = op(A) @ op(B) via vendor BLAS."},
     {"dsyrk", (PyCFunction)py_dsyrk, METH_VARARGS | METH_KEYWORDS,
-     "dsyrk(X, *, out=None, beta=0.0) -> ndarray\n"
-     "Symmetric rank-k update: K = X @ X.T + beta*K via vendor BLAS."},
+     "dsyrk(X, *, out=None, beta=0.0, mirror=True) -> ndarray\n"
+     "Symmetric rank-k update: K = X @ X.T + beta*K via vendor BLAS.\n"
+     "mirror=False defines the lower triangle only and requires out."},
     {"eigh", (PyCFunction)py_eigh, METH_VARARGS | METH_KEYWORDS,
      "eigh(K, inplace=False, driver='auto') -> (eigenvalues, eigenvectors, driver_used)\n"
      "Compute all eigenvalues and eigenvectors of symmetric K.\n"

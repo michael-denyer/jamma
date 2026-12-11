@@ -34,8 +34,13 @@ from jamma.core.memory import array_gb
 from jamma.genotype.dataset import GenotypeDataset
 from jamma.genotype.snp_filter import validate_snp_indices
 from jamma.genotype.snp_stats import SnpStats
-from jamma.kinship.accumulation import accumulate_kinship, validate_valid_indices
-from jamma.kinship.memory import kinship_chunk_gb
+from jamma.kinship.accumulation import (
+    accumulate_kinship,
+    new_accumulator,
+    symmetrize_kinship,
+    validate_valid_indices,
+)
+from jamma.kinship.memory import dsyrk_scratch_gb, kinship_chunk_gb
 from jamma.kinship.missing import impute_and_center
 from jamma.kinship.stream import (
     KinshipSnpFilter,
@@ -147,7 +152,8 @@ def _accumulate_pass(
     An S_chr is allocated on the first chunk that carries its chromosome, so a
     chromosome whose SNPs are all filtered out never costs an accumulator.
     When ``n_chr_filtered`` is given, the pass also counts kept SNPs per
-    chromosome into it.
+    chromosome into it. Every matrix the pass accumulated is symmetric when it
+    returns: the updates fill lower triangles, mirrored once here.
     """
     S_chr: dict[str, np.ndarray] = {}
     for X, global_idx in chunks:
@@ -160,9 +166,13 @@ def _accumulate_pass(
                 n_chr_filtered[chr_name] += count
         for chr_name in chr_subset.intersection(present.tolist()):
             if chr_name not in S_chr:
-                S_chr[chr_name] = np.zeros((n_out, n_out), dtype=np.float64)
+                S_chr[chr_name] = new_accumulator(n_out)
             accumulate_kinship(S_chr[chr_name], X[:, chunk_chrs == chr_name])
         del X
+    if S_full is not None:
+        symmetrize_kinship(S_full)
+    for accumulated in S_chr.values():
+        symmetrize_kinship(accumulated)
     return S_chr
 
 
@@ -172,10 +182,9 @@ class LocoRetainedSet(NamedTuple):
     Attributes:
         matrix_gb: One ``n_mat x n_mat`` accumulator: S_full, K_loco_buf, or
             one S_chr.
-        chunk_buffer_gb: The peak of one ``chunk_size``-SNP kinship chunk
-            over every input sample, read and preprocessed. Subsetting
-            happens after preprocessing, so the chunk is ``n_samples`` wide
-            even when the matrices are ``n_mat`` wide.
+        chunk_buffer_gb: The working space for reading and preprocessing one
+            ``chunk_size``-SNP chunk over every input sample, plus DSYRK and
+            mirror scratch for ``n_mat`` output rows.
     """
 
     matrix_gb: float
@@ -183,7 +192,7 @@ class LocoRetainedSet(NamedTuple):
 
     @property
     def while_consuming_gb(self) -> float:
-        """S_full, K_loco_buf, one S_chr, and the chunk buffer."""
+        """S_full, K_loco_buf, one S_chr, and the accumulation working space."""
         return 3 * self.matrix_gb + self.chunk_buffer_gb
 
 
@@ -194,7 +203,8 @@ def loco_retained_set(
 ) -> LocoRetainedSet:
     """Size the retained set for ``n_mat``-order matrices over ``n_samples`` inputs."""
     return LocoRetainedSet(
-        array_gb(n_mat, n_mat), kinship_chunk_gb(n_samples, chunk_size)
+        array_gb(n_mat, n_mat),
+        kinship_chunk_gb(n_samples, chunk_size) + dsyrk_scratch_gb(n_mat),
     )
 
 
@@ -358,7 +368,7 @@ def compute_loco_kinship_streaming(
 
     Raises:
         MemoryError: If check_memory=True and the retained set (S_full,
-            K_loco_buf, one S_chr, the disk buffer) plus ``consumer_gb`` does
+            K_loco_buf, one S_chr, accumulation space) plus ``consumer_gb`` does
             not fit available RAM, or exceeds ``mem_budget``.
         ValueError: If no SNPs pass filtering, if all filtered SNPs are on
             a single chromosome, or if ``info_threshold`` > 0 on genotypes
@@ -392,7 +402,7 @@ def compute_loco_kinship_streaming(
         memory.require(
             retained.while_consuming_gb + consumer_gb,
             memory.available_ram_gb(),
-            "LOCO working set (3 accumulators + disk buffer "
+            "LOCO working set (3 matrices + accumulation working space "
             f"{retained.while_consuming_gb:.1f}GB, consumer {consumer_gb:.1f}GB)",
             budget_gb=mem_budget,
         )
@@ -482,7 +492,7 @@ def compute_loco_kinship_streaming(
                 f"available {available_gb:.1f}GB."
             )
 
-        S_full = np.zeros((n_mat, n_mat), dtype=np.float64)
+        S_full = new_accumulator(n_mat)
         n_chr_filtered = dict.fromkeys(unique_chrs, 0)
         S_chr = _pass(
             first_batch,

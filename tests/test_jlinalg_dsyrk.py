@@ -18,18 +18,27 @@ import numpy as np
 import numpy.testing as npt
 import pytest
 
-from jamma.jlinalg import HAS_C_EXTENSION, _dsyrk, dsyrk
+from jamma.jlinalg import HAS_C_EXTENSION, _dsyrk, dsyrk, mirror_lower
 from tests.builders import BOUNDARY_SIZES
 
 pytestmark = pytest.mark.tier0
 
 
 def _dsyrk_numpy(
-    X: np.ndarray, *, out: np.ndarray | None = None, beta: float = 0.0
+    X: np.ndarray,
+    *,
+    out: np.ndarray | None = None,
+    beta: float = 0.0,
+    mirror: bool = True,
 ) -> np.ndarray:
     """The public ``dsyrk`` contract with the NumPy backend, whatever is bound."""
-    _dsyrk.validate(X, out, beta)
-    return _dsyrk.numpy_impl(X, out=out, beta=beta)
+    _dsyrk.validate(X, out, beta, mirror)
+    return _dsyrk.numpy_impl(X, out=out, beta=beta, mirror=mirror)
+
+
+_BOTH_BACKENDS = pytest.mark.parametrize(
+    "impl", [dsyrk, _dsyrk_numpy], ids=["bound", "numpy"]
+)
 
 
 def _reference_dsyrk(X: np.ndarray) -> np.ndarray:
@@ -304,6 +313,7 @@ class TestDsyrkValidation:
         "kwargs",
         [
             pytest.param({"beta": 1.0}, id="beta_without_out"),
+            pytest.param({"mirror": False}, id="unmirrored_without_out"),
             pytest.param({"out": np.zeros((1, 1))}, id="out_shape_mismatch"),
             pytest.param(
                 {"out": np.zeros((3, 3), dtype=np.float32)}, id="out_wrong_dtype"
@@ -438,6 +448,121 @@ class TestDsyrkOutput:
             pytest.skip("vendor DSYRK required")
         with pytest.raises(ValueError, match="beta requires out"):
             _jlinalg.dsyrk(np.ones((4, 2)), beta=2.0)
+
+    @pytest.mark.skipif(not HAS_C_EXTENSION, reason="C extension required")
+    def test_native_unmirrored_without_out_raises(self) -> None:
+        """A fresh native output would keep an uninitialised upper triangle."""
+        from jamma.jlinalg import _jlinalg
+
+        if not _jlinalg.blas_has_dsyrk:
+            pytest.skip("vendor DSYRK required")
+        with pytest.raises(ValueError, match="mirror=False requires out"):
+            _jlinalg.dsyrk(np.ones((4, 2)), mirror=False)
+
+    @pytest.mark.parametrize("beta", [0.0, 1.0, 2.0])
+    def test_unmirrored_overlapping_output_matches_non_overlapping(
+        self, beta: float
+    ) -> None:
+        base = np.arange(16.0, dtype=np.float64).reshape(4, 4)
+        base = base + base.T
+        x_copy = base.ravel()[:8].reshape(4, 2).copy()
+        expected = base.copy()
+        dsyrk(x_copy, out=expected, beta=beta, mirror=False)
+
+        for impl in (dsyrk, _dsyrk_numpy):
+            out = base.copy()
+            impl(out.ravel()[:8].reshape(4, 2), out=out, beta=beta, mirror=False)
+            npt.assert_allclose(np.tril(out), np.tril(expected), rtol=1e-12, atol=1e-14)
+
+
+class TestDsyrkDeferredMirror:
+    """``mirror=False`` defines the lower triangle only; ``mirror_lower`` ends it."""
+
+    @_BOTH_BACKENDS
+    @pytest.mark.parametrize(("beta", "value"), [(1.0, 1e154), (2.0, 1.0)])
+    def test_upper_triangle_cannot_trigger_overflow(self, impl, beta, value) -> None:
+        n = 16
+        X = np.full((n, 1), value)
+        out = np.ones((n, n))
+        out[np.triu_indices(n, 1)] = 1e308
+
+        with np.errstate(over="raise"):
+            impl(X, out=out, beta=beta, mirror=False)
+
+        npt.assert_array_equal(out[np.tril_indices(n)], value * value + beta)
+
+    @_BOTH_BACKENDS
+    def test_one_closing_mirror_matches_a_mirror_per_update(self, impl) -> None:
+        """Deferring the mirror changes no bit of the result.
+
+        Both runs reuse one output buffer and the same input arrays, so a
+        vendor kernel that picks its code path from an address sees the same
+        addresses twice.
+        """
+        rng = np.random.default_rng(2718)
+        n = 700
+        updates = [
+            np.ascontiguousarray(rng.standard_normal((n, k))) for k in (5, 64, 1, 130)
+        ]
+        out = np.zeros((n, n))
+        for X in updates:
+            impl(X, out=out, beta=1.0)
+        mirrored_every_update = out.copy()
+
+        out[...] = 0.0
+        for X in updates:
+            impl(X, out=out, beta=1.0, mirror=False)
+        mirror_lower(out)
+
+        npt.assert_array_equal(out, mirrored_every_update)
+
+    @_BOTH_BACKENDS
+    @pytest.mark.parametrize("beta", [0.0, 0.5, 1.0])
+    def test_lower_triangle_does_not_depend_on_the_upper(
+        self, impl, beta: float
+    ) -> None:
+        """An unmirrored update never reads above the diagonal.
+
+        That is what lets a caller skip the mirror between updates: whatever
+        the upper triangle holds, NaN included, the lower triangle comes out
+        the same bit for bit.
+        """
+        rng = np.random.default_rng(3141)
+        n = 600
+        X = np.ascontiguousarray(rng.standard_normal((n, 40)))
+        start = rng.standard_normal((n, n))
+
+        out = start.copy()
+        impl(X, out=out, beta=beta, mirror=False)
+        lower = np.tril(out)
+
+        out[...] = start
+        out[np.triu_indices(n, 1)] = np.nan
+        impl(X, out=out, beta=beta, mirror=False)
+
+        npt.assert_array_equal(np.tril(out), lower)
+        npt.assert_allclose(
+            lower, np.tril(X @ X.T + beta * start), rtol=1e-12, atol=1e-12
+        )
+
+
+class TestMirrorLower:
+    """``mirror_lower`` copies the strict lower triangle onto the upper in place."""
+
+    @pytest.mark.parametrize("n", [0, 1, 2, 511, 512, 513, 1100])
+    def test_copies_the_strict_lower_triangle_up(self, n: int) -> None:
+        rng = np.random.default_rng(1618 + n)
+        C = rng.standard_normal((n, n))
+        lower = np.tril(C)
+
+        mirror_lower(C)
+
+        npt.assert_array_equal(C, lower + np.tril(lower, -1).T)
+
+    @pytest.mark.parametrize("shape", [(3,), (3, 4), (2, 3, 3)])
+    def test_rejects_anything_but_a_square_matrix(self, shape) -> None:
+        with pytest.raises(ValueError, match="square"):
+            mirror_lower(np.zeros(shape))
 
 
 class TestDsyrkFallback:

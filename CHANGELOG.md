@@ -13,6 +13,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pyrefly. Run it with `uv run ty check`. Warnings fail the run, and
   suppressions are written `# ty: ignore[rule]`.
 
+- Kinship builds write each n-by-n accumulator before its first update, and
+  copy the lower triangle to the upper once per matrix, after the last chunk,
+  where they copied it after every chunk. Kinship and association results are
+  bit-identical. DSYRK reads its output before writing it, and Linux gives
+  4 KB pages to memory that is read before it is written, so an accumulator
+  from `np.zeros` stayed on 4 KB pages for the whole run. Written first, it
+  goes on 2 MB transparent huge pages where the kernel allows them
+  (`transparent_hugepage/enabled` set to `madvise` or `always`): 96.9% of a
+  64 MB matrix against 0% before, measured on Linux 6.8.
+
+- `jlinalg.dsyrk` takes `mirror=False`, which computes only the lower triangle
+  and diagonal, leaves the upper triangle undefined, and requires `out`.
+  `jlinalg.mirror_lower` copies the lower triangle of a square matrix onto the
+  upper. jlinalg `ABI_VERSION` 20 -> 21.
+
+- `jlinalg.dsyrk_scratch_bytes` reports the mirror's fixed tile scratch,
+  5.2 MB, on the native backend, where it reported zero. The kinship memory
+  estimate grows by the same amount.
+
+- `scripts/kinship_digest.py` adds a `-chunk64` twin of every streaming and
+  LOCO key, read 64 SNPs at a time. The two smaller fixtures fit one default
+  chunk, so their existing keys update each accumulator once and could not
+  show a difference in how several updates combine.
+
 ### Removed
 
 - `jamma.lmm.likelihood.finite_difference_dev2`.

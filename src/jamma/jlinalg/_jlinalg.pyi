@@ -86,6 +86,7 @@ def dsyrk(
     *,
     out: npt.NDArray[np.float64] | None = None,
     beta: float = 0.0,
+    mirror: bool = True,
 ) -> npt.NDArray[np.float64]:
     """Compute symmetric rank-k update: C = X @ X.T + beta*C.
 
@@ -94,9 +95,12 @@ def dsyrk(
         out: Optional writable, aligned, C-contiguous output buffer, shape
             (N, N), float64.
         beta: Scale applied to the existing output. Requires out when nonzero.
+        mirror: Copy the lower triangle onto the upper after the update. When
+            False only the lower triangle and diagonal are defined. False
+            requires out.
 
     Returns:
-        Symmetric result matrix, shape (N, N), float64.
+        Result matrix, shape (N, N), float64, symmetric when mirror is True.
 
     Raises:
         RuntimeError: If no vendor dsyrk is wired (blas_has_dsyrk == 0).

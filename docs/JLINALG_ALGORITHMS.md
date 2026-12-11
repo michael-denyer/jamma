@@ -71,7 +71,10 @@ prefetching.
 Vendor `DSYRK` (K = X @ X.T) exploits symmetry: only the lower triangle is
 computed, saving approximately 50% of floating-point operations compared to a
 full DGEMM. When only the lower triangle is needed (e.g., for the eigensolver),
-the mirror step can be skipped entirely.
+the mirror step can be skipped entirely. `jlinalg.dsyrk(..., mirror=False)`
+skips it and leaves the upper triangle undefined. Kinship accumulation makes
+every per-chunk update that way and calls `jlinalg.mirror_lower` once per
+matrix, after the last chunk.
 
 ## 2. Divide-and-Conquer Eigendecomposition (vendor DSYEVD)
 

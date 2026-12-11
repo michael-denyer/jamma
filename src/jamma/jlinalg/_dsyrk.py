@@ -11,7 +11,12 @@ class DsyrkBackend(Protocol):
     """Compute step behind ``dsyrk``, native or NumPy, after validation."""
 
     def __call__(
-        self, x: np.ndarray, *, out: np.ndarray | None = None, beta: float = 0.0
+        self,
+        x: np.ndarray,
+        *,
+        out: np.ndarray | None = None,
+        beta: float = 0.0,
+        mirror: bool = True,
     ) -> np.ndarray: ...
 
 
@@ -24,13 +29,15 @@ _MIRROR_SCRATCH_BYTES = 8 * (
 )
 
 
-def validate(x: np.ndarray, out: np.ndarray | None, beta: float) -> None:
+def validate(x: np.ndarray, out: np.ndarray | None, beta: float, mirror: bool) -> None:
     """Validate the public DSYRK contract before backend dispatch."""
     if x.ndim != 2:
         raise ValueError(f"dsyrk: X must be a 2-D array, got {x.ndim}-D")
     if out is None:
         if beta != 0.0:
             raise ValueError("dsyrk: beta requires out")
+        if not mirror:
+            raise ValueError("dsyrk: mirror=False requires out")
         return
     if not isinstance(out, np.ndarray):
         raise TypeError("dsyrk: out must be a numpy array")
@@ -64,27 +71,35 @@ def _row_block(n: int) -> int:
 
 
 def scratch_bytes(n: int, backend: DsyrkBackend) -> int:
-    """Upper bound on what one ``dsyrk`` call holds beyond its n-by-n output.
+    """Upper bound on what a ``dsyrk`` update and its mirror hold beyond the output.
 
-    Zero on the native backend, which accumulates in place. The NumPy fallback
-    holds one block-by-n float64 product during accumulation and a fixed set of
-    tiles during the mirror, whichever is larger. A memory pre-flight budgeting
-    only the accumulator under-counts a fallback run, so ``jamma.core.memory``
-    adds this to the kinship phase peak.
+    The native backend updates in place, so the fixed set of tiles
+    ``mirror_lower`` copies through is all it needs. The NumPy fallback also
+    holds one block-by-n float64 product during accumulation, and needs
+    whichever is larger. A memory pre-flight budgeting only the accumulator
+    under-counts a fallback run, so ``jamma.core.memory`` adds this to the
+    kinship phase peak.
     """
     if backend is not numpy_impl:
-        return 0
+        return _MIRROR_SCRATCH_BYTES
     return max(_row_block(n) * n * 8, _MIRROR_SCRATCH_BYTES)
 
 
-def _mirror_lower_to_upper(result: np.ndarray) -> None:
-    """Copy the strictly lower triangle onto the upper, tile by tile.
+def mirror_lower(result: np.ndarray) -> None:
+    """Copy the strictly lower triangle onto the upper in place, tile by tile.
 
     ``np.tril_indices_from`` allocates two n^2/2 index arrays plus an n^2/2
     value gather, together more than the matrix being symmetrised. Tiling both
     axes caps every temporary at the tile edge, so the scratch is constant in
     ``n`` and ``_MIRROR_SCRATCH_BYTES`` can state it exactly.
+
+    Raises:
+        ValueError: If ``result`` is not a square matrix.
     """
+    if result.ndim != 2 or result.shape[0] != result.shape[1]:
+        raise ValueError(
+            f"mirror_lower: expected a square matrix, got shape {result.shape}"
+        )
     n = result.shape[0]
     block = min(_MIRROR_BLOCK, n) or 1
     full_il = np.tril_indices(block, -1)
@@ -104,16 +119,36 @@ def _mirror_lower_to_upper(result: np.ndarray) -> None:
         diagonal.T[il] = diagonal[il]
 
 
+def _update_lower(x: np.ndarray, out: np.ndarray, beta: float) -> None:
+    """Keep the same BLAS block shapes and update only the defined entries."""
+    n = x.shape[0]
+    block = _row_block(n)
+    for start in range(0, n, block):
+        stop = min(start + block, n)
+        product = x[start:stop] @ x[:stop].T
+        for offset, row in enumerate(range(start, stop)):
+            lower = out[row, : row + 1]
+            if beta == 0.0:
+                lower[:] = product[offset, : row + 1]
+            else:
+                if beta != 1.0:
+                    lower *= beta
+                lower += product[offset, : row + 1]
+        del product
+
+
 def numpy_impl(
-    x: np.ndarray, *, out: np.ndarray | None = None, beta: float = 0.0
+    x: np.ndarray,
+    *,
+    out: np.ndarray | None = None,
+    beta: float = 0.0,
+    mirror: bool = True,
 ) -> np.ndarray:
     """Unchecked NumPy implementation of ``C = x @ x.T + beta*C``.
 
-    The accumulating path walks row blocks and touches only the lower triangle,
-    which the closing mirror copies up. ``result += x @ x.T`` would materialise
-    a second full n-by-n product, so the fallback's peak was several times the
-    output it writes, memory the kinship pre-flight does not budget for.
-    ``scratch_bytes`` reports what one block costs so it can.
+    Accumulation holds one row block of the product at a time, as budgeted by
+    ``scratch_bytes``. With ``mirror=False`` only the lower triangle and diagonal
+    are updated. The upper triangle stays untouched.
     """
     x64 = np.ascontiguousarray(x, dtype=np.float64)
     n = x64.shape[0]
@@ -123,7 +158,9 @@ def numpy_impl(
         if np.shares_memory(x64, out):
             x64 = x64.copy()
         result = out
-        if beta == 0.0:
+        if not mirror:
+            _update_lower(x64, result, beta)
+        elif beta == 0.0:
             np.dot(x64, x64.T, out=result)
         else:
             if beta != 1.0:
@@ -132,5 +169,6 @@ def numpy_impl(
             for i in range(0, n, block):
                 j = min(i + block, n)
                 result[i:j, :j] += x64[i:j] @ x64[:j].T
-    _mirror_lower_to_upper(result)
+    if mirror:
+        mirror_lower(result)
     return result

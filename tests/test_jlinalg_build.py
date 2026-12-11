@@ -89,6 +89,7 @@ def test_all_exports_present():
         "blas_has_lapacke_dsyevd",
         "blas_is_ilp64",
         "jlinalg_isa",
+        "mirror_lower",
         "HAS_C_EXTENSION",
         "HAS_OPENMP",
         "compute_snp_stats_chunk",
@@ -99,10 +100,10 @@ def test_all_exports_present():
 
 @pytest.mark.skipif(not HAS_C_EXTENSION, reason="reports the compiled extension")
 def test_abi_version():
-    """ABI 20 exposes keyword arguments for native SNP statistics."""
+    """ABI 21 adds the mirror keyword to native dsyrk."""
     from jamma.jlinalg import ABI_VERSION
 
-    assert ABI_VERSION == 20, f"Expected ABI_VERSION=20, got {ABI_VERSION}"
+    assert ABI_VERSION == 21, f"Expected ABI_VERSION=21, got {ABI_VERSION}"
 
 
 def test_dgemm_exported():

@@ -17,6 +17,7 @@ from jamma.core.constants import PHENOTYPE_MISSING
 from jamma.core.memory_snapshot import log_memory_snapshot
 from jamma.core.threading import blas_threads, get_blas_thread_count
 from jamma.lmm.eigen import center_kinship, eigendecompose_kinship
+from jamma.lmm.eigenvectors import Eigenvectors, rotate
 from jamma.lmm.likelihood import (
     compute_null_model_lambda,
     compute_null_model_mle,
@@ -102,7 +103,7 @@ class EigenPairs:
     """A complete pre-computed eigendecomposition."""
 
     values: np.ndarray
-    vectors: np.ndarray
+    vectors: Eigenvectors
 
 
 EigenInput = KinshipMatrix | EigenPairs
@@ -334,13 +335,13 @@ class RotatedBasis:
 
     Attributes:
         eigenvalues: Kinship eigenvalues, ascending.
-        U: Kinship eigenvectors.
+        U: Kinship eigenvectors, as one matrix or as two factors.
         W: Covariate matrix from ``_build_covariate_matrix``.
         UtW: Rotated covariates ``U.T @ W``.
     """
 
     eigenvalues: np.ndarray
-    U: np.ndarray
+    U: Eigenvectors
     W: np.ndarray
     UtW: np.ndarray
 
@@ -356,11 +357,11 @@ class RotatedBasis:
 
 
 def rotate_basis(
-    eigenvalues: np.ndarray, eigenvectors: np.ndarray, W: np.ndarray
+    eigenvalues: np.ndarray, eigenvectors: Eigenvectors, W: np.ndarray
 ) -> RotatedBasis:
     """Rotate the phenotype-independent covariates into the eigenbasis once."""
     with blas_threads(get_blas_thread_count()):
-        UtW = eigenvectors.T @ W
+        UtW = rotate(eigenvectors, W)
     return RotatedBasis(eigenvalues=eigenvalues, U=eigenvectors, W=W, UtW=UtW)
 
 
@@ -371,7 +372,7 @@ def _eigendecompose_or_reuse(
     *,
     check_memory: bool = True,
     mem_budget: float | None = None,
-) -> tuple[np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, Eigenvectors]:
     """Return eigendecomposition, computing it if not provided.
 
     Args:
@@ -514,7 +515,7 @@ def fit_null(
         )
     l_min, l_max = config.l_min, config.l_max
     with blas_threads(get_blas_thread_count()):
-        Uty = basis.U.T @ phenotypes
+        Uty = rotate(basis.U, phenotypes)
 
     null_model = _compute_null_model_common(
         basis.eigenvalues,

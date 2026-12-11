@@ -13,8 +13,9 @@ from jamma.core import memory
 from jamma.core.threading import blas_threads
 from jamma.kinship.loco import LocoRetainedSet
 from jamma.lmm.eigen_plan import EigenDriverPlan
+from jamma.lmm.eigenvectors import Eigenvectors
 
-EigenResult = tuple[str, np.ndarray, np.ndarray]
+EigenResult = tuple[str, np.ndarray, Eigenvectors]
 _Input = TypeVar("_Input")
 
 
@@ -94,7 +95,7 @@ def _unwinds_keyboard_interrupt(exc: BaseException) -> bool:
 
 def solve_eigen_pairs(
     inputs: Iterable[tuple[str, _Input]],
-    solve: Callable[[_Input], tuple[np.ndarray, np.ndarray]],
+    solve: Callable[[_Input], tuple[np.ndarray, Eigenvectors]],
     *,
     workers: int,
     n_threads: int,

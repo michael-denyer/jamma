@@ -86,6 +86,8 @@ def test_all_exports_present():
         "blas_has_dsyrk",
         "blas_has_dsyevd",
         "blas_has_dsyevr",
+        "blas_has_eigh_factored",
+        "eigh_factored",
         "blas_has_lapacke_dsyevd",
         "blas_is_ilp64",
         "jlinalg_isa",
@@ -100,10 +102,10 @@ def test_all_exports_present():
 
 @pytest.mark.skipif(not HAS_C_EXTENSION, reason="reports the compiled extension")
 def test_abi_version():
-    """ABI 21 adds the mirror keyword to native dsyrk."""
+    """ABI 22 adds the DSYRDB and DSTEDC dispatch fields and ``eigh_factored``."""
     from jamma.jlinalg import ABI_VERSION
 
-    assert ABI_VERSION == 21, f"Expected ABI_VERSION=21, got {ABI_VERSION}"
+    assert ABI_VERSION == 22, f"Expected ABI_VERSION=22, got {ABI_VERSION}"
 
 
 def test_dgemm_exported():

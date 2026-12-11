@@ -52,13 +52,35 @@ from jamma.lmm.eigen_cache import (
 )
 from jamma.lmm.eigen_io import EigenGeneration, read_eigen_files
 from jamma.lmm.eigen_plan import EigenDriverPlan
+from jamma.lmm.eigenvectors import Eigenvectors, FactoredEigenvectors
 from jamma.lmm.loco_config import LocoConfig, LocoRun
 from jamma.lmm.loco_workers import plan_loco_workers, solve_eigen_pairs
 from jamma.lmm.schema import LmmConfig
 from jamma.utils.atomic_publish import OutputBatch
 
-EigenPairs = Generator[tuple[str, np.ndarray, np.ndarray], None, None]
+EigenPairs = Generator[tuple[str, np.ndarray, Eigenvectors], None, None]
 """``(chr_name, eigenvalues, U)`` per chromosome, in the run's chromosome order."""
+
+FACTORED_MAX_SNPS_PER_SAMPLE = 0.5
+"""Most tested SNPs on one chromosome, per sample, that rotate with two factors.
+
+Factored eigenvectors skip one (n, n) by (n, n) product per chromosome and pay
+one extra (n, n) by (n, m) product per rotation of m SNP columns, so the two
+cost the same near m = n. Measured on MKL-ILP64 at 100,000 samples, the product
+took 523 s and the extra rotation 28.4 s per 4,553 SNPs, which puts the
+crossover near m = 0.84 n. The cutoff leaves margin below it.
+"""
+
+FACTORED_MIN_SAMPLES = 25_000
+"""Fewest analysed samples for which LOCO rotates with two factors.
+
+The two-stage reduction behind the factors costs more than DSYEVD on small
+kinships and less on large ones. Measured on MKL-ILP64: a 4,000-sample scan on
+48 threads took 3.67 s against 1.42 s; at 25,000 samples on 8 threads the solve
+and a narrow rotation took 213.9 s against 255.8 s; a 100,000-sample scan on
+48 threads took 11.6% less wall time. The crossover between 4,000 and 25,000
+samples is unmeasured.
+"""
 
 
 @dataclass(frozen=True)
@@ -94,7 +116,10 @@ class _EigenCacheWrite:
 
 
 def plan_loco_eigen_driver(
-    execution: ExecutableAssociationPlan, available_gb: float
+    execution: ExecutableAssociationPlan,
+    available_gb: float,
+    *,
+    allow_factored: bool = False,
 ) -> EigenDriverPlan:
     """Plan the per-chromosome eigen driver against what the retained set leaves.
 
@@ -102,15 +127,59 @@ def plan_loco_eigen_driver(
     decomposes, so the driver is chosen against the headroom and budget left
     after it. A negative remainder needs no clamp: the planner's own fit
     checks already read it as "does not fit".
+
+    ``allow_factored`` asks for eigenvectors kept as two factors. The plan is
+    factored only where the machine has the vendor routines and association
+    still fits with the second matrix; otherwise it is the plan a caller that
+    never asked would get.
     """
     retained_gb = loco_retained_set_for(execution).while_consuming_gb
     budget_gb = execution.mem_budget_gb
-    return plan_eigen_driver_for_machine(
-        execution.n_samples,
-        available_gb - retained_gb,
-        budget_gb=None if budget_gb is None else budget_gb - retained_gb,
-        inplace_blocker=None,
-    )
+
+    def plan(factored: bool) -> EigenDriverPlan:
+        return plan_eigen_driver_for_machine(
+            execution.n_samples,
+            available_gb - retained_gb,
+            budget_gb=None if budget_gb is None else budget_gb - retained_gb,
+            inplace_blocker=None,
+            allow_factored=factored,
+        )
+
+    chosen = plan(allow_factored)
+    if chosen.factored and not memory.admits(
+        retained_gb + execution.price(eigen=chosen).association_gb,
+        available_gb=available_gb,
+        budget_gb=budget_gb,
+    ):
+        return plan(False)
+    return chosen
+
+
+def factored_rotation_pays(tested: dict[str, np.ndarray], n_samples: int) -> bool:
+    """Whether two factors rotate this run faster than their product.
+
+    The kinship needs ``FACTORED_MIN_SAMPLES`` samples, and no chromosome more
+    than ``FACTORED_MAX_SNPS_PER_SAMPLE`` tested SNPs per sample.
+
+    Args:
+        tested: chr_name -> indices of the SNPs association rotates there.
+        n_samples: Analysed samples.
+    """
+    if n_samples < FACTORED_MIN_SAMPLES:
+        return False
+    largest = max((len(indices) for indices in tested.values()), default=0)
+    return largest <= FACTORED_MAX_SNPS_PER_SAMPLE * n_samples
+
+
+def _tested_snps(
+    chromosomes: dict[str, np.ndarray],
+    solved: Iterable[str],
+    snps_indices: np.ndarray | None,
+) -> dict[str, np.ndarray]:
+    """The SNPs association rotates on each chromosome the run solves."""
+    if snps_indices is None:
+        return {c: chromosomes[c] for c in solved}
+    return {c: np.intersect1d(chromosomes[c], snps_indices) for c in solved}
 
 
 def loco_retained_set_for(execution: ExecutableAssociationPlan) -> LocoRetainedSet:
@@ -216,9 +285,21 @@ def eigen_pairs_for(
         _require_cache_space(cache_write.generation.directory, run, len(missing))
     execution = run.execution
     available_gb = memory.available_ram_gb()
-    eigen_plan = run.eigen_plan or plan_loco_eigen_driver(execution, available_gb)
+    eigen_plan = run.eigen_plan or plan_loco_eigen_driver(
+        execution,
+        available_gb,
+        allow_factored=cache_write is None
+        and factored_rotation_pays(
+            _tested_snps(chromosomes, missing, loco.snps_indices), execution.n_samples
+        ),
+    )
+    if eigen_plan.factored and cache_write is not None:
+        raise ValueError(
+            "writing LOCO eigenpairs stores the eigenvector matrix; a factored "
+            "eigen plan leaves two factors and cannot be written"
+        )
     retained = loco_retained_set_for(execution)
-    quote = execution.price(eigen=None)
+    quote = execution.price(eigen=eigen_plan)
     workers = plan_loco_workers(
         get_loco_worker_count(),
         n_chr=len(missing),
@@ -515,7 +596,7 @@ def _computed_eigen_pairs(
     cache: dict[str, tuple[Path, Path]] | None = None,
     n_valid: int | None = None,
     solve: Callable[
-        ..., tuple[np.ndarray, np.ndarray]
+        ..., tuple[np.ndarray, Eigenvectors]
     ] = eigendecompose_kinship_in_scope,
 ) -> EigenPairs:
     """Yield per-chromosome eigenpairs by eigendecomposing streamed LOCO kinship.
@@ -549,7 +630,7 @@ def _computed_eigen_pairs(
 
     def load_or_solve(
         K: np.ndarray | tuple[Path, Path],
-    ) -> tuple[np.ndarray, np.ndarray]:
+    ) -> tuple[np.ndarray, Eigenvectors]:
         if isinstance(K, tuple):
             return read_eigen_files(
                 *K, n_samples=n_valid, allowed_root=loco.eigen_dir, read_only=True
@@ -615,6 +696,11 @@ def _computed_eigen_pairs(
     ):
         for chr_name, eigenvalues, U in pairs:
             if cache_write is not None and chr_name not in hits:
+                if isinstance(U, FactoredEigenvectors):
+                    raise TypeError(
+                        "the LOCO eigen cache stores the eigenvector matrix, "
+                        f"got two factors for chromosome {chr_name}"
+                    )
                 pair = _write_loco_eigen(
                     eigenvalues,
                     U,

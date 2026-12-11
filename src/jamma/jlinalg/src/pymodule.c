@@ -441,6 +441,77 @@ cleanup:
     return result;
 }
 
+/**
+ * py_eigh_factored -- eigenvalues and the two eigenvector factors of symmetric K.
+ *
+ * Signature: eigh_factored(K: ndarray, band_width: int)
+ *   -> tuple[ndarray, ndarray, ndarray]
+ * K must be a 2-D square C-contiguous, aligned, writeable float64 array. It
+ * is overwritten and returned as the second element; the third is a fresh
+ * N x N array. jamma.jlinalg.eigh_factored names the two factors.
+ */
+static PyObject *py_eigh_factored(PyObject *self, PyObject *args, PyObject *kwds) {
+    PyObject *oK;
+    Py_ssize_t band_width;
+    static char *kwlist[] = {"K", "band_width", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwds, "On", kwlist, &oK, &band_width)) return NULL;
+
+    if (!PyArray_Check(oK)) {
+        PyErr_SetString(PyExc_TypeError, "eigh_factored: K must be a numpy array");
+        return NULL;
+    }
+    PyArrayObject *aK = (PyArrayObject *)oK;
+    if (PyArray_TYPE(aK) != NPY_DOUBLE || !PyArray_IS_C_CONTIGUOUS(aK) || !PyArray_ISALIGNED(aK) ||
+        !PyArray_ISWRITEABLE(aK) || PyArray_NDIM(aK) != 2 ||
+        PyArray_DIM(aK, 0) != PyArray_DIM(aK, 1)) {
+        PyErr_SetString(PyExc_ValueError, "eigh_factored: K must be a square C-contiguous, "
+                                          "aligned, writeable float64 array");
+        return NULL;
+    }
+
+    npy_intp N = PyArray_DIM(aK, 0);
+    npy_intp dims[2] = {N, N};
+    PyObject *result = NULL;
+    PyArrayObject *aW = (PyArrayObject *)PyArray_SimpleNew(1, &N, NPY_DOUBLE);
+    PyArrayObject *aS = (PyArrayObject *)PyArray_SimpleNew(2, dims, NPY_DOUBLE);
+    if (!aW || !aS) goto cleanup;
+
+    double *pK = (double *)PyArray_DATA(aK);
+    double *pW = (double *)PyArray_DATA(aW);
+    double *pS = (double *)PyArray_DATA(aS);
+
+    int ret;
+    Py_BEGIN_ALLOW_THREADS ret = jlinalg_eigh_factored_ext(N, (npy_intp)band_width, pK, pW, pS);
+    Py_END_ALLOW_THREADS
+
+        if (ret == JLINALG_EXT_UNAVAILABLE) {
+        PyErr_SetString(PyExc_RuntimeError,
+                        "jlinalg eigh_factored: vendor DSYRDB and DSTEDC are not both wired "
+                        "(blas_has_eigh_factored == 0)");
+    }
+    else if (ret == JLINALG_EXT_ALLOC_FAIL) {
+        PyErr_SetString(PyExc_MemoryError, "jlinalg eigh_factored: workspace allocation failed -- "
+                                           "matrix too large for available memory");
+    }
+    else if (ret < 0) {
+        PyErr_Format(PyExc_RuntimeError,
+                     "jlinalg eigh_factored: illegal argument to vendor LAPACK (info=%d) -- "
+                     "this is a jlinalg bug, please report it",
+                     ret);
+    }
+    else if (ret > 0) {
+        PyErr_Format(LinAlgError, "jlinalg eigh_factored: convergence failure (returned %d)", ret);
+    }
+    else {
+        result = Py_BuildValue("(OOO)", aW, aK, aS);
+    }
+
+cleanup:
+    Py_XDECREF(aW);
+    Py_XDECREF(aS);
+    return result;
+}
+
 /* ---------------------------------------------------------------------------
  * py_set_n_threads -- Set jlinalg thread count.
  *
@@ -649,6 +720,11 @@ static PyMethodDef JlinalgMethods[] = {
      "eigenvectors in-place (no separate N*N allocation).\n"
      "driver: 'auto' (DSYEVD, falling through to DSYEVR), or 'dsyevr' to\n"
      "require DSYEVR directly. driver_used reports which one ran (1 or 2)."},
+    {"eigh_factored", (PyCFunction)py_eigh_factored, METH_VARARGS | METH_KEYWORDS,
+     "eigh_factored(K, band_width) -> (eigenvalues, K, S)\n"
+     "Eigenvalues of symmetric K and the two factors of its eigenvector\n"
+     "matrix U = Q S, by vendor DSYRDB then DSTEDC. K is overwritten with Q\n"
+     "transposed and S is returned transposed."},
     {"set_n_threads", py_set_n_threads, METH_VARARGS,
      "set_n_threads(n) -> int\n"
      "Set jlinalg thread count. Returns old count."},
@@ -721,6 +797,7 @@ PyMODINIT_FUNC PyInit__jlinalg(void) {
         {"blas_has_dsyevd", blas_has_dsyevd},
         {"blas_has_lapacke_dsyevd", blas_has_lapacke_dsyevd},
         {"blas_has_dsyevr", blas_has_dsyevr},
+        {"blas_has_eigh_factored", blas_has_eigh_factored},
     };
     for (size_t i = 0; i < sizeof BLAS_FLAGS / sizeof *BLAS_FLAGS; i++) {
         if (PyModule_AddIntConstant(m, BLAS_FLAGS[i].name, BLAS_FLAGS[i].get()) < 0) goto fail;

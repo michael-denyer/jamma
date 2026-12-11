@@ -5,7 +5,7 @@ from loguru import logger
 from jamma.core.memory import array_gb, block_working_set_gb
 
 
-def _dsyrk_scratch_gb(n_samples: int) -> float:
+def dsyrk_scratch_gb(n_samples: int) -> float:
     """Scratch the active dsyrk backend holds during kinship accumulation.
 
     The native path accumulates in place and holds only the fixed tiles of the
@@ -56,5 +56,5 @@ def estimate_kinship_memory(
     return (
         array_gb(n_output_samples, n_output_samples)
         + kinship_chunk_gb(n_input_samples, min(chunk_size, n_snps))
-        + _dsyrk_scratch_gb(n_output_samples)
+        + dsyrk_scratch_gb(n_output_samples)
     )

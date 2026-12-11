@@ -130,10 +130,8 @@ def dsyrk(
 ) -> np.ndarray:
     """Compute ``X @ X.T + beta*out`` through vendor BLAS or NumPy.
 
-    No entry on or below the diagonal is computed from one above it. With
-    ``mirror=False`` the closing copy of the lower triangle onto the upper is
-    skipped and the upper triangle is left undefined, so a caller making
-    several updates can pay for one ``mirror_lower`` after the last.
+    With ``mirror=False`` only the lower triangle and diagonal are updated,
+    so a caller making several updates can call ``mirror_lower`` once at the end.
     ``mirror=False`` requires ``out``.
     """
     _dsyrk_operation.validate(X, out, beta, mirror)

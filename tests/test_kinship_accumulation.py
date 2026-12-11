@@ -148,6 +148,22 @@ def test_updates_ignore_what_sits_above_the_diagonal():
     np.testing.assert_array_equal(K, K.T)
 
 
+def test_loco_budget_includes_the_deferred_mirror():
+    """A later LOCO pass mirrors with all three matrices still live."""
+    n_samples = 1023
+    budget_gb = (3 * n_samples**2 * 8 + 1_000_000) / 1e9
+
+    with pytest.raises(MemoryError, match="LOCO working set"):
+        compute_loco_kinship_streaming(
+            _dataset(n_samples, ("1", "2")),
+            chunk_size=2,
+            show_progress=False,
+            mem_budget=budget_gb,
+            _max_batch_chrs=1,
+            consumer_gb=0.0,
+        ).materialize()
+
+
 @_LINUX_ONLY
 def test_streaming_accumulator_is_written_before_its_first_update(monkeypatch):
     """DSYRK reads its output before writing it, so the write has to come first."""

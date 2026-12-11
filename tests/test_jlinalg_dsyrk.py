@@ -479,6 +479,19 @@ class TestDsyrkDeferredMirror:
     """``mirror=False`` defines the lower triangle only; ``mirror_lower`` ends it."""
 
     @_BOTH_BACKENDS
+    @pytest.mark.parametrize(("beta", "value"), [(1.0, 1e154), (2.0, 1.0)])
+    def test_upper_triangle_cannot_trigger_overflow(self, impl, beta, value) -> None:
+        n = 16
+        X = np.full((n, 1), value)
+        out = np.ones((n, n))
+        out[np.triu_indices(n, 1)] = 1e308
+
+        with np.errstate(over="raise"):
+            impl(X, out=out, beta=beta, mirror=False)
+
+        npt.assert_array_equal(out[np.tril_indices(n)], value * value + beta)
+
+    @_BOTH_BACKENDS
     def test_one_closing_mirror_matches_a_mirror_per_update(self, impl) -> None:
         """Deferring the mirror changes no bit of the result.
 

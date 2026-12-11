@@ -119,6 +119,24 @@ def mirror_lower(result: np.ndarray) -> None:
         diagonal.T[il] = diagonal[il]
 
 
+def _update_lower(x: np.ndarray, out: np.ndarray, beta: float) -> None:
+    """Keep the same BLAS block shapes and update only the defined entries."""
+    n = x.shape[0]
+    block = _row_block(n)
+    for start in range(0, n, block):
+        stop = min(start + block, n)
+        product = x[start:stop] @ x[:stop].T
+        for offset, row in enumerate(range(start, stop)):
+            lower = out[row, : row + 1]
+            if beta == 0.0:
+                lower[:] = product[offset, : row + 1]
+            else:
+                if beta != 1.0:
+                    lower *= beta
+                lower += product[offset, : row + 1]
+        del product
+
+
 def numpy_impl(
     x: np.ndarray,
     *,
@@ -128,14 +146,9 @@ def numpy_impl(
 ) -> np.ndarray:
     """Unchecked NumPy implementation of ``C = x @ x.T + beta*C``.
 
-    The accumulating path walks row blocks and touches only the lower triangle,
-    which the closing mirror copies up. ``result += x @ x.T`` would materialise
-    a second full n-by-n product, so the fallback's peak was several times the
-    output it writes, memory the kinship pre-flight does not budget for.
-    ``scratch_bytes`` reports what one block costs so it can.
-
-    No lower entry is computed from an upper one, so with ``mirror=False`` the
-    closing mirror is skipped and the upper triangle is left undefined.
+    Accumulation holds one row block of the product at a time, as budgeted by
+    ``scratch_bytes``. With ``mirror=False`` only the lower triangle and diagonal
+    are updated. The upper triangle stays untouched.
     """
     x64 = np.ascontiguousarray(x, dtype=np.float64)
     n = x64.shape[0]
@@ -145,7 +158,9 @@ def numpy_impl(
         if np.shares_memory(x64, out):
             x64 = x64.copy()
         result = out
-        if beta == 0.0:
+        if not mirror:
+            _update_lower(x64, result, beta)
+        elif beta == 0.0:
             np.dot(x64, x64.T, out=result)
         else:
             if beta != 1.0:

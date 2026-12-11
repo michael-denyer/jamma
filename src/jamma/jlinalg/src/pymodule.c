@@ -182,8 +182,8 @@ cleanup:
  * writeability of out, none of which Python re-derives from flags a caller
  * could still get wrong when calling this entry point directly (e.g. from C
  * tests). It also refuses to return memory it never wrote: a fresh output
- * needs beta == 0 and the mirror, and the buffer that stands in for an out
- * overlapping X starts as a copy of out.
+ * needs beta == 0 and the mirror. The buffer for an out overlapping X copies
+ * the existing contents when the kernel needs them or leaves any unwritten.
  */
 static PyObject *py_dsyrk(PyObject *self, PyObject *args, PyObject *kwargs) {
     static char *kwlist[] = {"X", "out", "beta", "mirror", NULL};
@@ -256,7 +256,7 @@ static PyObject *py_dsyrk(PyObject *self, PyObject *args, PyObject *kwargs) {
         npy_intp dims[2] = {N, N};
         aC = (PyArrayObject *)PyArray_SimpleNew(2, dims, NPY_DOUBLE);
         if (!aC) goto cleanup;
-        if (oOut != Py_None) {
+        if (oOut != Py_None && (beta != 0.0 || !mirror)) {
             memcpy(PyArray_DATA(aC), PyArray_DATA((PyArrayObject *)oOut),
                    (size_t)PyArray_NBYTES(aC));
         }

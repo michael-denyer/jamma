@@ -85,6 +85,10 @@ eigen, gate, or eigen-driver row moved.
 at 50k and 100k samples. At 50k, 45.005 and 46.005 GB of free RAM admit
 in-place DSYEVD where the old calculation selected DSYEVR. The original
 5030 rows and the capped-margin decisions at 100k are identical.
+
+LOCO now budgets the DSYRK update and closing mirror scratch. All 1026
+LOCO rows price that scratch in the single-pass estimate, and two rows
+change the selected batch or pass. The other 4010 rows are identical.
 """
 
 from __future__ import annotations
@@ -113,7 +117,7 @@ from jamma.lmm.workspace import WorkspaceSpec
 
 pytestmark = pytest.mark.tier0
 
-EXPECTED_DIGEST = "ea29801c565707012bdc74c2c174626e89dfa40550b47aaac8b232ea5fe9c6b9"
+EXPECTED_DIGEST = "09c26eb3b592ad7c78632217629c00e44f139308961c1412b6d7fcd731bafe2c"
 EXPECTED_ROWS = 5036
 
 N_SAMPLES = (30, 1_410, 5_000, 10_001, 50_000, 200_000)

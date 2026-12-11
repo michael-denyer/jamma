@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- LOCO association on MKL-ILP64 keeps each chromosome's eigenvectors as two
+  factors and rotates with them in turn, which skips one n-cubed matrix
+  product per chromosome. The route is taken when the largest chromosome has
+  at most half as many SNPs as there are analysed samples, the run writes no
+  eigen files, and association still fits with a second n-by-n matrix. The
+  memory plan quotes that matrix. Results on this route differ from earlier
+  releases at rounding level and stay inside `ToleranceConfig`. The standard
+  run, `write_eigen`, cached-eigen LOCO runs, Accelerate and the NumPy
+  fallback are unchanged. `JLINALG_NO_VENDOR_DSYRDB=1` keeps the previous
+  route. See `docs/CONFIGURATION.md`, "Eigenvectors as two factors in LOCO".
+- `jlinalg.eigh_factored(K)` returns eigenvalues and the two eigenvector
+  factors from vendor DSYRDB and DSTEDC. `jlinalg.blas_has_eigh_factored`
+  reports whether the host has both. The jlinalg ABI version is 22.
+
 ### Changed
 
 - Static type checking uses [ty](https://docs.astral.sh/ty/) in place of

@@ -13,9 +13,10 @@ from jamma.core import memory
 from jamma.core.threading import blas_threads
 from jamma.kinship.loco import LocoRetainedSet
 from jamma.lmm.eigen_plan import EigenDriverPlan
+from jamma.lmm.eigenvectors import Eigenvectors
 
-EigenResult = tuple[str, np.ndarray, np.ndarray]
-EigenSolver = Callable[[np.ndarray], tuple[np.ndarray, np.ndarray]]
+EigenResult = tuple[str, np.ndarray, Eigenvectors]
+EigenSolver = Callable[[np.ndarray], tuple[np.ndarray, Eigenvectors]]
 
 
 class LocoWorkerPlan(NamedTuple):

@@ -25,11 +25,13 @@ from jamma.core import memory
 from jamma.core.memory_snapshot import log_memory_snapshot
 from jamma.core.progress import timed_progress
 from jamma.core.threading import blas_thread_label, blas_threads, get_blas_thread_count
+from jamma.jlinalg._eigh_factored import MIN_SAMPLES as _FACTORED_MIN_SAMPLES
 from jamma.lmm.eigen_plan import (
     EigenDriverPlan,
     forced_numpy_fallback,
     plan_eigen_driver,
 )
+from jamma.lmm.eigenvectors import Eigenvectors, FactoredEigenvectors
 
 if TYPE_CHECKING:
     from _typeshed import ReadableBuffer
@@ -91,6 +93,7 @@ def plan_eigen_driver_for_machine(
     inplace_blocker: str | None,
     resident_gb: float = 0.0,
     input_overhead_gb: float = 0.0,
+    allow_factored: bool = False,
 ) -> EigenDriverPlan:
     """Plan the eigendecomposition driver with this process's LAPACK capabilities.
 
@@ -106,6 +109,9 @@ def plan_eigen_driver_for_machine(
             can.
         resident_gb: Input storage already charged to process RAM.
         input_overhead_gb: Input storage held in addition to the driver buffers.
+        allow_factored: The caller can rotate with eigenvectors held as two
+            factors and gains by it. Granted only where vendor DSYRDB and
+            DSTEDC are wired and the matrix is large enough for them.
     """
     return plan_eigen_driver(
         n_samples,
@@ -117,6 +123,9 @@ def plan_eigen_driver_for_machine(
         budget_gb=budget_gb,
         resident_gb=resident_gb,
         input_overhead_gb=input_overhead_gb,
+        allow_factored=allow_factored
+        and bool(jlinalg.blas_has_eigh_factored)
+        and n_samples >= _FACTORED_MIN_SAMPLES,
     )
 
 
@@ -197,10 +206,17 @@ def eigendecompose_kinship(
         numpy.linalg.LinAlgError: If eigendecomposition fails to converge.
         RuntimeError: If eigendecomposition fails internally or inplace
             mode is unavailable (no vendor DSYEVD/DSYEVR).
+        ValueError: If ``eigen_plan`` is a factored plan, which yields no
+            eigenvector matrix.
     """
+    if eigen_plan is not None and eigen_plan.factored:
+        raise ValueError(
+            "eigendecompose_kinship returns the eigenvector matrix; a factored "
+            "eigen plan leaves two factors and belongs to LOCO"
+        )
     n_threads = get_blas_thread_count()
     with blas_threads(n_threads):
-        return eigendecompose_kinship_in_scope(
+        eigenvalues, eigenvectors = eigendecompose_kinship_in_scope(
             K,
             threshold,
             check_memory=check_memory,
@@ -209,6 +225,7 @@ def eigendecompose_kinship(
             show_progress=show_progress,
             n_threads=n_threads,
         )
+    return eigenvalues, cast("np.ndarray", eigenvectors)
 
 
 def eigendecompose_kinship_in_scope(
@@ -220,8 +237,12 @@ def eigendecompose_kinship_in_scope(
     eigen_plan: EigenDriverPlan | None = None,
     show_progress: bool = True,
     n_threads: int,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Decompose within the caller's BLAS scope; never change thread limits."""
+) -> tuple[np.ndarray, Eigenvectors]:
+    """Decompose within the caller's BLAS scope; never change thread limits.
+
+    The eigenvectors come back as two factors only when ``eigen_plan`` is a
+    factored plan. A plan made here is never factored.
+    """
     n_samples = K.shape[0]
     n_elements = n_samples * n_samples
 
@@ -243,7 +264,7 @@ def eigendecompose_kinship_in_scope(
     blocker = _inplace_blocker(K)
     overhead_gb = storage_gb - (dense_gb if blocker is None else 0.0)
     plan = eigen_plan
-    if plan is None or (plan.use_inplace and blocker is not None):
+    if plan is None or (plan.overwrites_input and blocker is not None):
         plan = plan_eigen_driver_for_machine(
             n_samples,
             available_gb,
@@ -306,18 +327,24 @@ def eigendecompose_kinship_in_scope(
 
     start_time = time.perf_counter()
 
-    def solve():
-        return jlinalg.eigh(K, inplace=plan.use_inplace, driver=eigh_driver)
+    def solve() -> tuple[np.ndarray, Eigenvectors, str]:
+        if plan.factored:
+            values, q_t, s_t = jlinalg.eigh_factored(K)
+            return values, FactoredEigenvectors(q_t, s_t), "dsyrdb+dstedc"
+        values, vectors, status = jlinalg.eigh(
+            K, inplace=plan.use_inplace, driver=eigh_driver
+        )
+        return values, vectors, status.driver_used
 
     try:
         if show_progress:
-            eigenvalues, eigenvectors, eigh_status = timed_progress(
+            eigenvalues, eigenvectors, driver_used = timed_progress(
                 solve,
                 estimated_seconds=est_seconds,
                 desc=f"Eigendecomp {n_samples:,}x{n_samples:,}",
             )
         else:
-            eigenvalues, eigenvectors, eigh_status = solve()
+            eigenvalues, eigenvectors, driver_used = solve()
     except MemoryError:
         logger.error(
             f"MemoryError during eigendecomposition of "
@@ -340,7 +367,7 @@ def eigendecompose_kinship_in_scope(
         raise
 
     thread_label = blas_thread_label(n_threads, jlinalg.blas_backend)
-    logger.info(f"Eigendecomp: {eigh_status.driver_used}, threads={thread_label}")
+    logger.info(f"Eigendecomp: {driver_used}, threads={thread_label}")
 
     elapsed = time.perf_counter() - start_time
     logger.info(f"Eigendecomposition completed in {elapsed:.2f} seconds")

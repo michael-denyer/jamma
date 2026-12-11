@@ -1,0 +1,203 @@
+"""Choosing and pricing the two-factor eigen route for LOCO.
+
+The route holds the eigenvectors as two (n, n) matrices through association
+where the matrix route holds one, so the association quote grows by a matrix
+and a half-rotated chunk. The solve itself peaks at three matrices either way.
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+
+import numpy as np
+import pytest
+
+from jamma.core import memory
+from jamma.core.memory import array_gb
+from jamma.genotype.dataset import GenotypeEncoding
+from jamma.lmm.association_plan import (
+    ExecutableAssociationPlan,
+    KinshipShape,
+    plan_association,
+)
+from jamma.lmm.eigen import plan_eigen_driver_for_machine
+from jamma.lmm.eigen_plan import EigenDriver, EigenDriverPlan, plan_eigen_driver
+from jamma.lmm.loco_config import LocoConfig
+from jamma.lmm.loco_eigen import (
+    factored_rotation_pays,
+    loco_retained_set_for,
+    plan_loco_eigen_driver,
+)
+from jamma.lmm.loco_workers import plan_loco_workers
+from tests.fakes.jlinalg import FakeJlinalg, use_fake_jlinalg
+
+pytestmark = pytest.mark.tier0
+
+_N = 20_000
+
+
+def _plan(
+    available_gb: float = 1e6,
+    *,
+    has_dsyevd: bool = True,
+    has_dsyevr: bool = True,
+    forced_numpy: bool = False,
+    inplace_blocker: str | None = None,
+    allow_factored: bool = True,
+) -> EigenDriverPlan:
+    return plan_eigen_driver(
+        _N,
+        available_gb,
+        has_dsyevd=has_dsyevd,
+        has_dsyevr=has_dsyevr,
+        forced_numpy=forced_numpy,
+        inplace_blocker=inplace_blocker,
+        allow_factored=allow_factored,
+    )
+
+
+class TestDriverChoice:
+    def test_factored_takes_the_place_of_in_place_dsyevd(self):
+        plan = _plan()
+        assert plan.driver is EigenDriver.DSYRDB_FACTORED
+        assert plan.factored
+        assert plan.overwrites_input
+        assert not plan.use_inplace
+        assert _plan(allow_factored=False).driver is EigenDriver.DSYEVD_INPLACE
+
+    def test_solve_peaks_at_three_matrices_like_in_place_dsyevd(self):
+        factored = _plan().required_gb
+        in_place = _plan(allow_factored=False).required_gb
+        assert factored == pytest.approx(3 * array_gb(_N, _N), rel=1e-3)
+        assert factored == pytest.approx(in_place, rel=1e-3)
+
+    @pytest.mark.parametrize(
+        ("overrides", "driver"),
+        [
+            ({"inplace_blocker": "K is not C-contiguous"}, EigenDriver.DSYEVD),
+            ({"has_dsyevd": False}, EigenDriver.DSYEVR),
+            ({"forced_numpy": True}, EigenDriver.NUMPY),
+            ({"has_dsyevd": False, "has_dsyevr": False}, EigenDriver.NUMPY),
+        ],
+    )
+    def test_asking_never_overrides_what_the_host_or_the_input_allows(
+        self, overrides, driver
+    ):
+        assert _plan(**overrides).driver is driver
+
+    def test_falls_back_to_dsyevr_when_three_matrices_do_not_fit(self):
+        plan = _plan(available_gb=2.5 * array_gb(_N, _N))
+        assert plan.driver is EigenDriver.DSYEVR
+
+    @pytest.mark.parametrize(
+        ("has_factored", "n_samples", "expected"),
+        [(1, 64, True), (0, 64, False), (1, 3, False)],
+    )
+    def test_machine_plan_needs_the_vendor_routines_and_four_samples(
+        self, monkeypatch, has_factored, n_samples, expected
+    ):
+        use_fake_jlinalg(monkeypatch, FakeJlinalg(blas_has_eigh_factored=has_factored))
+        plan = plan_eigen_driver_for_machine(
+            n_samples, 64.0, budget_gb=None, inplace_blocker=None, allow_factored=True
+        )
+        assert plan.factored is expected
+
+    def test_machine_plan_is_never_factored_unasked(self, monkeypatch):
+        use_fake_jlinalg(monkeypatch, FakeJlinalg(blas_has_eigh_factored=1))
+        plan = plan_eigen_driver_for_machine(
+            64, 64.0, budget_gb=None, inplace_blocker=None
+        )
+        assert plan.driver is EigenDriver.DSYEVD_INPLACE
+
+
+@pytest.mark.parametrize(
+    ("largest", "pays"), [(0, True), (1, True), (50, True), (51, False), (400, False)]
+)
+def test_factors_pay_up_to_half_as_many_snps_as_samples(largest, pays):
+    chromosomes = {"1": np.arange(largest), "2": np.arange(min(largest, 3))}
+    assert factored_rotation_pays(chromosomes, 100) is pays
+
+
+def _loco_execution(monkeypatch, n_samples: int) -> ExecutableAssociationPlan:
+    monkeypatch.setattr(memory, "available_ram_gb", lambda: 512.0)
+    return replace(
+        plan_association(
+            n_samples,
+            60_000,
+            backend="loco",
+            max_chunk_size=LocoConfig().col_chunk_size,
+            genotype_encoding=GenotypeEncoding.HARD_CALLS,
+        ),
+        kinship=KinshipShape.resolve(n_samples, n_samples, loaded=False, saved=False),
+    )
+
+
+class TestAssociationQuote:
+    def test_factored_plan_adds_a_matrix_and_a_half_rotated_chunk(self, monkeypatch):
+        execution = _loco_execution(monkeypatch, _N)
+        chunk = execution.conservative_chunks.chunk_size
+        matrix = execution.price(eigen=_plan(allow_factored=False))
+        factored = execution.price(eigen=_plan())
+
+        assert execution.price(eigen=None).association_gb == matrix.association_gb
+        assert factored.association_gb - matrix.association_gb == pytest.approx(
+            array_gb(_N, _N) + array_gb(_N, chunk)
+        )
+        assert factored.eigen_gb == pytest.approx(matrix.eigen_gb, rel=1e-3)
+        assert factored.total_peak_gb >= factored.association_gb
+
+    def test_worker_plan_reserves_the_second_matrix(self, monkeypatch):
+        execution = _loco_execution(monkeypatch, _N)
+        retained = loco_retained_set_for(execution)
+
+        def consumer_gb(eigen_plan: EigenDriverPlan) -> float:
+            return plan_loco_workers(
+                1,
+                n_chr=22,
+                cores=8,
+                retained=retained,
+                eigen_plan=eigen_plan,
+                available_gb=512.0,
+                budget_gb=None,
+                association_gb=execution.price(eigen=eigen_plan).association_gb,
+            ).consumer_gb
+
+        factored, matrix = _plan(), _plan(allow_factored=False)
+        association_gb = execution.price(eigen=factored).association_gb
+        assert association_gb > factored.required_gb
+        assert consumer_gb(factored) == pytest.approx(association_gb)
+        assert consumer_gb(factored) > consumer_gb(matrix)
+
+
+class TestLocoPlan:
+    def test_factored_when_the_second_matrix_fits(self, monkeypatch):
+        use_fake_jlinalg(monkeypatch, FakeJlinalg(blas_has_eigh_factored=1))
+        execution = _loco_execution(monkeypatch, 4_000)
+        plan = plan_loco_eigen_driver(execution, 512.0, allow_factored=True)
+        assert plan.driver is EigenDriver.DSYRDB_FACTORED
+
+    def test_matrix_plan_when_only_the_second_matrix_does_not_fit(self, monkeypatch):
+        use_fake_jlinalg(monkeypatch, FakeJlinalg(blas_has_eigh_factored=1))
+        execution = _loco_execution(monkeypatch, 4_000)
+        retained_gb = loco_retained_set_for(execution).while_consuming_gb
+        unasked = plan_loco_eigen_driver(execution, 512.0)
+        asked = plan_loco_eigen_driver(execution, 512.0, allow_factored=True)
+        with_factors_gb = retained_gb + execution.price(eigen=asked).association_gb
+        with_matrix_gb = retained_gb + execution.price(eigen=unasked).association_gb
+        available_gb = with_factors_gb
+
+        assert memory.admits(
+            retained_gb + asked.required_gb, available_gb=available_gb
+        ), "the factored solve itself must fit, or this tests the wrong branch"
+        assert memory.admits(with_matrix_gb, available_gb=available_gb)
+        assert not memory.admits(with_factors_gb, available_gb=available_gb)
+
+        plan = plan_loco_eigen_driver(execution, available_gb, allow_factored=True)
+        assert plan == plan_loco_eigen_driver(execution, available_gb)
+        assert not plan.factored
+
+    def test_matrix_plan_on_a_host_without_the_vendor_routines(self, monkeypatch):
+        use_fake_jlinalg(monkeypatch, FakeJlinalg(blas_has_eigh_factored=0))
+        execution = _loco_execution(monkeypatch, 4_000)
+        plan = plan_loco_eigen_driver(execution, 512.0, allow_factored=True)
+        assert plan.driver is EigenDriver.DSYEVD_INPLACE

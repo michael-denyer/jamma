@@ -139,6 +139,7 @@ def test_reused_stream_buffer_is_copied_and_inputs_stay_bounded(monkeypatch):
             assert len(pulled) == min(i + 3, len(names))
             expected = matrices[i].copy()
             center_kinship(expected)
+            assert isinstance(U, np.ndarray)
             np.testing.assert_allclose(expected @ U, U * values, atol=1e-10)
             assert sum(ref() is not None for ref in inputs_alive) <= 3
     finally:

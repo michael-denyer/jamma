@@ -231,6 +231,9 @@ static const char *const dsyevr_names[] = {"dsyevr$NEWLAPACK$ILP64", /* Accelera
                                            "scipy_dsyevr_64_",       /* scipy-openblas64 */
                                            "dsyevr64_",              /* OpenBLAS ILP64 */
                                            NULL};
+/** dsyrdb is an MKL extension, so both lists carry the MKL ILP64 name only. */
+static const char *const dsyrdb_names[] = {"dsyrdb_64_", NULL};
+static const char *const dstedc_names[] = {"dstedc_64_", NULL};
 static const char *const lapacke_dsyevd_names[] = {"LAPACKE_dsyevd", NULL};
 
 static const blas_sym_entry_t SYMS[] = {
@@ -238,6 +241,8 @@ static const blas_sym_entry_t SYMS[] = {
     {"dsyrk", dsyrk_names, offsetof(blas_candidate_t, dsyrk_ilp64), SYM_FORTRAN},
     {"dsyevd", dsyevd_names, offsetof(blas_candidate_t, dsyevd_ilp64), SYM_FORTRAN},
     {"dsyevr", dsyevr_names, offsetof(blas_candidate_t, dsyevr_ilp64), SYM_FORTRAN},
+    {"dsyrdb", dsyrdb_names, offsetof(blas_candidate_t, dsyrdb_ilp64), SYM_FORTRAN},
+    {"dstedc", dstedc_names, offsetof(blas_candidate_t, dstedc_ilp64), SYM_FORTRAN},
 };
 #define N_SYMS (sizeof(SYMS) / sizeof(SYMS[0]))
 
@@ -716,6 +721,11 @@ int blas_dispatch_init(void) {
                             "vendor dsyevr left unwired.\n");
             g_active.dsyevr_ilp64 = NULL;
         }
+        if (_env_flag("JLINALG_NO_VENDOR_DSYRDB")) {
+            fprintf(stderr, "jlinalg_dispatch: INFO: JLINALG_NO_VENDOR_DSYRDB set -- "
+                            "vendor dsyrdb left unwired.\n");
+            g_active.dsyrdb_ilp64 = NULL;
+        }
 
         if (dbg) {
             if (blas_has_dsyrk()) fprintf(stderr, "jlinalg_dispatch: vendor dsyrk wired\n");
@@ -727,6 +737,8 @@ int blas_dispatch_init(void) {
             if (blas_has_dsyevr())
                 fprintf(stderr,
                         "jlinalg_dispatch: vendor dsyevr wired (memory-pressure fallback)\n");
+            if (blas_has_eigh_factored())
+                fprintf(stderr, "jlinalg_dispatch: vendor dsyrdb and dstedc wired\n");
         }
         return 0;
     }
@@ -774,6 +786,9 @@ int blas_has_lapacke_dsyevd(void) {
 }
 int blas_has_dsyevr(void) {
     return g_active.dsyevr_ilp64 != NULL;
+}
+int blas_has_eigh_factored(void) {
+    return g_active.dsyrdb_ilp64 != NULL && g_active.dstedc_ilp64 != NULL;
 }
 
 const blas_candidate_t *blas_dispatch_active(void) {

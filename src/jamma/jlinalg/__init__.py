@@ -18,8 +18,12 @@ Env vars:
         is the permanent state of an LP64-only host, which CI never reaches.
     JLINALG_NO_VENDOR_DSYRK, JLINALG_NO_VENDOR_DSYEVR: the same for vendor
         dsyrk and DSYEVR. Test seams for the unwired-routine contracts.
+    JLINALG_NO_VENDOR_DSYRDB: when truthy, dispatch leaves vendor dsyrdb
+        unwired, so blas_has_eigh_factored reports 0 and LOCO keeps the
+        DSYEVD route on a host that has both.
     JLINALG_NO_VENDOR_LAPACK: when truthy, eigh routes to the NumPy fallback
-        regardless of the bound backend. Checked per call. eigendecompose_kinship
+        regardless of the bound backend, and eigh_factored raises as it does
+        with no vendor routine. Checked per call. eigendecompose_kinship
         and the pre-flight memory estimators read the same var via
         lmm.eigen_plan.forced_numpy_fallback so pre-flight and runtime agree.
 """
@@ -37,17 +41,19 @@ from jamma.core.constants import Env, env_flag
 from jamma.jlinalg import _dgemm as _dgemm_operation
 from jamma.jlinalg import _dsyrk as _dsyrk_operation
 from jamma.jlinalg import _eigh as _eigh_operation
+from jamma.jlinalg import _eigh_factored as _eigh_factored_operation
 from jamma.jlinalg._dsyrk import mirror_lower
 from jamma.jlinalg._eigh import Driver, EighStatus
 from jamma.jlinalg._snp_stats import compute_snp_stats_chunk as _numpy_snp_stats
 
-_EXPECTED_JLINALG_ABI = 21
+_EXPECTED_JLINALG_ABI = 22
 _so_exists = importlib.util.find_spec("jamma.jlinalg._jlinalg") is not None
 _force_numpy = Env.current().force_numpy_fallback
 
 _dgemm_backend = _dgemm_operation.numpy_impl
 _dsyrk_backend = _dsyrk_operation.numpy_impl
 _eigh_backend = _eigh_operation.numpy
+_eigh_factored_backend = _eigh_factored_operation.unavailable
 
 HAS_C_EXTENSION = False
 _module = _load_c_module(JLINALG_SPEC, _EXPECTED_JLINALG_ABI)
@@ -60,6 +66,7 @@ if _module is not None:
     blas_has_dsyevd = _module.blas_has_dsyevd
     blas_has_dsyevr = _module.blas_has_dsyevr
     blas_has_dsyrk = _module.blas_has_dsyrk
+    blas_has_eigh_factored = _module.blas_has_eigh_factored
     blas_has_lapacke_dsyevd = _module.blas_has_lapacke_dsyevd
     blas_is_ilp64 = _module.blas_is_ilp64
     compute_snp_stats_chunk = _module.compute_snp_stats_chunk
@@ -72,6 +79,8 @@ if _module is not None:
     _dsyrk_backend = _module.dsyrk if blas_has_dsyrk else _dsyrk_operation.numpy_impl
     if blas_has_dsyevd or blas_has_dsyevr:
         _eigh_backend = _eigh_operation.native_wrapper(_module.eigh)
+    if blas_has_eigh_factored:
+        _eigh_factored_backend = _module.eigh_factored
 
 else:
     ABI_VERSION = 0
@@ -83,6 +92,7 @@ else:
     blas_has_dsyrk = 0
     blas_has_dsyevd = 0
     blas_has_dsyevr = 0
+    blas_has_eigh_factored = 0
     blas_has_lapacke_dsyevd = 0
     compute_snp_stats_chunk = _numpy_snp_stats
 
@@ -188,6 +198,50 @@ def eigh(
     )
 
 
+def eigh_factored(
+    K: np.ndarray,
+    *,
+    band_width: int = _eigh_factored_operation.DEFAULT_BAND_WIDTH,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Eigendecompose a symmetric matrix, leaving its eigenvectors as two factors.
+
+    The eigenvector matrix is ``U = Q @ S``, where Q reduces K to tridiagonal
+    form and S holds the tridiagonal matrix's eigenvectors. Vendor DSYRDB and
+    DSTEDC compute the two factors and the product is never formed, which
+    saves a full n-cubed multiply. Rotate a block X with
+    ``s_t @ (q_t @ X)``, which equals ``U.T @ X``.
+
+    Vendor only: test ``blas_has_eigh_factored`` first and call ``eigh`` where
+    it is 0.
+
+    Args:
+        K: Symmetric matrix, shape (N, N) with N >= 4, C-contiguous
+            writeable float64. Only the lower triangle is read. Overwritten
+            with ``Q.T``.
+        band_width: Width of the intermediate band matrix, clamped to
+            [2, N - 2].
+
+    Returns:
+        Tuple of (eigenvalues ascending, ``q_t``, ``s_t``). ``q_t`` is K's own
+        buffer holding ``Q.T``, and ``s_t`` is a new array holding ``S.T``.
+        Both are C-contiguous.
+
+    Raises:
+        ValueError: If K is not a square C-contiguous, aligned, writeable
+            float64 array of order 4 or more, or ``band_width`` is below 1.
+        TypeError: If ``band_width`` is not an int.
+        RuntimeError: If vendor DSYRDB and DSTEDC are not both available, or
+            ``JLINALG_NO_VENDOR_LAPACK`` is set.
+        MemoryError: If a workspace cannot be allocated. K is then unmodified.
+        numpy.linalg.LinAlgError: If the solver fails to converge. K may
+            already be overwritten.
+    """
+    _eigh_factored_operation.validate(K, band_width)
+    if env_flag("JLINALG_NO_VENDOR_LAPACK"):
+        return _eigh_factored_operation.unavailable(K, band_width)
+    return _eigh_factored_backend(K, band_width)
+
+
 __all__ = [
     "ABI_VERSION",
     "HAS_C_EXTENSION",
@@ -198,6 +252,7 @@ __all__ = [
     "blas_has_dsyevd",
     "blas_has_dsyevr",
     "blas_has_dsyrk",
+    "blas_has_eigh_factored",
     "blas_has_lapacke_dsyevd",
     "blas_is_ilp64",
     "compute_snp_stats_chunk",
@@ -205,6 +260,7 @@ __all__ = [
     "dsyrk",
     "dsyrk_scratch_bytes",
     "eigh",
+    "eigh_factored",
     "get_n_threads",
     "jlinalg_isa",
     "mirror_lower",

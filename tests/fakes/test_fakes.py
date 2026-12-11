@@ -240,6 +240,9 @@ class TestFakeProductionDrift:
         )
 
 
+_FAKE_SOLVERS = {"eigh", "eigh_factored"}
+
+
 class TestFakeJlinalg:
     def test_eigh_computes_real_decomposition_by_default(self) -> None:
         K = np.diag([1.0, 2.0, 3.0])
@@ -260,8 +263,8 @@ class TestFakeJlinalg:
             _ = FakeJlinalg().dsyrk  # ty: ignore[missing-attribute]
 
     def test_declares_only_names_the_real_module_has(self) -> None:
-        declared = {f.name for f in dataclasses.fields(FakeJlinalg)} | {"eigh"}
-        declared -= {"eigh_result", "eigh_error"}
+        declared = {f.name for f in dataclasses.fields(FakeJlinalg)} | _FAKE_SOLVERS
+        declared -= {"eigh_result", "eigh_error", "eigh_factored_error"}
         missing = declared - set(dir(jamma.jlinalg))
         assert not missing, f"FakeJlinalg declares names jamma.jlinalg lacks: {missing}"
 
@@ -275,14 +278,28 @@ class TestFakeJlinalg:
             and isinstance(node.value, ast.Name)
             and node.value.id == "jlinalg"
         }
-        declared = {f.name for f in dataclasses.fields(FakeJlinalg)} | {"eigh"}
+        declared = {f.name for f in dataclasses.fields(FakeJlinalg)} | _FAKE_SOLVERS
         missing = read - declared
         assert not missing, f"eigen.py reads jlinalg names the fake lacks: {missing}"
 
-    def test_eigh_signature_matches_real(self) -> None:
-        real = TestFakeProductionDrift._param_names(jamma.jlinalg.eigh)
-        fake = TestFakeProductionDrift._param_names(FakeJlinalg.eigh)
-        assert fake == real, f"FakeJlinalg.eigh drift:\n  real: {real}\n  fake: {fake}"
+    @pytest.mark.parametrize("name", sorted(_FAKE_SOLVERS))
+    def test_solver_signature_matches_real(self, name: str) -> None:
+        real = TestFakeProductionDrift._param_names(getattr(jamma.jlinalg, name))
+        fake = TestFakeProductionDrift._param_names(getattr(FakeJlinalg, name))
+        assert fake == real, (
+            f"FakeJlinalg.{name} drift:\n  real: {real}\n  fake: {fake}"
+        )
+
+    def test_eigh_factored_returns_factors_of_the_eigenvectors(self) -> None:
+        rng = np.random.default_rng(3)
+        A = rng.normal(size=(6, 6))
+        K = A @ A.T
+        w, q_t, s_t = FakeJlinalg().eigh_factored(K)
+        U = q_t.T @ s_t.T
+        np.testing.assert_allclose(U @ np.diag(w) @ U.T, K, atol=1e-12)
+        np.testing.assert_allclose(q_t @ q_t.T, np.eye(6), atol=1e-12)
+        assert np.abs(q_t - np.eye(6)).max() > 0.1
+        assert np.abs(s_t - np.eye(6)).max() > 0.1
 
 
 class TestFakePsutil:

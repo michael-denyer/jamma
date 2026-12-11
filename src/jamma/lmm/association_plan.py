@@ -140,6 +140,8 @@ class ExecutableAssociationPlan:
         ``eigen=None`` means no decomposition runs: the eigenpairs are
         provided, or the caller is sizing the association phase alone.
         A LOCO cache hit reads statistics before opening the first eigenpair.
+        A factored eigen plan leaves association holding the eigenvectors as
+        two matrices, and the association figure says so.
         """
         chunks = self.conservative_chunks
         if eigen == "loco-cache":
@@ -154,6 +156,8 @@ class ExecutableAssociationPlan:
                 self._statistics_phase_gb() if self.summary.mode == "streaming" else 0.0
             )
         association_gb = self._association_phase_gb()
+        if isinstance(eigen, EigenDriverPlan) and eigen.factored:
+            association_gb += self._factored_rotation_gb()
         return MemoryPlan(
             total_peak_gb=max(kinship_gb, eigen_gb, statistics_gb, association_gb),
             compute_chunk_size=chunks.chunk_size,
@@ -217,6 +221,15 @@ class ExecutableAssociationPlan:
         )
         read_gb = array_gb(self.n_input_samples, width) + overhead_gb
         return max(read_gb, block_working_set_gb(n, width))
+
+    def _factored_rotation_gb(self) -> float:
+        """What factored eigenvectors add to association: a matrix and a buffer.
+
+        The second (n, n) factor, and the one half-rotated chunk that sits
+        between the two multiplies.
+        """
+        n = self.n_samples
+        return array_gb(n, n) + array_gb(n, self.conservative_chunks.chunk_size)
 
     def _association_phase_gb(self) -> float:
         """Peak of the association pass at this chunk width and phenotype group.

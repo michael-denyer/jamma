@@ -46,12 +46,21 @@ from jamma.lmm.eigen_cache import (
 )
 from jamma.lmm.eigen_io import EigenGeneration, read_eigen_files
 from jamma.lmm.eigen_plan import EigenDriverPlan
+from jamma.lmm.eigenvectors import Eigenvectors, FactoredEigenvectors
 from jamma.lmm.loco_config import LocoConfig, LocoRun
 from jamma.lmm.loco_workers import plan_loco_workers, solve_eigen_pairs
 from jamma.lmm.schema import LmmConfig
 
-EigenPairs = Generator[tuple[str, np.ndarray, np.ndarray], None, None]
+EigenPairs = Generator[tuple[str, np.ndarray, Eigenvectors], None, None]
 """``(chr_name, eigenvalues, U)`` per chromosome, in the run's chromosome order."""
+
+FACTORED_MAX_SNPS_PER_SAMPLE = 0.5
+"""Largest chromosome, in SNPs per sample, that still rotates with two factors.
+
+Factored eigenvectors skip one (n, n) by (n, n) product per chromosome and pay
+one extra (n, n) by (n, m) product per rotation of m SNP columns. The two cost
+the same near m = n, so the route is taken only well below it.
+"""
 
 
 @dataclass(frozen=True)
@@ -91,7 +100,10 @@ class _EigenCacheWrite:
 
 
 def plan_loco_eigen_driver(
-    execution: ExecutableAssociationPlan, available_gb: float
+    execution: ExecutableAssociationPlan,
+    available_gb: float,
+    *,
+    allow_factored: bool = False,
 ) -> EigenDriverPlan:
     """Plan the per-chromosome eigen driver against what the retained set leaves.
 
@@ -99,15 +111,38 @@ def plan_loco_eigen_driver(
     decomposes, so the driver is chosen against the headroom and budget left
     after it. A negative remainder needs no clamp: the planner's own fit
     checks already read it as "does not fit".
+
+    ``allow_factored`` asks for eigenvectors kept as two factors. The plan is
+    factored only where the machine has the vendor routines and association
+    still fits with the second matrix; otherwise it is the plan a caller that
+    never asked would get.
     """
     retained_gb = loco_retained_set_for(execution).while_consuming_gb
     budget_gb = execution.mem_budget_gb
-    return plan_eigen_driver_for_machine(
-        execution.n_samples,
-        available_gb - retained_gb,
-        budget_gb=None if budget_gb is None else budget_gb - retained_gb,
-        inplace_blocker=None,
-    )
+
+    def plan(factored: bool) -> EigenDriverPlan:
+        return plan_eigen_driver_for_machine(
+            execution.n_samples,
+            available_gb - retained_gb,
+            budget_gb=None if budget_gb is None else budget_gb - retained_gb,
+            inplace_blocker=None,
+            allow_factored=factored,
+        )
+
+    chosen = plan(allow_factored)
+    if chosen.factored and not memory.admits(
+        retained_gb + execution.price(eigen=chosen).association_gb,
+        available_gb=available_gb,
+        budget_gb=budget_gb,
+    ):
+        return plan(False)
+    return chosen
+
+
+def factored_rotation_pays(chromosomes: dict[str, np.ndarray], n_samples: int) -> bool:
+    """Whether every chromosome has few enough SNPs to rotate with two factors."""
+    largest = max((len(indices) for indices in chromosomes.values()), default=0)
+    return largest <= FACTORED_MAX_SNPS_PER_SAMPLE * n_samples
 
 
 def loco_retained_set_for(execution: ExecutableAssociationPlan) -> LocoRetainedSet:
@@ -161,7 +196,17 @@ def eigen_pairs_for(
 
     execution = run.execution
     available_gb = memory.available_ram_gb()
-    eigen_plan = run.eigen_plan or plan_loco_eigen_driver(execution, available_gb)
+    eigen_plan = run.eigen_plan or plan_loco_eigen_driver(
+        execution,
+        available_gb,
+        allow_factored=cache_write is None
+        and factored_rotation_pays(chromosomes, execution.n_samples),
+    )
+    if eigen_plan.factored and cache_write is not None:
+        raise ValueError(
+            "write_eigen stores the eigenvector matrix; a factored eigen plan "
+            "leaves two factors and cannot be written"
+        )
     retained = loco_retained_set_for(execution)
     workers = plan_loco_workers(
         get_loco_worker_count(),
@@ -171,7 +216,7 @@ def eigen_pairs_for(
         eigen_plan=eigen_plan,
         available_gb=available_gb,
         budget_gb=config.mem_budget,
-        association_gb=execution.price(eigen=None).association_gb,
+        association_gb=execution.price(eigen=eigen_plan).association_gb,
     )
     if config.check_memory:
         minimum = retained.while_consuming_gb + workers.consumer_gb
@@ -391,7 +436,7 @@ def _computed_eigen_pairs(
     eigen_plan: EigenDriverPlan,
     workers: int = 1,
     solve: Callable[
-        ..., tuple[np.ndarray, np.ndarray]
+        ..., tuple[np.ndarray, Eigenvectors]
     ] = eigendecompose_kinship_in_scope,
 ) -> EigenPairs:
     """Yield per-chromosome eigenpairs by eigendecomposing streamed LOCO kinship.
@@ -422,7 +467,7 @@ def _computed_eigen_pairs(
 
     n_threads = get_blas_thread_count()
 
-    def decompose(K: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    def decompose(K: np.ndarray) -> tuple[np.ndarray, Eigenvectors]:
         center_kinship(K)
         return solve(
             K,
@@ -457,6 +502,11 @@ def _computed_eigen_pairs(
     ) as pairs:
         for chr_name, eigenvalues, U in pairs:
             if cache_write is not None:
+                if isinstance(U, FactoredEigenvectors):
+                    raise TypeError(
+                        "the LOCO eigen cache stores the eigenvector matrix, "
+                        f"got two factors for chromosome {chr_name}"
+                    )
                 members[chr_name] = _write_loco_eigen(
                     eigenvalues,
                     U,

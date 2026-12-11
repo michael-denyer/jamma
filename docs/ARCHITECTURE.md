@@ -57,7 +57,7 @@ A typical LMM association run proceeds as follows:
 
 3. **Analysis resolution and kinship** — `PipelineConfig.source()` parses the kinship and eigen fields at construction, and `pipeline_plan.py` resolves the result into explicit standard/LOCO and provided-eigen/provided-kinship/computed-kinship variants. If a kinship file is provided, `kinship/io.py` reads it. Otherwise `kinship/stream.py` streams the `GenotypeDataset` the pipeline opened once and computes the centered (or standardized) kinship matrix `K = (1/p) * X_c @ X_c.T` using `jlinalg.dsyrk` for the symmetric rank-k update; `kinship/loco.py` computes LOCO kinship by subtraction.
 
-4. **Eigendecomposition** — Public batch and streaming runners normalize nullable inputs once to `KinshipMatrix` or `EigenPairs` in `lmm/prepare_common.py`. Sample filtering and preparation carry that complete value; grouped phenotypes reuse one `EigenPairs` object. `lmm/eigen.py` eigendecomposes `K` via `jlinalg.eigh`, which dispatches to vendor DSYEVD (faster, O(N²) workspace) or falls back to DSYEVR (O(N) workspace) when memory is insufficient. The result is eigenvalues `D` and eigenvectors `U`.
+4. **Eigendecomposition** — Public batch and streaming runners normalize nullable inputs once to `KinshipMatrix` or `EigenPairs` in `lmm/prepare_common.py`. Sample filtering and preparation carry that complete value; grouped phenotypes reuse one `EigenPairs` object. `lmm/eigen.py` eigendecomposes `K` via `jlinalg.eigh`, which dispatches to vendor DSYEVD (faster, O(N²) workspace) or falls back to DSYEVR (O(N) workspace) when memory is insufficient. The result is eigenvalues `D` and eigenvectors `U`. A LOCO run on MKL-ILP64 can instead keep `U` as two factors (`lmm/eigenvectors.py`), which `docs/CONFIGURATION.md` describes under "Eigenvectors as two factors in LOCO".
 
 5. **Execution plan selection** — `lmm/association_plan.py:plan_association()` selects all association policy once: it checks available memory via `core/memory.py` and C extension availability to choose between `numpy-batch` (full genotype matrix in RAM) and `numpy-streaming` (two-pass disk streaming), or `numpy-loco` when `-loco` is set (per-chromosome runs over disk-read chunks, priced like streaming), selects the compute dispatch path, and plans conservative chunk geometry. The pipeline calls it once, prices it through `memory_preflight`, and passes the frozen `ExecutableAssociationPlan` down; runners and the LOCO chromosome loop consume the plan rather than re-deriving policy.
 
@@ -169,6 +169,7 @@ src/jamma/
 │   ├── stats.py            # The batch Wald/LRT/Score statistics
 │   ├── eigen.py            # Kinship eigendecomposition via jlinalg.eigh
 │   ├── eigen_plan.py       # Eigen driver planning + shared sizing primitives
+│   ├── eigenvectors.py     # Eigenvectors as one matrix or two factors, and rotation by either
 │   ├── eigen_cache.py      # Content + parameter cache key for LOCO per-chromosome eigen
 │   ├── eigen_io.py         # Eigen files (.npy / .txt); EigenGeneration members and manifests
 │   ├── impute.py           # In-place mean imputation for genotype chunks
@@ -244,7 +245,7 @@ Three compiled extensions accelerate the hot paths:
 
 | Extension | Source | Purpose |
 |---|---|---|
-| `jamma.jlinalg._jlinalg` | `src/jamma/jlinalg/src/` | BLAS dispatch (DGEMM, DSYRK), LAPACK dispatch (DSYEVD, DSYEVR), single-pass per-SNP statistics |
+| `jamma.jlinalg._jlinalg` | `src/jamma/jlinalg/src/` | BLAS dispatch (DGEMM, DSYRK), LAPACK dispatch (DSYEVD, DSYEVR, DSYRDB + DSTEDC), single-pass per-SNP statistics |
 | `jamma.lmm._lmm_accel` | `src/jamma/lmm/_lmm_*.c` | Per-SNP REML Wald pipeline with OpenMP parallelism over SNP chunks |
 | `jamma.io._matrix_text` | `src/jamma/io/_matrix_text.cpp` | C++17 `%.10g` text formatting for kinship and eigen matrix exports |
 

@@ -9,6 +9,7 @@ from typing import NamedTuple
 
 from jamma.core.constants import env_flag
 from jamma.core.memory import admits, array_gb
+from jamma.jlinalg._eigh_factored import DEFAULT_BAND_WIDTH
 
 
 def forced_numpy_fallback() -> bool:
@@ -84,7 +85,25 @@ def dsyevr_peak_gb(n: int) -> float:
     return 2 * array_gb(n, n) + _dsyevr_workspace_gb(n)
 
 
+def factored_peak_gb(n: int) -> float:
+    """Peak memory (GB) for the two-factor DSYRDB + DSTEDC solve.
+
+    K is overwritten with the reduction's orthogonal factor, DSTEDC writes the
+    tridiagonal eigenvectors to a second (n, n) array, and its workspace is a
+    third. The DSYRDB workspace, (2*kd + 1)*n + kd float64s, is freed before
+    DSTEDC touches its own, so the larger of the two is priced with the O(n)
+    arrays both hold.
+    """
+    if n < 0:
+        raise ValueError(f"n_samples must be >= 0, got {n}")
+    dsyrdb_bytes = ((2 * DEFAULT_BAND_WIDTH + 1) * n + DEFAULT_BAND_WIDTH) * 8
+    dstedc_bytes = (1 + 4 * n + n * n) * 8 + (3 + 5 * n) * 8
+    held_bytes = 3 * n * 8
+    return 2 * array_gb(n, n) + (max(dsyrdb_bytes, dstedc_bytes) + held_bytes) / 1e9
+
+
 class EigenDriver(StrEnum):
+    DSYRDB_FACTORED = "DSYRDB-factored"
     DSYEVD_INPLACE = "DSYEVD-inplace"
     DSYEVD = "DSYEVD"
     DSYEVR = "DSYEVR"
@@ -94,10 +113,10 @@ class EigenDriver(StrEnum):
 class EigenDriverPlan(NamedTuple):
     """Chosen eigendecomposition driver, its peak-memory estimate, and why.
 
-    Single source of truth for the DSYEVD-inplace -> DSYEVD -> DSYEVR -> numpy
-    driver decision. The runtime path (``eigendecompose_kinship``) builds its
-    plan here, so a pre-flight caller using the same function cannot drift from
-    it.
+    Single source of truth for the DSYRDB-factored -> DSYEVD-inplace -> DSYEVD
+    -> DSYEVR -> numpy driver decision. The runtime path
+    (``eigendecompose_kinship``) builds its plan here, so a pre-flight caller
+    using the same function cannot drift from it.
 
     Attributes:
         required_gb: Peak memory (GB) for the chosen driver. For the ``numpy``
@@ -112,8 +131,18 @@ class EigenDriverPlan(NamedTuple):
     reason: str
 
     @property
+    def factored(self) -> bool:
+        """The solve leaves the eigenvectors as two (n, n) factors."""
+        return self.driver is EigenDriver.DSYRDB_FACTORED
+
+    @property
     def use_inplace(self) -> bool:
         return self.driver is EigenDriver.DSYEVD_INPLACE
+
+    @property
+    def overwrites_input(self) -> bool:
+        """The driver writes its result into K, so K must admit that."""
+        return self.use_inplace or self.factored
 
     @property
     def use_dsyevr(self) -> bool:
@@ -141,14 +170,17 @@ def plan_eigen_driver(
     budget_gb: float | None = None,
     resident_gb: float = 0.0,
     input_overhead_gb: float = 0.0,
+    allow_factored: bool = False,
 ) -> EigenDriverPlan:
     """Select the eigendecomposition driver from memory and capability flags.
 
     Prefers in-place DSYEVD (smallest footprint), falls back to non-inplace
     DSYEVD, then to DSYEVR (O(N) workspace) when the DSYEVD peak plus safety
-    margin would not fit. When only vendor DSYEVR is available, plans DSYEVR
-    directly. With no vendor DSYEVD/DSYEVR, or when ``forced_numpy`` is set,
-    reports the numpy fallback and its conservative DSYEVD-sized footprint.
+    margin would not fit. With ``allow_factored``, the two-factor DSYRDB solve
+    takes in-place DSYEVD's place; its peak is the same three matrices. When
+    only vendor DSYEVR is available, plans DSYEVR directly. With no vendor
+    DSYEVD/DSYEVR, or when ``forced_numpy`` is set, reports the numpy fallback
+    and its conservative DSYEVD-sized footprint.
 
     Pure function — takes flags, returns a plan, performs no I/O.
 
@@ -168,6 +200,9 @@ def plan_eigen_driver(
             buffers. Admission includes it in the peak. The returned quote
             describes the driver buffers so callers can also use a preflight
             quote with the input actually received at runtime.
+        allow_factored: The caller rotates few enough columns that eigenvectors
+            kept as two factors cost less than their product, writes no eigen
+            file, and has vendor DSYRDB and DSTEDC.
 
     Returns:
         EigenDriverPlan with the chosen driver, its peak estimate, and the reason.
@@ -196,7 +231,11 @@ def plan_eigen_driver(
             EigenDriver.DSYEVR, dsyevr_peak, "vendor DSYEVD unavailable"
         )
 
-    if inplace_blocker is None:
+    if inplace_blocker is None and allow_factored:
+        driver = EigenDriver.DSYRDB_FACTORED
+        required_gb = factored_peak_gb(n_samples)
+        reason = "kinship in memory, eigenvectors kept as two factors"
+    elif inplace_blocker is None:
         driver, required_gb = EigenDriver.DSYEVD_INPLACE, inplace_peak
         reason = "kinship in memory, overwriting in place"
     else:

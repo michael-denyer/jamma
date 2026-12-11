@@ -20,7 +20,7 @@
 /* Bump this constant whenever the public ABI changes (new fields in
  * structs, changed function signatures, etc.). pymodule.c exposes
  * this as a Python-level integer so callers can guard against ABI mismatches. */
-#define JLINALG_ABI_VERSION 21
+#define JLINALG_ABI_VERSION 22
 
 /* ---------------------------------------------------------------------------
  * External BLAS dispatch (vendor BLAS / LAPACK discovery)
@@ -91,6 +91,21 @@ typedef void (*jlinalg_dsyevr_ilp64_fn)(
     long long *isuppz, double *work, const long long *lwork,
     long long *iwork, const long long *liwork, long long *info);
 
+/** MKL dsyrdb (Fortran): successive band reduction of a symmetric matrix to
+ * tridiagonal form. With jobz 'V' the orthogonal matrix overwrites a. */
+typedef void (*jlinalg_dsyrdb_ilp64_fn)(
+    const char *jobz, const char *uplo,
+    const long long *n, const long long *kd, double *a, const long long *lda,
+    double *d, double *e, double *tau, double *z, const long long *ldz,
+    double *work, const long long *lwork, long long *info);
+
+/** LAPACK dstedc (Fortran): divide and conquer on a symmetric tridiagonal
+ * matrix. With compz 'I' the tridiagonal matrix's own eigenvectors fill z. */
+typedef void (*jlinalg_dstedc_ilp64_fn)(
+    const char *compz, const long long *n, double *d, double *e,
+    double *z, const long long *ldz, double *work, const long long *lwork,
+    long long *iwork, const long long *liwork, long long *info);
+
 /* Initialise external BLAS dispatch: discovers system BLAS and pip MKL,
  * then selects the best candidate.
  * Called from jlinalg_init().
@@ -136,6 +151,9 @@ int blas_has_dsyevd(void);
 
 /* Returns 1 if vendor dsyevr is available, 0 otherwise. */
 int blas_has_dsyevr(void);
+
+/** Returns 1 if vendor dsyrdb and dstedc are both wired (MKL only), 0 otherwise. */
+int blas_has_eigh_factored(void);
 
 /* Returns 1 if LAPACKE C interface for dsyevd is available (MKL).
  * When true, jlinalg_dsyevd_ext uses row-major LAPACKE -- no transpose needed. */
@@ -191,6 +209,33 @@ int jlinalg_dsyevd_ext(npy_intp N, double *K, npy_intp ldk,
 int jlinalg_dsyevr_ext(npy_intp N, double *K, npy_intp ldk,
                      double *eigenvalues,
                      double *eigenvectors, npy_intp ldz);
+
+#define JLINALG_EIGH_FACTORED_MIN_N 4
+
+/**
+ * jlinalg_eigh_factored_ext -- eigenvalues of symmetric K and the two factors
+ * of its eigenvector matrix U = Q S, without forming the product.
+ *
+ * Runs vendor dsyrdb then dstedc. Q is the orthogonal matrix of the reduction
+ * to tridiagonal T, and S holds the eigenvectors of T. The band width kd is
+ * clamped to [2, N - 2]: MKL's dsyrdb returns info 0 with a wrong Q at band
+ * widths 1 and N - 1, so N below JLINALG_EIGH_FACTORED_MIN_N has no valid
+ * width and returns JLINALG_EXT_UNAVAILABLE.
+ *
+ * K: N x N row-major symmetric, lower triangle read. On success it holds Q
+ *    transposed: K[j*N + i] is row i, column j of Q.
+ * eigenvalues: N doubles, ascending on success.
+ * S: N x N output, S transposed in the same layout as K.
+ *
+ * Every workspace is allocated before K is written, so K is unmodified when
+ * the return value is JLINALG_EXT_UNAVAILABLE or JLINALG_EXT_ALLOC_FAIL.
+ *
+ * Returns JLINALG_EXT_SUCCESS, JLINALG_EXT_UNAVAILABLE, JLINALG_EXT_ALLOC_FAIL,
+ * positive LAPACK info on convergence failure, or negative info (-i) when
+ * LAPACK reports argument i illegal.
+ */
+int jlinalg_eigh_factored_ext(npy_intp N, npy_intp kd, double *K,
+                              double *eigenvalues, double *S);
 
 /* ---------------------------------------------------------------------------
  * Full-signature vendor dgemm dispatch

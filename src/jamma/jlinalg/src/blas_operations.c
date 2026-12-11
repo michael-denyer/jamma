@@ -296,6 +296,65 @@ int jlinalg_dsyevr_ext(npy_intp N, double *K, npy_intp ldk, double *eigenvalues,
     return JLINALG_EXT_UNAVAILABLE;
 }
 
+int jlinalg_eigh_factored_ext(npy_intp N, npy_intp kd, double *K, double *eigenvalues, double *S) {
+    if (!blas_has_eigh_factored() || !active_backend()->is_ilp64) return JLINALG_EXT_UNAVAILABLE;
+    if (N < JLINALG_EIGH_FACTORED_MIN_N) return JLINALG_EXT_UNAVAILABLE;
+    if ((size_t)N > SIZE_MAX / sizeof(double) / (size_t)N) return JLINALG_EXT_ALLOC_FAIL;
+
+    long long n = (long long)N;
+    long long band = kd < 2 ? 2 : (kd > N - 2 ? n - 2 : (long long)kd);
+    long long info = 0, query = -1, ldz = 1;
+    long long lwork_reduce = (2 * band + 1) * n + band;
+    long long lwork = 0, liwork = 0, iwork_query = 0;
+    double work_query = 0.0, z_unused = 0.0;
+    double *work_reduce = NULL, *work = NULL;
+    long long *iwork = NULL;
+    int ret = JLINALG_EXT_ALLOC_FAIL;
+
+    double *off_diagonal = (double *)malloc((size_t)N * sizeof(double));
+    double *tau = (double *)malloc((size_t)N * sizeof(double));
+    if (!off_diagonal || !tau) goto done;
+
+    active_backend()->dsyrdb_ilp64("V", "U", &n, &band, K, &n, eigenvalues, off_diagonal, tau,
+                                   &z_unused, &ldz, &work_query, &query, &info);
+    if (info == 0 && isfinite(work_query) && work_query < (double)(SIZE_MAX / sizeof(double) / 2) &&
+        (long long)work_query + 1 > lwork_reduce)
+        lwork_reduce = (long long)work_query + 1;
+
+    info = 0;
+    active_backend()->dstedc_ilp64("I", &n, eigenvalues, off_diagonal, S, &n, &work_query, &query,
+                                   &iwork_query, &query, &info);
+    if (info != 0) {
+        fprintf(stderr, "jlinalg_eigh_factored_ext: dstedc workspace query failed (info=%lld)\n",
+                info);
+        ret = _info_to_int(info, N);
+        goto done;
+    }
+    if (!_validate_lapack_work(work_query, iwork_query, &lwork, &liwork)) goto done;
+
+    work_reduce = (double *)malloc((size_t)lwork_reduce * sizeof(double));
+    work = (double *)malloc((size_t)lwork * sizeof(double));
+    iwork = (long long *)malloc((size_t)liwork * sizeof(long long));
+    if (!work_reduce || !work || !iwork) goto done;
+
+    active_backend()->dsyrdb_ilp64("V", "U", &n, &band, K, &n, eigenvalues, off_diagonal, tau,
+                                   &z_unused, &ldz, work_reduce, &lwork_reduce, &info);
+    free(work_reduce);
+    work_reduce = NULL;
+    if (info == 0)
+        active_backend()->dstedc_ilp64("I", &n, eigenvalues, off_diagonal, S, &n, work, &lwork,
+                                       iwork, &liwork, &info);
+    ret = info == 0 ? JLINALG_EXT_SUCCESS : _info_to_int(info, N);
+
+done:
+    free(off_diagonal);
+    free(tau);
+    free(work_reduce);
+    free(work);
+    free(iwork);
+    return ret;
+}
+
 /* ---------------------------------------------------------------------------
  * Full-signature external dgemm wrapper
  * ---------------------------------------------------------------------------

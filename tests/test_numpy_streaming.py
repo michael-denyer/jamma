@@ -43,6 +43,7 @@ def test_shared_lmm_chunk_runner_avoids_transposed_u_copy_in_jlinalg_dgemm():
     jlinalg's C binding copies non-contiguous inputs to C-contiguous buffers.
     Passing U.T would therefore materialize an O(n^2) copy of the eigenvector
     matrix inside the shared LMM chunk loop used by batch, streaming, and LOCO.
+    The loop's rotation lives in ``lmm/eigenvectors.py``, so both files are read.
 
     Structural (AST) guard, kept at tier0 per TESTING.md §2.4: it pins a
     performance invariant that no behavior test can catch, because a
@@ -53,13 +54,15 @@ def test_shared_lmm_chunk_runner_avoids_transposed_u_copy_in_jlinalg_dgemm():
     argument was a bare name, and only rejected a transpose when the array was
     named U, so moving either into an attribute would have quietly disarmed it.
     """
-    source = (
-        Path(__file__).parent.parent / "src" / "jamma" / "lmm" / "chunk_runner_numpy.py"
-    ).read_text()
-    tree = ast.parse(source)
+    lmm = Path(__file__).parent.parent / "src" / "jamma" / "lmm"
+    nodes = [
+        node
+        for name in ("chunk_runner_numpy.py", "eigenvectors.py")
+        for node in ast.walk(ast.parse((lmm / name).read_text()))
+    ]
 
     saw_rotation = False
-    for node in ast.walk(tree):
+    for node in nodes:
         if not isinstance(node, ast.Call):
             continue
 
@@ -71,8 +74,9 @@ def test_shared_lmm_chunk_runner_avoids_transposed_u_copy_in_jlinalg_dgemm():
             and func.attr == "dgemm"
         )
         if is_dgemm and node.args:
-            assert not (
-                isinstance(node.args[0], ast.Attribute) and node.args[0].attr == "T"
+            assert not any(
+                isinstance(arg, ast.Attribute) and arg.attr == "T"
+                for arg in node.args[:2]
             ), (
                 "chunk runner must not pass a transposed array into jlinalg.dgemm; "
                 "use transa='T' so the C binding transposes in place"

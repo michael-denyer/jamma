@@ -37,6 +37,7 @@ from jamma.lmm.chunk_kernel import Kernel, RunInvariants, make_kernel
 from jamma.lmm.chunk_pipeline import _drive_pipeline, plan_thread_budget
 from jamma.lmm.chunk_sizing import LmmChunkPlan
 from jamma.lmm.dispatch import DispatchPath
+from jamma.lmm.eigenvectors import Eigenvectors, rotate_genotypes, rotation_scratch
 from jamma.lmm.genotype_source import PreparedGenotypes
 from jamma.lmm.impute import impute_missing_inplace
 from jamma.lmm.pab import reset_p_yy_warned
@@ -261,7 +262,7 @@ class _ChunkEngine:
         self,
         *,
         consumers: tuple[_PhenotypeConsumer, ...],
-        U: np.ndarray,
+        U: Eigenvectors,
         filtered_means: np.ndarray,
         raw_chunks: Iterator[RawLmmChunk],
         chunk_size: int,
@@ -284,6 +285,7 @@ class _ChunkEngine:
             np.empty((chunk_size, n_samples), dtype=np.float64)
             for _ in range(n_buffers)
         ]
+        self.rotation_scratch = rotation_scratch(U, chunk_size)
 
         self.chunk_counter = 0
         self.next_expected_start = 0
@@ -317,7 +319,9 @@ class _ChunkEngine:
         )
 
         utg_out = self.utg_bufs[buf_idx][:actual_len, :]
-        utg_t = jlinalg.dgemm(raw.genotypes, self.U, transa="T", out=utg_out)
+        utg_t = rotate_genotypes(
+            self.U, raw.genotypes, out=utg_out, scratch=self.rotation_scratch
+        )
 
         return _PreparedLmmChunk(utg_t, chunk_range)
 

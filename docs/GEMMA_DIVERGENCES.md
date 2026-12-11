@@ -382,6 +382,13 @@ GEMMA always uses DSYEVD. Both LAPACK drivers produce equivalent results within
 backward error bounds (`O(n * eps_mach * ||K||)`). The DSYEVR fallback can
 increase the maximum sample count by ~40% for a given machine size.
 
+**Two-factor eigenvectors in LOCO:** on MKL-ILP64, a LOCO run whose largest
+chromosome has at most half as many SNPs as samples reduces each kinship with
+DSYRDB, solves the tridiagonal problem with DSTEDC, and rotates with the two
+factors in place of their product. The eigenvalues and the rotated vectors
+agree with the DSYEVD route to backward-error rounding, and association output
+stays inside `ToleranceConfig`. It is not bit-identical to the DSYEVD route.
+
 **ILP64 requirement:** For large-sample GWAS (50k+), the kinship matrix exceeds
 the int32 element limit (~2.1 billion elements at ~46k x 46k). jlinalg
 dispatches to vendor LAPACK (ILP64 when available) and supports large matrices

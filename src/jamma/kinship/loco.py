@@ -34,7 +34,12 @@ from jamma.core.memory import array_gb
 from jamma.genotype.dataset import GenotypeDataset
 from jamma.genotype.snp_filter import validate_snp_indices
 from jamma.genotype.snp_stats import SnpStats
-from jamma.kinship.accumulation import accumulate_kinship, validate_valid_indices
+from jamma.kinship.accumulation import (
+    accumulate_kinship,
+    new_accumulator,
+    symmetrize_kinship,
+    validate_valid_indices,
+)
 from jamma.kinship.memory import kinship_chunk_gb
 from jamma.kinship.missing import impute_and_center
 from jamma.kinship.stream import (
@@ -147,7 +152,8 @@ def _accumulate_pass(
     An S_chr is allocated on the first chunk that carries its chromosome, so a
     chromosome whose SNPs are all filtered out never costs an accumulator.
     When ``n_chr_filtered`` is given, the pass also counts kept SNPs per
-    chromosome into it.
+    chromosome into it. Every matrix the pass accumulated is symmetric when it
+    returns: the updates fill lower triangles, mirrored once here.
     """
     S_chr: dict[str, np.ndarray] = {}
     for X, global_idx in chunks:
@@ -160,9 +166,13 @@ def _accumulate_pass(
                 n_chr_filtered[chr_name] += count
         for chr_name in chr_subset.intersection(present.tolist()):
             if chr_name not in S_chr:
-                S_chr[chr_name] = np.zeros((n_out, n_out), dtype=np.float64)
+                S_chr[chr_name] = new_accumulator(n_out)
             accumulate_kinship(S_chr[chr_name], X[:, chunk_chrs == chr_name])
         del X
+    if S_full is not None:
+        symmetrize_kinship(S_full)
+    for accumulated in S_chr.values():
+        symmetrize_kinship(accumulated)
     return S_chr
 
 
@@ -482,7 +492,7 @@ def compute_loco_kinship_streaming(
                 f"available {available_gb:.1f}GB."
             )
 
-        S_full = np.zeros((n_mat, n_mat), dtype=np.float64)
+        S_full = new_accumulator(n_mat)
         n_chr_filtered = dict.fromkeys(unique_chrs, 0)
         S_chr = _pass(
             first_batch,

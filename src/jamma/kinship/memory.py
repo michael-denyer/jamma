@@ -8,10 +8,11 @@ from jamma.core.memory import array_gb, block_working_set_gb
 def _dsyrk_scratch_gb(n_samples: int) -> float:
     """Scratch the active dsyrk backend holds during kinship accumulation.
 
-    Zero on the native path, which accumulates in place. The NumPy fallback
-    blocks its accumulation and holds one block-by-n product, so budgeting only
-    the accumulator would approve a run the fallback then OOMs. jlinalg owns the
-    block size, so it reports the figure rather than this module re-deriving it.
+    The native path accumulates in place and holds only the fixed tiles of the
+    closing mirror. The NumPy fallback blocks its accumulation and holds one
+    block-by-n product, so budgeting only the accumulator would approve a run
+    the fallback then OOMs. jlinalg owns the block size, so it reports the
+    figure rather than this module re-deriving it.
 
     Zero too when jlinalg will not import: kinship accumulation goes through
     ``jlinalg.dsyrk``, so there is no dsyrk phase left to budget for. The

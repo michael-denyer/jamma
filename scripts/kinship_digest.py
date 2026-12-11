@@ -20,6 +20,9 @@ Key axes (the committed coverage matrix):
 - path: ``inmemory``, ``streaming``, and for LOCO ``loco-single``/``loco-multi``
   (``loco-multi`` forces ``_max_batch_chrs=1`` so both LOCO passes get covered
   without depending on how much RAM the runner machine has)
+- chunking: the default chunk, or ``-chunk64`` appended to a streaming or LOCO
+  path for 64 SNPs per read. The two smaller fixtures fit one default chunk,
+  so only the ``-chunk64`` keys update one accumulator several times.
 - sample set: ``all`` (every sample) or ``valid`` (a deterministic subset via
   ``valid_indices``, dropping the last 10% of samples)
 - filter: ``unfiltered`` or ``maf0.05``
@@ -76,6 +79,7 @@ FIXTURES = {
 }
 LOCO_FIXTURES = {"gemma_loco"}
 FILTERS = {"unfiltered": 0.0, "maf0.05": 0.05}
+CHUNK_SIZES = {"": 10_000, "-chunk64": 64}
 
 
 def _valid_indices(n_samples: int) -> np.ndarray:
@@ -108,24 +112,31 @@ def _kinship_keys(fixture: str, bfile: Path) -> dict[str, str]:
             )
             digests[f"{key_prefix}/gk2/inmemory"] = digest_array(k_gk2_mem)
 
-            k_gk1_stream = compute_kinship_streaming(
-                dataset,
-                maf_threshold=maf,
-                check_memory=False,
-                show_progress=False,
-                valid_indices=valid_indices,
-            )
-            digests[f"{key_prefix}/gk1/streaming"] = digest_array(k_gk1_stream)
+            for chunk_label, chunk_size in CHUNK_SIZES.items():
+                k_gk1_stream = compute_kinship_streaming(
+                    dataset,
+                    chunk_size=chunk_size,
+                    maf_threshold=maf,
+                    check_memory=False,
+                    show_progress=False,
+                    valid_indices=valid_indices,
+                )
+                digests[f"{key_prefix}/gk1/streaming{chunk_label}"] = digest_array(
+                    k_gk1_stream
+                )
 
-            k_gk2_stream = compute_kinship_streaming(
-                dataset,
-                maf_threshold=maf,
-                check_memory=False,
-                show_progress=False,
-                valid_indices=valid_indices,
-                mode="standardized",
-            )
-            digests[f"{key_prefix}/gk2/streaming"] = digest_array(k_gk2_stream)
+                k_gk2_stream = compute_kinship_streaming(
+                    dataset,
+                    chunk_size=chunk_size,
+                    maf_threshold=maf,
+                    check_memory=False,
+                    show_progress=False,
+                    valid_indices=valid_indices,
+                    mode="standardized",
+                )
+                digests[f"{key_prefix}/gk2/streaming{chunk_label}"] = digest_array(
+                    k_gk2_stream
+                )
 
     return digests
 
@@ -145,19 +156,20 @@ def _loco_keys(fixture: str, bfile: Path) -> dict[str, str]:
                 ("loco-single", None),
                 ("loco-multi", 1),
             ):
-                stream = compute_loco_kinship_streaming(
-                    dataset,
-                    maf_threshold=maf,
-                    check_memory=False,
-                    show_progress=False,
-                    valid_indices=valid_indices,
-                    _max_batch_chrs=max_batch_chrs,
-                    consumer_gb=0.0,
-                )
-                for chr_name, k_loco in stream:
-                    digests[f"{key_prefix}/{path_label}/chr{chr_name}"] = digest_array(
-                        k_loco
+                for chunk_label, chunk_size in CHUNK_SIZES.items():
+                    stream = compute_loco_kinship_streaming(
+                        dataset,
+                        chunk_size=chunk_size,
+                        maf_threshold=maf,
+                        check_memory=False,
+                        show_progress=False,
+                        valid_indices=valid_indices,
+                        _max_batch_chrs=max_batch_chrs,
+                        consumer_gb=0.0,
                     )
+                    for chr_name, k_loco in stream:
+                        key = f"{key_prefix}/{path_label}{chunk_label}/chr{chr_name}"
+                        digests[key] = digest_array(k_loco)
 
     return digests
 

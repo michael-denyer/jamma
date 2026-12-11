@@ -339,19 +339,15 @@ class TestNumpyFallbackKinshipMemory:
 
     _HEADER_SLACK_BYTES = 64 << 10
 
-    @staticmethod
-    def _fallback_peak_bytes(monkeypatch, n: int, batch: int) -> tuple[int, int]:
-        """Return (measured peak, declared bound) for one fallback accumulation.
+    @classmethod
+    def _fallback_peak_bytes(cls, monkeypatch, n: int, batch: int) -> tuple[int, int]:
+        """Return (measured peak, declared bound) on the NumPy fallback.
 
         Forces the fallback by swapping the resolved backend, which is BLAS
         detection state rather than numerical behaviour.
         """
-        import gc
-        import tracemalloc
-
         from jamma import jlinalg
         from jamma.jlinalg._dsyrk import numpy_impl
-        from jamma.kinship.accumulation import accumulate_kinship
 
         monkeypatch.setattr(
             jlinalg,
@@ -361,6 +357,16 @@ class TestNumpyFallbackKinshipMemory:
             # resolved from blas_has_dsyrk at import time, so toggling that
             # flag afterwards would not redirect dispatch.
         )
+        return cls._peak_bytes(n, batch)
+
+    @staticmethod
+    def _peak_bytes(n: int, batch: int) -> tuple[int, int]:
+        """Return (measured peak, declared bound) for one update and its mirror."""
+        import gc
+        import tracemalloc
+
+        from jamma import jlinalg
+        from jamma.kinship.accumulation import accumulate_kinship, symmetrize_kinship
 
         K = np.zeros((n, n))
         X = np.ascontiguousarray(np.random.default_rng(1).standard_normal((n, batch)))
@@ -371,6 +377,7 @@ class TestNumpyFallbackKinshipMemory:
         try:
             before = tracemalloc.get_traced_memory()[0]
             accumulate_kinship(K, X)
+            symmetrize_kinship(K)
             peak = tracemalloc.get_traced_memory()[1]
         finally:
             tracemalloc.stop()
@@ -432,12 +439,20 @@ class TestNumpyFallbackKinshipMemory:
             array_gb(50_000, 50_000) + 3.25 * array_gb(50_000, 10_000) + declared / 1e9
         )
 
-    def test_native_backend_declares_no_scratch(self):
-        """The native path accumulates in place, so it budgets nothing extra."""
+    def test_native_backend_declares_only_the_mirror_tiles(self):
+        """The native update is in place, so the mirror's tiles are all it holds.
+
+        The tiles do not grow with the matrix, so neither does the declaration.
+        """
         from jamma import jlinalg
         from jamma.jlinalg._dsyrk import numpy_impl
 
         if jlinalg._dsyrk_backend is numpy_impl:
             pytest.skip("no native dsyrk on this build")
 
-        assert jlinalg.dsyrk_scratch_bytes(50_000) == 0
+        n = 3000
+        measured, declared = self._peak_bytes(n, 200)
+
+        assert measured <= declared + self._HEADER_SLACK_BYTES
+        assert declared == jlinalg.dsyrk_scratch_bytes(50_000)
+        assert declared < n * n * 8 // 8

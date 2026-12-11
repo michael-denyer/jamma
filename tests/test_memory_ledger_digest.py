@@ -11,10 +11,10 @@ it deliberately, in the same commit as the measured reason.
 The grid includes exact-tie rows (``required + margin == available``) so a
 change to the strictness of any inequality shows up as a digest change.
 
-The kinship phase budgets the dsyrk backend's scratch, which is zero on the
-native path and a pure function of ``n`` on the NumPy fallback. The table
-is always priced under the fallback so the digest is the same on every
-machine, whichever backend it built.
+The kinship phase budgets the dsyrk backend's scratch: the mirror's fixed
+tiles on the native path, and a larger figure that grows with ``n`` on the
+NumPy fallback. The table is always priced under the fallback so the digest
+is the same on every machine, whichever backend it built.
 
 Regenerate the digest with ``uv run python tests/test_memory_ledger_digest.py``.
 Name the rows a change moved by running ``uv run python

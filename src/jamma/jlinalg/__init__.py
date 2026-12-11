@@ -37,10 +37,11 @@ from jamma.core.constants import Env, env_flag
 from jamma.jlinalg import _dgemm as _dgemm_operation
 from jamma.jlinalg import _dsyrk as _dsyrk_operation
 from jamma.jlinalg import _eigh as _eigh_operation
+from jamma.jlinalg._dsyrk import mirror_lower
 from jamma.jlinalg._eigh import Driver, EighStatus
 from jamma.jlinalg._snp_stats import compute_snp_stats_chunk as _numpy_snp_stats
 
-_EXPECTED_JLINALG_ABI = 20
+_EXPECTED_JLINALG_ABI = 21
 _so_exists = importlib.util.find_spec("jamma.jlinalg._jlinalg") is not None
 _force_numpy = Env.current().force_numpy_fallback
 
@@ -121,11 +122,22 @@ def dgemm(
 
 
 def dsyrk(
-    X: np.ndarray, *, out: np.ndarray | None = None, beta: float = 0.0
+    X: np.ndarray,
+    *,
+    out: np.ndarray | None = None,
+    beta: float = 0.0,
+    mirror: bool = True,
 ) -> np.ndarray:
-    """Compute ``X @ X.T + beta*out`` through vendor BLAS or NumPy."""
-    _dsyrk_operation.validate(X, out, beta)
-    return _dsyrk_backend(X, out=out, beta=beta)
+    """Compute ``X @ X.T + beta*out`` through vendor BLAS or NumPy.
+
+    No entry on or below the diagonal is computed from one above it. With
+    ``mirror=False`` the closing copy of the lower triangle onto the upper is
+    skipped and the upper triangle is left undefined, so a caller making
+    several updates can pay for one ``mirror_lower`` after the last.
+    ``mirror=False`` requires ``out``.
+    """
+    _dsyrk_operation.validate(X, out, beta, mirror)
+    return _dsyrk_backend(X, out=out, beta=beta, mirror=mirror)
 
 
 def dsyrk_scratch_bytes(n: int) -> int:
@@ -197,5 +209,6 @@ __all__ = [
     "eigh",
     "get_n_threads",
     "jlinalg_isa",
+    "mirror_lower",
     "set_n_threads",
 ]

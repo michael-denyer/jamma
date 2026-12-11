@@ -145,6 +145,19 @@ def test_header_mismatch_refuses_to_compare(
     assert digest_module.main(["--diff", str(out), str(tampered)]) == 2
 
 
+def test_every_streaming_key_has_a_small_chunk_twin(digest_module):
+    """A one-chunk build updates its accumulator once, so it cannot show a
+    difference in how several updates combine. The 64-SNP twin can.
+    """
+    require_fixture(SYNTHETIC.bed, SYNTHETIC.bim, SYNTHETIC.fam)
+
+    digests = digest_module.compute_all_digests()
+
+    streaming = {key for key in digests if key.endswith("/streaming")}
+    assert len(streaming) == 8
+    assert {f"{key}-chunk64" for key in streaming} <= set(digests)
+
+
 def test_digest_array_shape_prefix_prevents_reshape_collision(digest_module):
     a = np.arange(6, dtype=np.float64).reshape(2, 3)
     b = np.arange(6, dtype=np.float64).reshape(3, 2)

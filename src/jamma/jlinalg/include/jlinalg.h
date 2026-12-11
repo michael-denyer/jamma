@@ -20,7 +20,7 @@
 /* Bump this constant whenever the public ABI changes (new fields in
  * structs, changed function signatures, etc.). pymodule.c exposes
  * this as a Python-level integer so callers can guard against ABI mismatches. */
-#define JLINALG_ABI_VERSION 20
+#define JLINALG_ABI_VERSION 21
 
 /* ---------------------------------------------------------------------------
  * External BLAS dispatch (vendor BLAS / LAPACK discovery)
@@ -117,12 +117,16 @@ int blas_has_external(void);
  * ---------------------------------------------------------------------------
  */
 
-/* Vendor-dispatch dsyrk: C = X @ X.T + beta*C (lower triangle + mirror).
- * Routes to vendor dsyrk and aborts when none is wired, so callers check
- * blas_has_dsyrk() first. */
+/**
+ * Vendor-dispatch dsyrk: C = X @ X.T + beta*C on the lower triangle.
+ * A nonzero mirror then copies the lower triangle onto the upper. Zero leaves
+ * the upper triangle undefined, for a caller that mirrors once after several
+ * updates. Routes to vendor dsyrk and aborts when none is wired, so callers
+ * check blas_has_dsyrk() first.
+ */
 void jlinalg_dsyrk_ext(npy_intp N, npy_intp K,
                      const double *X, npy_intp ldx,
-                     double *C, npy_intp ldc, double beta);
+                     double *C, npy_intp ldc, double beta, int mirror);
 
 /* Returns 1 if vendor dsyrk is available (CBLAS or Fortran dsyrk resolved), 0 otherwise. */
 int blas_has_dsyrk(void);

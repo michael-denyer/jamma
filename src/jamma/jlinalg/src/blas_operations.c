@@ -20,7 +20,7 @@ static inline const blas_candidate_t *active_backend(void) {
  * ---------------------------------------------------------------------------
  */
 void jlinalg_dsyrk_ext(npy_intp N, npy_intp K, const double *X, npy_intp ldx, double *C,
-                       npy_intp ldc, double beta) {
+                       npy_intp ldc, double beta, int mirror) {
     if (N <= 0) return;
     if (K <= 0) {
         for (npy_intp i = 0; i < N; i++) {
@@ -30,9 +30,10 @@ void jlinalg_dsyrk_ext(npy_intp N, npy_intp K, const double *X, npy_intp ldx, do
                 for (npy_intp j = 0; j <= i; j++)
                     C[i * ldc + j] *= beta;
         }
-        for (npy_intp i = 0; i < N; i++)
-            for (npy_intp j = i + 1; j < N; j++)
-                C[i * ldc + j] = C[j * ldc + i];
+        if (mirror)
+            for (npy_intp i = 0; i < N; i++)
+                for (npy_intp j = i + 1; j < N; j++)
+                    C[i * ldc + j] = C[j * ldc + i];
         return;
     }
     if (active_backend()->is_ilp64) {
@@ -42,9 +43,10 @@ void jlinalg_dsyrk_ext(npy_intp N, npy_intp K, const double *X, npy_intp ldx, do
                                                 JLINALG_CblasNoTrans, (long)N, (long)K, 1.0, X,
                                                 (long)ldx, beta, C, (long)ldc);
             /* Mirror lower to upper (vendor only fills lower) */
-            for (npy_intp i = 0; i < N; i++)
-                for (npy_intp j = i + 1; j < N; j++)
-                    C[i * ldc + j] = C[j * ldc + i];
+            if (mirror)
+                for (npy_intp i = 0; i < N; i++)
+                    for (npy_intp j = i + 1; j < N; j++)
+                        C[i * ldc + j] = C[j * ldc + i];
             return;
         }
         /* Fortran ILP64 fallback: row-major lower = col-major upper */
@@ -54,9 +56,10 @@ void jlinalg_dsyrk_ext(npy_intp N, npy_intp K, const double *X, npy_intp ldx, do
             const double alpha = 1.0;
             active_backend()->dsyrk_ilp64("U", "T", &n, &k, &alpha, X, &lda, &beta, C, &ldc_f);
             /* Fortran col-major upper = row-major lower; mirror lower to upper */
-            for (npy_intp i = 0; i < N; i++)
-                for (npy_intp j = i + 1; j < N; j++)
-                    C[i * ldc + j] = C[j * ldc + i];
+            if (mirror)
+                for (npy_intp i = 0; i < N; i++)
+                    for (npy_intp j = i + 1; j < N; j++)
+                        C[i * ldc + j] = C[j * ldc + i];
             return;
         }
     }

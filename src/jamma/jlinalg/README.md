@@ -16,8 +16,9 @@ All functions accept and return `numpy.ndarray` (float64, C-contiguous).
 | Function | Signature | Description |
 |----------|-----------|-------------|
 | `dgemm` | `(A, B, transa='N', transb='N') -> ndarray` | Matrix multiply op(A) @ op(B) |
-| `dsyrk` | `(X, *, out=None, beta=0.0) -> ndarray` | Symmetric rank-k update X @ X.T + beta*out |
-| `dsyrk_scratch_bytes` | `(n) -> int` | Upper bound on what one `dsyrk` call holds beyond its n-by-n output. Zero on the native backend; the NumPy fallback needs a block, which a memory pre-flight has to budget for |
+| `dsyrk` | `(X, *, out=None, beta=0.0, mirror=True) -> ndarray` | Symmetric rank-k update X @ X.T + beta*out. `mirror=False` defines only the lower triangle and diagonal, and requires `out` |
+| `mirror_lower` | `(C) -> None` | Copy the strict lower triangle of a square matrix onto the upper, in place. One call completes any number of `dsyrk(..., mirror=False)` updates |
+| `dsyrk_scratch_bytes` | `(n) -> int` | Upper bound on what a `dsyrk` update and the mirror that completes it hold beyond the n-by-n output. A fixed set of mirror tiles on the native backend; the NumPy fallback also needs a row block, which a memory pre-flight has to budget for |
 
 ### Kernels
 

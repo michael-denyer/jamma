@@ -35,7 +35,11 @@ from jamma.genotype.snp_filter import (
 )
 from jamma.genotype.snp_stats import SnpStats
 from jamma.io.plink import validate_genotype_values
-from jamma.kinship.accumulation import accumulate_kinship
+from jamma.kinship.accumulation import (
+    accumulate_kinship,
+    new_accumulator,
+    symmetrize_kinship,
+)
 from jamma.kinship.accumulation import (
     validate_valid_indices as validate_valid_indices,
 )
@@ -310,7 +314,7 @@ def _stream_kinship(
     Raises:
         ValueError: If no SNPs pass filtering.
     """
-    K = np.zeros((n_out, n_out), dtype=np.float64)
+    K = new_accumulator(n_out)
     n_filtered = 0
     for X, global_idx in filtered_kinship_chunks(
         dataset,
@@ -326,6 +330,7 @@ def _stream_kinship(
         n_filtered += len(global_idx)
         del X
 
+    symmetrize_kinship(K)
     K /= n_filtered
     return K, n_filtered
 

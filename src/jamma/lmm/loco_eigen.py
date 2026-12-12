@@ -128,8 +128,9 @@ def eigen_pairs_for(
     unless ``loco.write_eigen`` asks for a rewrite. Otherwise each chromosome's
     kinship is streamed and eigendecomposed; with ``write_eigen`` the pairs
     and, once every chromosome has been consumed, the manifest are written.
-    A SNP list narrows solves and reads only. Kinship still uses all eligible
-    variants, and cache creation and validation cover every chromosome.
+    A SNP list narrows solves and per-chromosome accumulation. The full
+    kinship still uses all eligible variants. Saving kinship or writing an
+    eigen cache requires matrices for every chromosome.
 
     Args:
         run: The resolved run.
@@ -141,6 +142,7 @@ def eigen_pairs_for(
     all_samples_valid = len(rows) == run.dataset.n_samples
 
     all_chromosomes = list(chromosomes)
+    requested = None
     if loco.snps_indices is not None and not loco.write_eigen:
         requested = set(run.dataset.variants.chr[loco.snps_indices])
         chromosomes = {c: cols for c, cols in chromosomes.items() if c in requested}
@@ -199,6 +201,7 @@ def eigen_pairs_for(
         ksnps_indices=loco.ksnps_indices,
         valid_indices=None if all_samples_valid or not kinship_is_analysed else rows,
         filter_sample_indices=None if all_samples_valid else rows,
+        output_chromosomes=None if loco.kinship_output_dir is not None else requested,
         mem_budget=config.mem_budget,
         consumer_gb=workers.consumer_gb,
         info_threshold=loco.info_threshold,

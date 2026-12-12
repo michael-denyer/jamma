@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Restricted LOCO scans build matrices only for chromosomes named by the
+  association SNP list. The kinship panel stays genome-wide by default.
+  Saving kinship or writing an eigen cache still covers every chromosome.
+
 ## [8.3.2] - 2026-12-12
 
 ### Fixed

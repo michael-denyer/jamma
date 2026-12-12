@@ -379,6 +379,13 @@ processing one chromosome at a time for memory efficiency.
 jamma -lmm 1 -bfile data/my_study -loco -o loco_results -outdir output
 ```
 
+Use `-snps` (`snps_file` in Python) to limit association tests. For example,
+if the list contains one SNP on chromosome 5, JAMMA builds just one LOCO
+matrix. It excludes **all** eligible SNPs on chromosome 5 and keeps those
+on every other chromosome. Use `-ksnps` to restrict the kinship panel
+independently. When computing and saving kinship matrices or writing an
+eigen cache, JAMMA still produces a complete set for every chromosome.
+
 **Key constraints:**
 
 - `-loco` is mutually exclusive with `-k` (kinship is computed internally)

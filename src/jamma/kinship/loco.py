@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import gc
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Set
 from dataclasses import dataclass
 from typing import NamedTuple
 
@@ -357,6 +357,7 @@ def compute_loco_kinship_streaming(
     mem_budget: float | None = None,
     *,
     filter_sample_indices: np.ndarray | None = None,
+    output_chromosomes: Set[str] | None = None,
     _max_batch_chrs: int | None = None,
     consumer_gb: float,
     info_threshold: float = 0.0,
@@ -368,8 +369,8 @@ def compute_loco_kinship_streaming(
     statistics and filtered counts. Later passes accumulate only their
     batch's S_chr, reading only its surviving columns for BED input.
     The filter is not known before the first pass, so
-    ``plan_loco_passes`` sizes batches against every chromosome the BIM (and
-    -ksnps) leaves SNPs on, and picks one pass when all of them fit
+    ``plan_loco_passes`` sizes batches against the requested chromosomes the
+    BIM (and -ksnps) leaves SNPs on, and picks one pass when all of them fit
     alongside S_full. An S_chr is allocated only for a chromosome that keeps
     SNPs. The ValueErrors below surface on the first advance of the stream.
 
@@ -394,6 +395,9 @@ def compute_loco_kinship_streaming(
             ``consumer_gb`` exceeds it.
         filter_sample_indices: Samples used for SNP filtering, or None for all
             BED samples. Independent of output rows and full-population centering.
+        output_chromosomes: Emit a matrix for each of these chromosomes in
+            biological order (default all). Only their per-chromosome sums
+            are needed. S_full, its count and SNP statistics remain genome-wide.
         _max_batch_chrs: Cap on chromosomes per pass, applied on top of the
             memory-based batch size. Tests use it to exercise multi-pass
             without mocking psutil.
@@ -434,7 +438,9 @@ def compute_loco_kinship_streaming(
     if filter_sample_indices is not None:
         validate_valid_indices(filter_sample_indices, n_samples)
 
-    unique_chrs = sorted(dataset.partitions.keys(), key=chr_sort_key)
+    output_chrs = sorted(dataset.partitions, key=chr_sort_key)
+    if output_chromosomes is not None:
+        output_chrs = [c for c in output_chrs if c in output_chromosomes]
 
     n_mat = len(valid_indices) if valid_indices is not None else n_samples
     logger.info("Computing LOCO Kinship (streaming)")
@@ -443,7 +449,7 @@ def compute_loco_kinship_streaming(
         + (f" (filtered from {n_samples:,})" if n_mat != n_samples else "")
     )
     logger.info(f"  SNPs: {n_snps:,}")
-    logger.info(f"  Chromosomes: {len(unique_chrs)}")
+    logger.info(f"  LOCO matrices: {len(output_chrs)}")
     logger.info(f"  Chunk size: {chunk_size:,}")
 
     retained = loco_retained_set(n_mat, n_samples, min(chunk_size, n_snps))
@@ -464,14 +470,13 @@ def compute_loco_kinship_streaming(
         filter_sample_indices,
         info_threshold,
     )
-    candidates = (
-        chromosomes
-        if snp_filter.restriction is None
-        else chromosomes[snp_filter.restriction]
-    )
-    n_chr_candidates: dict[str, int] = dict.fromkeys(unique_chrs, 0)
-    for chr_name, count in zip(*np.unique(candidates, return_counts=True), strict=True):
-        n_chr_candidates[str(chr_name)] = int(count)
+    restriction = snp_filter.restriction
+    n_chr_candidates = {
+        c: len(dataset.partitions[c])
+        if restriction is None
+        else int(np.count_nonzero(restriction[dataset.partitions[c]]))
+        for c in output_chrs
+    }
     n_chr_planned = sum(1 for count in n_chr_candidates.values() if count > 0)
 
     available_gb = memory.available_ram_gb()
@@ -495,7 +500,7 @@ def compute_loco_kinship_streaming(
         logger.info(f"  Memory budget: {mem_budget:.1f}GB")
 
     batch_size = plan.batch_size
-    first_batch = _batch_chromosomes(unique_chrs, n_chr_candidates, batch_size)[0]
+    first_batch = _batch_chromosomes(output_chrs, n_chr_candidates, batch_size)[0]
     stats_sink = SnpStatsSink.for_snps(n_snps)
 
     def _pass(
@@ -554,7 +559,7 @@ def compute_loco_kinship_streaming(
             )
 
         S_full = new_accumulator(n_mat)
-        n_chr_filtered = dict.fromkeys(unique_chrs, 0)
+        n_chr_filtered = dict.fromkeys(dataset.partitions, 0)
         S_chr = _pass(
             first_batch,
             "LOCO: kinship accumulation"
@@ -581,7 +586,7 @@ def compute_loco_kinship_streaming(
                 f"LOCO kinship filtering: {n_filtered:,} SNPs retained, "
                 f"{n_snps - n_filtered:,} removed (MAF/missing/monomorphic)"
             )
-        chrs_without_snps = [c for c in unique_chrs if n_chr_filtered[c] == 0]
+        chrs_without_snps = [c for c in output_chrs if n_chr_filtered[c] == 0]
         if chrs_without_snps:
             logger.warning(
                 f"{len(chrs_without_snps)} chromosome(s) have 0 ksnps after "
@@ -589,7 +594,7 @@ def compute_loco_kinship_streaming(
                 "these (nothing to leave out)."
             )
 
-        rest = unique_chrs[len(first_batch) :]
+        rest = output_chrs[len(first_batch) :]
         batches = [first_batch]
         if rest:
             batches += _batch_chromosomes(rest, n_chr_filtered, batch_size)
@@ -623,7 +628,7 @@ def compute_loco_kinship_streaming(
             logger.info(
                 f"LOCO multi-pass complete in {elapsed:.2f}s, "
                 f"{n_batches} passes over "
-                f"{len(unique_chrs) - len(chrs_without_snps)} chromosomes"
+                f"{len(output_chrs) - len(chrs_without_snps)} chromosomes"
             )
 
     return LocoKinshipStream(_matrices=_generate(), _stats=stats_sink)

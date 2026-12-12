@@ -7,6 +7,7 @@ module binding still shows up here as a second sweep over the SNP columns.
 
 from __future__ import annotations
 
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -15,12 +16,18 @@ import pytest
 from jamma.genotype.dataset import GenotypeDataset
 from jamma.genotype.snp_filter import compute_snp_filter_mask, compute_snp_stats
 from jamma.io import plink
-from jamma.kinship import compute_kinship_streaming, stream
+from jamma.kinship import (
+    compute_kinship_streaming,
+    compute_loco_kinship_streaming,
+    stream,
+)
 from tests.builders import read_plink_genotypes
+from tests.fixture_paths import LOCO
 from tests.reference.kinship import (
     compute_centered_kinship,
     compute_standardized_kinship,
 )
+from tests.support import require_fixture
 
 pytestmark = pytest.mark.tier0
 
@@ -150,6 +157,72 @@ def test_ksnps_restriction_is_applied_inside_the_single_read(
     assert reads == ONE_SWEEP_OF_61_SNPS_BY_7
     expected = _reference_kinship("centered", genotypes, keep)
     np.testing.assert_allclose(K, expected, rtol=1e-12, atol=1e-14)
+
+
+def test_one_loco_snp_needs_no_replay_even_with_one_chromosome_per_pass(monkeypatch):
+    """Test one SNP on the last chromosome against the full LOCO scan.
+
+    A budget below the read buffer with the memory check disabled forces
+    one chromosome per pass regardless of the BLAS backend.
+    """
+    from jamma.io import read_fam_phenotypes
+    from jamma.lmm.loco import LocoConfig, run_lmm_loco
+    from jamma.lmm.schema import LmmConfig
+    from jamma.validation.compare import compare_assoc_results
+
+    require_fixture(LOCO.bed, LOCO.bim, LOCO.fam)
+    dataset = GenotypeDataset.open_plink(LOCO.bfile)
+    phenotypes = read_fam_phenotypes(LOCO.fam)
+    config = LmmConfig(mem_budget=0.001, check_memory=False, show_progress=False)
+    full = run_lmm_loco(dataset, phenotypes, config=config)
+    reads = _spy_genotype_reads(monkeypatch)
+    selected = run_lmm_loco(
+        dataset,
+        phenotypes,
+        config=config,
+        loco=LocoConfig(snps_indices=np.array([350])),
+    )
+
+    assert reads == [(0, 500), (350, 351)]
+    expected = [row for row in full.associations if row.rs == "rs0350"]
+    assert selected.n_tested == len(expected) == 1
+    assert compare_assoc_results(selected.associations, expected).passed
+
+
+def test_restricted_loco_replays_only_the_next_requested_chromosome(monkeypatch):
+    """Chromosome 2 contributes to both denominators but needs no BED replay."""
+    require_fixture(LOCO.bed, LOCO.bim, LOCO.fam)
+    dataset = GenotypeDataset.open_plink(LOCO.bfile)
+    compute = partial(
+        compute_loco_kinship_streaming,
+        dataset,
+        ksnps_indices=np.arange(450),
+        chunk_size=128,
+        filter_sample_indices=np.arange(90),
+        show_progress=False,
+        consumer_gb=0.0,
+    )
+    reference = compute()
+    full = reference.materialize()
+    reads = _spy_genotype_reads(monkeypatch)
+    selected = compute(output_chromosomes={"3", "1"}, _max_batch_chrs=1)
+    matrices = selected.materialize()
+
+    assert reads == [
+        (0, 128),
+        (128, 256),
+        (256, 384),
+        (384, 500),
+        (350, 384),
+        (384, 450),
+    ]
+    assert list(matrices) == ["1", "3"]
+    for chrom, matrix in matrices.items():
+        np.testing.assert_array_equal(matrix, full[chrom])
+    for field in ("col_means", "miss_counts", "col_vars", "info", "global_indices"):
+        np.testing.assert_array_equal(
+            getattr(selected.snp_stats, field), getattr(reference.snp_stats, field)
+        )
 
 
 def test_out_of_range_ksnps_index_is_rejected(asymmetric_plink):

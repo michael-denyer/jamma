@@ -1,9 +1,67 @@
 # Performance Summary
 
+## Aligned process benchmarks, 2026-12-12
+
+The [README table](../README.md#performance) reports the fastest of three
+fresh processes for each operation and backend at `e0b4e88d`. The two
+benchmark scripts ran sequentially on mouse_hs1940. All 78 standard
+workflows and nine LOCO runs passed output comparison. Each LOCO run
+tested 10,768 SNPs exactly once. JAMMA used one LOCO worker.
+
+System load varied over the measurement period. Compare revisions using the
+interleaved runs below. The table here shows the range in seconds for each
+native JAMMA path, including process startup, reads and writes.
+
+| Operation | NumPy+C (s) | NumPy+C streaming (s) |
+|---|---:|---:|
+| Kinship, text | 0.478–0.527 | — |
+| Kinship, binary | 0.389–0.460 | — |
+| Wald | 0.762–1.113 | 0.940–1.373 |
+| All tests | 0.711–1.523 | 0.817–1.245 |
+| Full GWAS Wald | 0.994–1.164 | 0.977–1.090 |
+| Wald with four covariates | 1.786–3.872 | 1.641–1.884 |
+| LOCO Wald | 3.297–4.129 | — |
+
+[Raw repetitions, environment and commands](benchmarks/2026-12-12-aligned.json)
+
+## Fewer genotype reads, 2026-12-12
+
+On mouse_hs1940, the standard streaming Wald run went from three BED reads
+to two. It read 12,226 variants to compute kinship and statistics, then
+10,768 for association. The in-memory backend still loads the full matrix
+but also reuses the statistics. The measurements below compare release
+8.3.0 (`dc295a45`) with `e0b4e88d` on an 18-core Apple M5 Pro using
+Accelerate-ILP64 and one LOCO worker.
+
+| Workload | Runs per revision | 8.3.0 median | New median | Time saved |
+|---|---:|---:|---:|---:|
+| Full Wald, batch | 8 | 704 ms | 555 ms | 21% |
+| Full Wald, streaming | 8 | 871 ms | 715 ms | 18% |
+| Streaming with supplied eigenpairs and 108 SNPs | 8 | 181 ms | 78 ms | 57% |
+| LOCO Wald limited to chromosome 5 | 4 | 3,963 ms | 536 ms | 86% |
+| Five-pass LOCO kinship, 10,000 SNPs per block | 6 | 944 ms | 365 ms | 61% |
+| Five-pass LOCO kinship, 2,048 SNPs per block | 6 | 947 ms | 373 ms | 61% |
+
+These are warm Python calls in separate processes per implementation. Each
+block ran the implementations in sequence and then in reverse order, rotating
+the starting implementation between blocks. Timings include pipeline I/O.
+The 108-SNP panel used every hundredth passing SNP and excludes creating the
+eigenpairs. The chromosome 5 run used genome-wide kinship and tested 598 SNPs.
+Association files, PVE and its standard error matched exactly.
+
+The final two rows time kinship alone. A four-chromosome cap forced five
+passes. The BED reader received requests for 19,683 columns in total, down
+from 61,130. Physical disk traffic depends on caching. All 19 matrices and
+five statistics arrays matched the single-pass reference at each block width.
+The results cover these PLINK workloads on this machine. A workflow that
+needs HWE counts still reads statistics separately, and whole-genome LOCO
+still needs every solve.
+
+[Interleaved timings and reader counts](benchmarks/2026-12-12-genotype-passes.json)
+
 ## Aligned process benchmarks, 2026-12-01
 
-The [README performance table](../README.md#performance) reports revision
-`4b0e5cb6` on mouse_hs1940. All 78 fresh-process runs passed the matrix or
+Revision `4b0e5cb6` was measured on mouse_hs1940. All 78 fresh-process runs passed the matrix or
 association comparison. Native batch Wald took 560–617 ms and all-tests mode
 took 619–681 ms across three repetitions.
 [Raw timings and environment](benchmarks/2026-12-01-aligned.json).

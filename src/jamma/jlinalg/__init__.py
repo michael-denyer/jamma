@@ -27,6 +27,7 @@ Env vars:
 from __future__ import annotations
 
 import importlib.util
+import os
 import warnings
 
 import numpy as np
@@ -34,6 +35,7 @@ import numpy as np
 from jamma._build_support.compile_and_link import JLINALG_SPEC
 from jamma._native import _load_c_module
 from jamma.core.constants import Env, env_flag
+from jamma.core.threading import get_physical_core_count
 from jamma.jlinalg import _dgemm as _dgemm_operation
 from jamma.jlinalg import _dsyrk as _dsyrk_operation
 from jamma.jlinalg import _eigh as _eigh_operation
@@ -66,6 +68,9 @@ if _module is not None:
     get_n_threads = _module.get_n_threads
     jlinalg_isa = _module.jlinalg_isa
     set_n_threads = _module.set_n_threads
+
+    if not os.environ.get("OMP_NUM_THREADS"):
+        set_n_threads(get_physical_core_count())
 
     HAS_C_EXTENSION = True
     _dgemm_backend = _module.dgemm if blas_has_dgemm else _dgemm_operation.numpy_impl

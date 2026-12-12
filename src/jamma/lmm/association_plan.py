@@ -90,6 +90,8 @@ class ExecutableAssociationPlan:
 
     ``kinship`` is None when the run materialises no kinship matrix: the
     eigenpairs are provided, or a standalone runner already holds it.
+    ``reuse_kinship_stats`` keeps five vectors (mean, missing count, variance,
+    INFO and global index) from kinship through genotype preparation.
     """
 
     summary: ExecutionPlan
@@ -106,6 +108,7 @@ class ExecutableAssociationPlan:
     kinship: KinshipShape | None = None
     stats_block_size: int = DEFAULT_STATS_CHUNK
     resident_gb: float = 0.0
+    reuse_kinship_stats: bool = False
 
     def __post_init__(self) -> None:
         if self.phenotype_group_size < 1:
@@ -154,6 +157,13 @@ class ExecutableAssociationPlan:
                 self._statistics_phase_gb() if self.summary.mode == "streaming" else 0.0
             )
         association_gb = self._association_phase_gb()
+        if self.reuse_kinship_stats:
+            retained_gb = array_gb(5, self.n_snps_before_filter)
+            kinship_gb += retained_gb
+            if eigen is not None:
+                eigen_gb += retained_gb
+            statistics_gb = 0.0
+            association_gb += retained_gb
         return MemoryPlan(
             total_peak_gb=max(kinship_gb, eigen_gb, statistics_gb, association_gb),
             compute_chunk_size=chunks.chunk_size,

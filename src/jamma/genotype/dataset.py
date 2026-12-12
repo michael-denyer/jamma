@@ -504,6 +504,15 @@ class GenotypeDataset:
         return self._encoding
 
     @property
+    def guarantees_hard_calls(self) -> bool:
+        """Whether decoding guarantees exact 0, 1, 2 or missing values.
+
+        Two-bit BED has this property. Caller-supplied hard-call matrices
+        can still contain unexpected values and need validation.
+        """
+        return isinstance(self._reader, PlinkReader)
+
+    @property
     def n_samples(self) -> int:
         return len(self._samples)
 

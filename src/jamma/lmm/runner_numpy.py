@@ -167,9 +167,9 @@ def prepare_genotypes(
         dataset: The genotypes; ``samples`` indexes its rows.
         samples: The analysed rows.
         filters: MAF, missingness, SNP-list, INFO and HWE filters.
-        stats: Statistics already measured over ``samples`` (LOCO measures
-            them in the kinship pass); their ``global_indices`` name the
-            columns this preparation covers. None measures every column.
+        stats: Statistics already measured over ``samples`` in the kinship
+            pass. Otherwise read statistics, limiting BED reads to the
+            requested columns when a SNP list is present.
         stats_block_size: Variants per read in the statistics pass.
         progress: Statistics-pass progress-bar label, or None for no bar.
 
@@ -195,6 +195,7 @@ def prepare_genotypes(
     if stats is None:
         stats = dataset.stats(
             rows,
+            columns=filters.restrict_indices if dataset.guarantees_hard_calls else None,
             hwe=filters.hwe_threshold > 0,
             block_size=stats_block_size,
             progress=progress,

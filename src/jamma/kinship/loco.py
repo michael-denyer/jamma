@@ -8,10 +8,9 @@ where S_full is the unscaled full kinship numerator, S_c is the contribution
 from chromosome c, and p / p_c are the filtered SNP counts overall and on
 chromosome c. This avoids redundant per-chromosome computation.
 
-Streaming reads genotypes in one or more disk passes through
-``jamma.kinship.stream.filtered_kinship_chunks``, the generator the regular
-kinship path uses, and accumulates S_full and S_chr from its chunks. The first
-pass also records the per-SNP statistics and filtered counts. When every
+The first pass shares ``filtered_kinship_chunks`` with standard kinship and
+accumulates S_full and S_chr from its chunks. It also records the per-SNP
+statistics and filtered counts. When every
 per-chromosome accumulator fits in memory alongside S_full, that one pass
 suffices. Otherwise chromosomes are processed in batches across several
 passes, with S_full computed once (in the first batch) and reused by every
@@ -31,6 +30,7 @@ from loguru import logger
 
 from jamma.core import memory
 from jamma.core.memory import array_gb
+from jamma.core.progress import progress_iterator
 from jamma.genotype.dataset import GenotypeDataset
 from jamma.genotype.snp_filter import validate_snp_indices
 from jamma.genotype.snp_stats import SnpStats
@@ -41,10 +41,10 @@ from jamma.kinship.accumulation import (
     validate_valid_indices,
 )
 from jamma.kinship.memory import dsyrk_scratch_gb, kinship_chunk_gb
-from jamma.kinship.missing import impute_and_center
 from jamma.kinship.stream import (
     KinshipSnpFilter,
     SnpStatsSink,
+    center_filtered_dosages,
     filtered_kinship_chunks,
     ksnps_restriction,
 )
@@ -137,6 +137,55 @@ def _yield_loco_matrices(
             f"LOCO chr {chr_name}: {p_chr} SNPs excluded, {p_loco} SNPs retained"
         )
         yield (chr_name, K_loco_buf)
+
+
+def _replay_bed_chunks(
+    dataset: GenotypeDataset,
+    stats: SnpStats,
+    snp_filter: KinshipSnpFilter,
+    chr_subset: list[str],
+    chunk_size: int,
+    output_rows: np.ndarray | None,
+    progress: str | None,
+) -> Iterator[tuple[np.ndarray, np.ndarray]]:
+    """Read only this batch's passing BED columns in their original blocks.
+
+    Rebuild the mask from the first pass's stats one block at a time. This
+    keeps each chromosome's DSYRK boundaries without a second genome-wide
+    index. BED has no INFO filter.
+    """
+    offsets = range(0, dataset.n_variants, chunk_size)
+    starts = (
+        progress_iterator(offsets, total=len(offsets), desc=progress)
+        if progress is not None
+        else iter(offsets)
+    )
+    chromosomes = dataset.variants.chr
+    for start in starts:
+        in_batch = np.isin(chromosomes[start : start + chunk_size], chr_subset)
+        if not in_batch.any():
+            continue
+        cols = start + np.flatnonzero(in_batch)
+        keep = snp_filter.keep_before_info(
+            stats.col_means[cols],
+            stats.miss_counts[cols],
+            stats.col_vars[cols],
+            stats.n_samples,
+            cols,
+        )
+        cols = cols[keep]
+        if not len(cols):
+            continue
+        for block in dataset.blocks(chunk_size, columns=cols):
+            X = center_filtered_dosages(
+                dataset,
+                block.dosages(),
+                stats.col_means[cols] if snp_filter.filter_rows is None else None,
+            )
+            if output_rows is not None:
+                X = X[output_rows, :]
+            yield X, cols
+            del X
 
 
 def _accumulate_pass(
@@ -314,11 +363,11 @@ def compute_loco_kinship_streaming(
 ) -> LocoKinshipStream:
     """Compute LOCO kinship matrices from disk-streamed genotypes.
 
-    See the module docstring for the subtraction algorithm. Every pass reads
-    ``filtered_kinship_chunks``, which decides the SNP filter per chunk. The
-    first pass accumulates S_full and the first batch's S_chr, and records
-    the per-SNP statistics and filtered counts; later passes accumulate only
-    their batch's S_chr. The filter is not known before the first pass, so
+    See the module docstring for the subtraction algorithm. The first pass
+    accumulates S_full and the first batch's S_chr, and records the per-SNP
+    statistics and filtered counts. Later passes accumulate only their
+    batch's S_chr, reading only its surviving columns for BED input.
+    The filter is not known before the first pass, so
     ``plan_loco_passes`` sizes batches against every chromosome the BIM (and
     -ksnps) leaves SNPs on, and picks one pass when all of them fit
     alongside S_full. An S_chr is allocated only for a chromosome that keeps
@@ -457,19 +506,31 @@ def compute_loco_kinship_streaming(
         n_chr_filtered: dict[str, int] | None,
     ) -> dict[str, np.ndarray]:
         chr_set = set(chr_subset)
-        chunks = filtered_kinship_chunks(
-            dataset,
-            chunk_size=chunk_size,
-            snp_filter=snp_filter,
-            transform=impute_and_center,
-            output_rows=valid_indices,
-            show_progress=show_progress,
-            desc=desc,
-            stats_sink=stats_sink if S_full is not None else None,
-            wanted=None
-            if S_full is not None
-            else lambda global_idx: not chr_set.isdisjoint(chromosomes[global_idx]),
-        )
+        if S_full is None and dataset.guarantees_hard_calls:
+            assert stats_sink.stats is not None
+            chunks = _replay_bed_chunks(
+                dataset,
+                stats_sink.stats,
+                snp_filter,
+                chr_subset,
+                chunk_size,
+                valid_indices,
+                desc if show_progress else None,
+            )
+        else:
+            chunks = filtered_kinship_chunks(
+                dataset,
+                chunk_size=chunk_size,
+                snp_filter=snp_filter,
+                mode="centered",
+                output_rows=valid_indices,
+                show_progress=show_progress,
+                desc=desc,
+                stats_sink=stats_sink if S_full is not None else None,
+                wanted=None
+                if S_full is not None
+                else lambda global_idx: not chr_set.isdisjoint(chromosomes[global_idx]),
+            )
         return _accumulate_pass(
             chunks, chromosomes, chr_set, S_full, n_mat, n_chr_filtered
         )

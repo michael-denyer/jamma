@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [8.3.1] - 2026-12-12
+
+### Changed
+
+- Native SNP statistics use the physical core count by default and respect
+  `OMP_NUM_THREADS`. Centered kinship uses a faster path for filtered BED
+  variants while retaining the mean over all source samples.
+- Standard association reuses statistics collected during kinship when
+  memory permits and HWE counts are unnecessary. When a separate statistics
+  pass is needed, streaming BED reads can be limited to the `-snps` list.
+- Restricted LOCO scans skip eigendecompositions for unrequested chromosomes
+  while preserving genome-wide kinship and complete eigen cache writes.
+  Later passes over BED input read only the surviving variants for the
+  current chromosome batch.
+
 ## [8.3.0] - 2026-12-11
 
 ### Changed

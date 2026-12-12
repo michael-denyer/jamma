@@ -14,6 +14,7 @@ import numpy as np
 from loguru import logger
 
 from jamma.genotype.dataset import GenotypeDataset
+from jamma.genotype.snp_stats import SnpStats
 from jamma.lmm.association_plan import ExecutionMode
 from jamma.lmm.prepare_common import _build_covariate_matrix, rotate_basis
 from jamma.lmm.runner_numpy import (
@@ -40,6 +41,8 @@ def run_phenotype_loop(
     eigenvectors: np.ndarray,
     assoc_path: Path,
     dataset: GenotypeDataset,
+    *,
+    stats: SnpStats | None = None,
 ) -> tuple[list[PhenotypeResult], float]:
     """Run the per-phenotype LMM loop over the analysed samples.
 
@@ -73,6 +76,7 @@ def run_phenotype_loop(
         _genotype_dataset(plan.mode, plan.runner_name, dataset),
         samples.basis,
         spec.snp_filters,
+        stats=stats,
         stats_block_size=analysis.execution.stats_block_size,
         progress=spec.stats_progress,
     )

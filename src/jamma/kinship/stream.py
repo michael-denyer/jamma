@@ -25,6 +25,7 @@ from typing import Literal, NamedTuple
 import numpy as np
 from loguru import logger
 
+from jamma import jlinalg
 from jamma.core import memory
 from jamma.estimates import estimate_kinship_seconds
 from jamma.genotype.dataset import GenotypeDataset
@@ -48,10 +49,24 @@ from jamma.kinship.missing import impute_and_center, impute_center_and_standardi
 
 KinshipMode = Literal["centered", "standardized"]
 
-_TRANSFORMS: dict[KinshipMode, Callable[[np.ndarray], np.ndarray]] = {
-    "centered": impute_and_center,
-    "standardized": impute_center_and_standardize,
-}
+
+def center_filtered_dosages(
+    dataset: GenotypeDataset, X: np.ndarray, full_means: np.ndarray | None
+) -> np.ndarray:
+    """Center surviving SNPs over all source samples before selecting rows.
+
+    A variant polymorphic on the filter rows is polymorphic on all rows.
+    BED sums are exact integers, and imputed calls become zero after centering.
+    Use filter means only when they cover every source sample.
+    """
+    if not (dataset.guarantees_hard_calls and jlinalg.HAS_C_EXTENSION):
+        return impute_and_center(X)
+
+    if full_means is None:
+        full_means = compute_snp_stats(X)[0]
+    X -= full_means
+    np.copyto(X, 0.0, where=np.isnan(X))
+    return X
 
 
 def _preflight_kinship_memory(
@@ -115,6 +130,27 @@ class KinshipSnpFilter(NamedTuple):
     filter_rows: np.ndarray | None
     info_threshold: float = 0.0
 
+    def keep_before_info(
+        self,
+        means: np.ndarray,
+        missing: np.ndarray,
+        variances: np.ndarray,
+        n_samples: int,
+        columns: slice | np.ndarray,
+    ) -> np.ndarray:
+        """Apply the shared quality filters and -ksnps in global column space."""
+        keep, _, _ = compute_snp_filter_mask(
+            means,
+            missing,
+            variances,
+            n_samples,
+            self.maf_threshold,
+            self.miss_threshold,
+        )
+        if self.restriction is not None:
+            keep &= self.restriction[columns]
+        return keep
+
 
 def ksnps_restriction(
     ksnps_indices: np.ndarray | None, n_snps: int
@@ -157,7 +193,7 @@ def filtered_kinship_chunks(
     *,
     chunk_size: int,
     snp_filter: KinshipSnpFilter,
-    transform: Callable[[np.ndarray], np.ndarray],
+    mode: KinshipMode,
     output_rows: np.ndarray | None,
     show_progress: bool,
     desc: str,
@@ -181,7 +217,7 @@ def filtered_kinship_chunks(
         dataset: The genotypes, read in full-width float64 blocks.
         chunk_size: SNPs per disk read.
         snp_filter: The kinship SNP filter.
-        transform: Per-chunk preprocessing over all samples.
+        mode: Per-chunk preprocessing over all samples.
         output_rows: Sample indices to keep after preprocessing, or None.
         show_progress: Show the progress bar.
         desc: Progress-bar description.
@@ -229,19 +265,19 @@ def filtered_kinship_chunks(
             stats_sink.col_vars[file_start:file_end] = col_vars
             if info is not None:
                 stats_sink.info[file_start:file_end] = info
-            if dataset.encoding.validates_hard_calls:
+            if (
+                dataset.encoding.validates_hard_calls
+                and not dataset.guarantees_hard_calls
+            ):
                 stats_sink.n_unexpected += validate_genotype_values(filter_chunk)
         del filter_chunk
-        keep, _afs, _mafs = compute_snp_filter_mask(
+        keep = snp_filter.keep_before_info(
             col_means,
             miss_counts,
             col_vars,
             n_filter_samples,
-            snp_filter.maf_threshold,
-            snp_filter.miss_threshold,
+            slice(file_start, file_end),
         )
-        if snp_filter.restriction is not None:
-            keep &= snp_filter.restriction[file_start:file_end]
         if info is not None and snp_filter.info_threshold > 0:
             info_pass = info >= snp_filter.info_threshold
             n_info_removed += int(np.count_nonzero(keep & ~info_pass))
@@ -254,8 +290,14 @@ def filtered_kinship_chunks(
         if wanted is not None and not wanted(global_idx):
             continue
 
-        X = transform(chunk if len(local) == chunk.shape[1] else chunk[:, local])
+        X = chunk if len(local) == chunk.shape[1] else chunk[:, local]
         del chunk
+        if mode == "standardized":
+            X = impute_center_and_standardize(X)
+        else:
+            X = center_filtered_dosages(
+                dataset, X, col_means[local] if filter_rows is None else None
+            )
         if output_rows is not None:
             X = X[output_rows, :]
         yield X, global_idx
@@ -291,8 +333,9 @@ def _stream_kinship(
     snp_filter: KinshipSnpFilter,
     show_progress: bool,
     valid_indices: np.ndarray | None,
-    transform: Callable[[np.ndarray], np.ndarray],
+    mode: KinshipMode,
     desc: str,
+    stats_sink: SnpStatsSink | None,
 ) -> tuple[np.ndarray, int]:
     """Accumulate K from one genotype read; return it with the filtered SNP count.
 
@@ -303,9 +346,9 @@ def _stream_kinship(
         snp_filter: The kinship SNP filter.
         show_progress: Show the progress bar.
         valid_indices: Sample indices to retain (already validated), or None.
-        transform: Per-chunk preprocessing (impute_and_center or
-            impute_center_and_standardize).
+        mode: Per-chunk preprocessing over all samples.
         desc: Progress-bar description.
+        stats_sink: Optional statistics for a following association run.
 
     Returns:
         Kinship matrix (n_out, n_out) scaled by the filtered SNP count, and
@@ -320,11 +363,12 @@ def _stream_kinship(
         dataset,
         chunk_size=chunk_size,
         snp_filter=snp_filter,
-        transform=transform,
+        mode=mode,
         output_rows=valid_indices,
         show_progress=show_progress,
         desc=desc,
         initial_eta_seconds=estimate_kinship_seconds(n_out, dataset.n_variants),
+        stats_sink=stats_sink,
     ):
         accumulate_kinship(K, X)
         n_filtered += len(global_idx)
@@ -349,6 +393,7 @@ def compute_kinship_streaming(
     filter_sample_indices: np.ndarray | None = None,
     mem_budget: float | None = None,
     info_threshold: float = 0.0,
+    stats_sink: SnpStatsSink | None = None,
 ) -> np.ndarray:
     """Compute kinship matrix from disk-streamed genotypes (GEMMA -gk 1 or -gk 2).
 
@@ -389,6 +434,8 @@ def compute_kinship_streaming(
         mem_budget: User-set ceiling in GB, or None for no ceiling.
         info_threshold: Minimum imputation INFO over the filter samples,
             kept at INFO >= threshold (default 0.0 = no filter).
+        stats_sink: Record statistics on the filter samples for every variant,
+            before imposing the kinship SNP list.
 
     Returns:
         Kinship matrix (n_out, n_out) where n_out = len(valid_indices) or n_samples.
@@ -407,7 +454,7 @@ def compute_kinship_streaming(
         >>> K.shape
         (1940, 1940)
     """
-    if mode not in _TRANSFORMS:
+    if mode not in ("centered", "standardized"):
         raise ValueError(
             f"invalid kinship mode {mode!r}. Use 'centered' or 'standardized'."
         )
@@ -463,7 +510,8 @@ def compute_kinship_streaming(
         ),
         show_progress=show_progress,
         valid_indices=valid_indices,
-        transform=_TRANSFORMS[mode],
+        mode=mode,
+        stats_sink=stats_sink,
         desc="Computing standardized kinship"
         if mode == "standardized"
         else "Computing kinship",

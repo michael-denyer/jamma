@@ -128,6 +128,8 @@ def eigen_pairs_for(
     unless ``loco.write_eigen`` asks for a rewrite. Otherwise each chromosome's
     kinship is streamed and eigendecomposed; with ``write_eigen`` the pairs
     and, once every chromosome has been consumed, the manifest are written.
+    A SNP list narrows solves and reads only. Kinship still uses all eligible
+    variants, and cache creation and validation cover every chromosome.
 
     Args:
         run: The resolved run.
@@ -137,6 +139,11 @@ def eigen_pairs_for(
     loco, config = run.loco, run.config
     rows = run.analysed_rows
     all_samples_valid = len(rows) == run.dataset.n_samples
+
+    all_chromosomes = list(chromosomes)
+    if loco.snps_indices is not None and not loco.write_eigen:
+        requested = set(run.dataset.variants.chr[loco.snps_indices])
+        chromosomes = {c: cols for c, cols in chromosomes.items() if c in requested}
 
     cache_write: _EigenCacheWrite | None = None
     if loco.eigen_dir is not None:
@@ -154,7 +161,7 @@ def eigen_pairs_for(
             )
         else:
             cache = _validated_eigen_cache(
-                loco, list(chromosomes), key, eigen_dir=loco.eigen_dir
+                loco, all_chromosomes, key, eigen_dir=loco.eigen_dir
             )
             if cache is not None:
                 return _cached_source(run, cache, chromosomes)
@@ -436,15 +443,17 @@ def _computed_eigen_pairs(
     def inputs() -> Generator[tuple[str, np.ndarray], None, None]:
         chr_idx = 0
         for chr_name, K_loco in loco_iter:
-            chr_idx += 1  # noqa: SIM113 -- enumerate retains the preceding matrix
+            if loco.kinship_output_dir is not None:
+                _save_loco_kinship(
+                    K_loco, chr_name, loco=loco, show_progress=show_progress
+                )
+            if chr_name not in chromosomes:
+                continue
+            chr_idx += 1
             if show_progress:
                 logger.info(
                     f"LOCO: chromosome {chr_name} ({chr_idx}/{len(chromosomes)}), "
                     f"{len(chromosomes[chr_name])} SNPs, eigendecomposing..."
-                )
-            if loco.kinship_output_dir is not None:
-                _save_loco_kinship(
-                    K_loco, chr_name, loco=loco, show_progress=show_progress
                 )
             yield (
                 chr_name,

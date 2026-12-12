@@ -113,4 +113,5 @@ def preflight(config, execution):
         config, execution=execution, snps_indices=None, ksnps_indices=None
     )
     assert isinstance(analysis, StandardAnalysisPlan)
-    return memory_preflight(analysis, check_memory=config.check_memory)
+    _, driver = memory_preflight(analysis, check_memory=config.check_memory)
+    return driver

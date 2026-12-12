@@ -111,7 +111,12 @@ def resolve_analysis_plan(
         )
 
     return StandardAnalysisPlan(
-        execution=replace(execution, kinship=kinship),
+        execution=replace(
+            execution,
+            kinship=kinship,
+            reuse_kinship_stats=isinstance(source, GenotypeKinship)
+            and config.hwe_threshold == 0,
+        ),
         lmm=config.lmm_config(),
         eigen_source=eigen_source,
         snps_indices=snps_indices,

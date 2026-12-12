@@ -44,6 +44,7 @@ from jamma.kinship import (
     read_kinship_matrix,
     write_kinship_matrix,
 )
+from jamma.kinship.stream import SnpStatsSink
 from jamma.lmm.association_plan import (
     VALID_BACKENDS,
     BackendRequest,
@@ -244,6 +245,8 @@ class PipelineRunner:
         basis: SampleBasis,
         weights: np.ndarray | None,
         dataset: GenotypeDataset,
+        *,
+        stats_sink: SnpStatsSink | None = None,
     ) -> np.ndarray:
         """Load or compute the kinship matrix over the valid samples.
 
@@ -267,6 +270,7 @@ class PipelineRunner:
             basis: The analysed samples within the PLINK sample order.
             weights: Weights already selected into analyzed-sample order, or None.
             dataset: The genotypes a ``ComputedKinship`` source streams.
+            stats_sink: Optional statistics retained for association.
 
         Returns:
             Kinship matrix of shape (n_valid, n_valid) over ``basis``.
@@ -290,6 +294,7 @@ class PipelineRunner:
                 valid_indices=None if full else valid_indices,
                 filter_sample_indices=valid_indices,
                 info_threshold=self.config.info_threshold,
+                stats_sink=stats_sink,
             )
 
         if self.config.save_kinship:
@@ -404,7 +409,7 @@ class PipelineRunner:
                     analysis, samples, dataset, assoc_path
                 )
             case StandardAnalysisPlan():
-                eigen_plan = memory_preflight(
+                analysis, eigen_plan = memory_preflight(
                     analysis, check_memory=self.config.check_memory
                 )
                 phenotype_results, timing = self._associate_standard(
@@ -436,8 +441,13 @@ class PipelineRunner:
         t_start: float,
     ) -> tuple[list[PhenotypeResult], PipelineTiming]:
         """Decompose the kinship once and run every phenotype over it."""
+        stats_sink = (
+            SnpStatsSink.for_snps(dataset.n_variants)
+            if analysis.execution.reuse_kinship_stats
+            else None
+        )
         eigenvalues, eigenvectors, kinship_s = self._acquire_eigendecomposition(
-            analysis, samples, dataset, eigen_plan=eigen_plan
+            analysis, samples, dataset, eigen_plan=eigen_plan, stats_sink=stats_sink
         )
         load_s = time.perf_counter() - t_start
 
@@ -450,6 +460,7 @@ class PipelineRunner:
             eigenvectors,
             assoc_path,
             dataset,
+            stats=stats_sink.stats if stats_sink is not None else None,
         )
         return phenotype_results, PipelineTiming(
             kinship_s=kinship_s,
@@ -505,6 +516,7 @@ class PipelineRunner:
         dataset: GenotypeDataset,
         *,
         eigen_plan: EigenDriverPlan | None = None,
+        stats_sink: SnpStatsSink | None = None,
     ) -> tuple[np.ndarray, np.ndarray, float]:
         """Load or compute the shared eigendecomposition (once for all phenotypes).
 
@@ -554,6 +566,7 @@ class PipelineRunner:
                 samples.basis,
                 weights,
                 dataset,
+                stats_sink=stats_sink,
             )
             eigenvalues, eigenvectors = eigendecompose_kinship(
                 K,

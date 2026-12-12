@@ -86,7 +86,7 @@ def run_lmm_association_numpy_streaming(
     if chunk_size is not None and chunk_size < 1:
         raise ValueError(f"chunk_size must be >= 1 or None, got {chunk_size}")
 
-    validate_snp_indices(snps_indices, dataset.n_variants)
+    snps_indices = validate_snp_indices(snps_indices, dataset.n_variants)
     samples = AnalysedPhenotype.from_inputs(phenotypes, covariates)
     execution = plan_association(
         samples.n_samples,

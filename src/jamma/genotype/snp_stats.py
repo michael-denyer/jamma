@@ -18,6 +18,7 @@ from numpy.typing import DTypeLike
 from jamma.genotype.snp_filter import (
     compute_hwe_pvalues,
     compute_snp_filter_mask,
+    validate_snp_indices,
 )
 from jamma.io.plink import validate_genotype_values
 from jamma.jlinalg import compute_snp_stats_chunk
@@ -162,9 +163,9 @@ class SnpFilterSpec:
         if self.info_threshold < 0:
             raise ValueError("info_threshold must be >= 0")
         if self.restrict_indices is not None:
-            indices = _readonly_1d("restrict_indices", self.restrict_indices, np.intp)
-            if len(indices) > 1 and np.any(np.diff(indices) <= 0):
-                raise ValueError("restrict_indices must be strictly increasing")
+            indices = validate_snp_indices(
+                self.restrict_indices, None, "restrict_indices"
+            )
             object.__setattr__(self, "restrict_indices", indices)
 
 

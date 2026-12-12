@@ -26,6 +26,7 @@ from jamma.core.memory import array_gb
 from jamma.core.progress import progress_iterator
 from jamma.core.threading import get_physical_core_count
 from jamma.genotype.info import info_from_quantised, info_from_sums
+from jamma.genotype.snp_filter import validate_snp_indices
 from jamma.genotype.snp_stats import SnpStats, collect_snp_stats_from_chunks
 from jamma.genotype.variants import SnpMeta
 from jamma.io.bgen import ProbabilityBlock, bgen_read_workspace_bytes, open_bgen_reader
@@ -553,16 +554,8 @@ class GenotypeDataset:
             raise ValueError(f"block_size must be >= 1, got {block_size}")
         if columns is None:
             return np.arange(self.n_variants, dtype=np.intp)
-        cols = np.asarray(columns, dtype=np.intp)
-        if cols.ndim != 1:
-            raise ValueError(f"columns must be 1-D, got ndim={cols.ndim}")
-        if len(cols) > 1 and np.any(np.diff(cols) <= 0):
-            raise ValueError("columns must be sorted in strictly ascending order")
-        if len(cols) > 0 and (cols[0] < 0 or cols[-1] >= self.n_variants):
-            raise ValueError(
-                f"columns out of bounds: range [{cols[0]}, {cols[-1]}], "
-                f"dataset has {self.n_variants} variants"
-            )
+        cols = validate_snp_indices(columns, self.n_variants, "columns")
+        assert cols is not None
         return cols
 
     def _blocks(

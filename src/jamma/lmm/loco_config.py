@@ -17,6 +17,7 @@ from pathlib import Path
 import numpy as np
 
 from jamma.genotype.dataset import GenotypeDataset
+from jamma.genotype.snp_filter import validate_snp_indices
 from jamma.kinship.io import loco_kinship_path
 from jamma.lmm.association_plan import ExecutableAssociationPlan
 from jamma.lmm.eigen_plan import EigenDriverPlan
@@ -32,9 +33,7 @@ class LocoConfig:
     ``LmmConfig``; these are the ones only LOCO has — where kinship and eigen
     artefacts are written, which SNPs take part, and the streaming chunk width.
 
-    Frozen to match ``LmmConfig``. The ndarray fields are frozen by reference
-    only, as usual for a dataclass: callers must not mutate an array after
-    handing it over.
+    SNP restrictions are immutable, owned vectors of column positions.
 
     Attributes:
         kinship_output_dir: Directory for K_loco files. Set it to write each
@@ -64,14 +63,18 @@ class LocoConfig:
     info_threshold: float = 0.0
 
     def __post_init__(self) -> None:
-        if self.snps_indices is not None:
-            indices = np.asarray(self.snps_indices, dtype=np.intp)
-            if indices.ndim != 1 or (
-                indices is not self.snps_indices
-                and not np.array_equal(indices, self.snps_indices)
-            ):
-                raise ValueError("snps_indices must be a 1-D array of integer indices")
-            object.__setattr__(self, "snps_indices", indices)
+        object.__setattr__(
+            self,
+            "snps_indices",
+            validate_snp_indices(self.snps_indices, None, "snps_indices"),
+        )
+        object.__setattr__(
+            self,
+            "ksnps_indices",
+            validate_snp_indices(
+                self.ksnps_indices, None, "ksnps_indices", kinship=True
+            ),
+        )
         if self.write_eigen and self.eigen_dir is None:
             raise ValueError(
                 "write_eigen=True requires eigen_dir to be set. "

@@ -20,31 +20,50 @@ _erfc_vec = np.vectorize(math.erfc, otypes=[np.float64])
 
 
 def validate_snp_indices(
-    snps_indices: np.ndarray | None, n_snps: int, label: str = "-snps"
-) -> None:
-    """Reject restriction indices outside the file's SNP column space.
+    snps_indices: np.ndarray | None,
+    n_snps: int | None,
+    label: str = "-snps",
+    *,
+    kinship: bool = False,
+) -> np.ndarray | None:
+    """Own global positions before narrowing, hashing or indexing.
 
-    Belongs at the boundary where the full SNP count is known (the runner
-    wrappers, the LOCO orchestrator); per-population filtering downstream
-    intersects by value and cannot tell a bad index from another
-    chromosome's.
-
-    Args:
-        snps_indices: Candidate global column indices, or None.
-        n_snps: Total SNP columns in the file.
-        label: Human-readable label for the error message.
-
-    Raises:
-        ValueError: If any index is negative or >= n_snps.
+    Kinship takes a set. Association requires file order. Configs without a
+    dataset defer the upper bound to the runner, never to a chromosome slice.
     """
-    if snps_indices is None or len(snps_indices) == 0:
-        return
-    lo = int(snps_indices.min())
-    hi = int(snps_indices.max())
-    if hi >= n_snps:
-        raise ValueError(f"{label} index {hi} out of range for {n_snps} SNPs")
-    if lo < 0:
-        raise ValueError(f"{label} index {lo} out of range for {n_snps} SNPs")
+    if snps_indices is None:
+        return None
+    raw = np.asarray(snps_indices)
+    error = f"{label} must be a 1-D array of integer indices"
+    if raw.ndim != 1 or raw.dtype.kind not in "iufO":
+        raise ValueError(error)
+    if raw.dtype.kind == "O" and any(
+        isinstance(x, (bool, np.bool_)) or not isinstance(x, (int, np.integer))
+        for x in raw
+    ):
+        raise ValueError(error)
+    if raw.dtype.kind == "f" and (
+        not np.isfinite(raw).all() or not np.array_equal(raw, np.trunc(raw))
+    ):
+        raise ValueError(error)
+    if raw.size:
+        lo, hi = int(raw.min()), int(raw.max())
+        if lo < np.iinfo(np.intp).min or hi > np.iinfo(np.intp).max:
+            raise ValueError(error)
+        if n_snps is not None and (lo < 0 or hi >= n_snps):
+            raise ValueError(
+                f"{label} index {lo if lo < 0 else hi} out of range for {n_snps} "
+                "SNPs (out of bounds)"
+            )
+    indices = np.asarray(raw, dtype=np.intp)
+    if np.any(indices[1:] <= indices[:-1]):
+        if not kinship:
+            raise ValueError(f"{label} must be sorted in strictly ascending order")
+        indices = np.unique(indices)
+    elif indices is raw and (raw.flags.writeable or not raw.flags.owndata):
+        indices = indices.copy()
+    indices.flags.writeable = False
+    return indices
 
 
 def compute_snp_stats(

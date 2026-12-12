@@ -159,6 +159,7 @@ def run_loco(run: LocoRun, output_path: Path | None) -> LmmRunResult:
     n_snps_total = dataset.n_variants
 
     validate_snp_indices(loco.snps_indices, n_snps_total)
+    validate_snp_indices(loco.ksnps_indices, n_snps_total, "-ksnps", kinship=True)
 
     partitions = dataset.partitions
     chromosomes = {

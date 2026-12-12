@@ -462,7 +462,7 @@ def compute_loco_kinship_streaming(
             budget_gb=mem_budget,
         )
 
-    validate_snp_indices(ksnps_indices, n_snps, "-ksnps")
+    ksnps_indices = validate_snp_indices(ksnps_indices, n_snps, "-ksnps", kinship=True)
     snp_filter = KinshipSnpFilter(
         maf_threshold,
         miss_threshold,

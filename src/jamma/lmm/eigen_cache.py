@@ -24,6 +24,7 @@ import numpy as np
 from loguru import logger
 
 from jamma.genotype.dataset import GenotypeDataset
+from jamma.genotype.snp_filter import validate_snp_indices
 from jamma.lmm.eigen_io import (
     EigenGeneration,
     Partition,
@@ -73,6 +74,9 @@ def _build_components(
 ) -> EigenCacheComponents:
     """Assemble the canonical dict of cache-key components.
 
+    Domain-separate the only ambiguous legacy keys, those for subsets of
+    {0, 1} that could also have been produced by Boolean masks.
+
     Args:
         dataset: The genotypes; ``dataset.fingerprint()`` supplies the file
             components (for PLINK, ``bed_fingerprint`` and ``bim_sha256``;
@@ -88,6 +92,9 @@ def _build_components(
     Returns:
         Dict ready for JSON serialisation as the key payload.
     """
+    ksnps_indices = validate_snp_indices(
+        ksnps_indices, dataset.n_variants, "-ksnps", kinship=True
+    )
     fingerprint = dataset.fingerprint()
 
     mask_bytes = np.ascontiguousarray(valid_mask, dtype=bool).tobytes()
@@ -96,8 +103,12 @@ def _build_components(
     if ksnps_indices is None:
         ksnps_val: str = "none"
     else:
-        arr = np.sort(np.unique(np.asarray(ksnps_indices, dtype=np.int64)))
-        ksnps_val = hashlib.sha256(arr.tobytes()).hexdigest()
+        arr = np.asarray(ksnps_indices, dtype=np.int64)
+        digest = hashlib.sha256()
+        if arr.size and arr[-1] <= 1:
+            digest.update(b"positions:")
+        digest.update(arr.tobytes())
+        ksnps_val = digest.hexdigest()
 
     components: EigenCacheComponents = {
         "schema_version": EIGEN_CACHE_SCHEMA_VERSION,

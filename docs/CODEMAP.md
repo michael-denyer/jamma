@@ -270,8 +270,8 @@ Pure-NumPy LMM implementation. Works on all platforms (Intel Mac, Windows, Linux
 | 4Na | `batch_calc_wald_stats_from_pab_numpy()` | Vectorized Wald: beta, SE, p_wald from a precomputed Pab batch | [stats.py](../src/jamma/lmm/stats.py) |
 | 4Na | `batch_calc_score_stats_numpy()` | Vectorized Score: null lambda -> p_score | [stats.py](../src/jamma/lmm/stats.py) |
 | 4Na | `batch_lrt_pvalues_numpy()` | Vectorized LRT: MLE optimize -> p_lrt | [stats.py](../src/jamma/lmm/stats.py) |
-| 4Nb | `plan_association()` | Select mode, dispatch, memory geometry, and price once for an association run | [association_plan.py:347](../src/jamma/lmm/association_plan.py#L347) |
-| 4Nb | `ExecutableAssociationPlan` | Immutable pre-filter policy; its `conservative_chunks` plan is narrowed once after filtering | [association_plan.py:88](../src/jamma/lmm/association_plan.py#L88) |
+| 4Nb | `plan_association()` | Select mode, dispatch, memory geometry, and price once for an association run | [association_plan.py:358](../src/jamma/lmm/association_plan.py#L358) |
+| 4Nb | `ExecutableAssociationPlan` | Immutable pre-filter policy; its `conservative_chunks` plan is narrowed once after filtering | [association_plan.py:89](../src/jamma/lmm/association_plan.py#L89) |
 | 4Nb | `run_single()` | One phenotype as a group of one: stats, filter (MAF, missingness, HWE, `-snps`), eigendecomposition, then `run_association`, over any `GenotypeDataset` under one `LmmRunSpec` | [runner_numpy.py:310](../src/jamma/lmm/runner_numpy.py#L310) |
 | 4Nb | `run_association()` | The shared run body: null fit per phenotype, chunk loop, and result routing for a bounded phenotype group over one `RotatedBasis` | [runner_numpy.py:245](../src/jamma/lmm/runner_numpy.py#L245) |
 | 4Nb | `LmmRunSpec` | One run's policy: config, execution plan, SNP restriction, HWE and INFO thresholds, PVE choice, labels, statistics block size; `snp_filters` builds its `SnpFilterSpec` | [runner_numpy.py:94](../src/jamma/lmm/runner_numpy.py#L94) |
@@ -322,8 +322,8 @@ Configuration, memory management, threading, and logging.
 
 | ID | Component | Description | File:Line |
 |----|-----------|-------------|-----------|
-| 5c | `ExecutableAssociationPlan.price()` | The run's memory quote: kinship, eigen, statistics, and association phases and their peak | [association_plan.py:138](../src/jamma/lmm/association_plan.py#L138) |
-| 5c | `ExecutableAssociationPlan.require()` | Gates a `price()` quote against the plan's budget and resident credit; used by batch, streaming, cached LOCO, and the pipeline preflight | [association_plan.py:176](../src/jamma/lmm/association_plan.py#L176) |
+| 5c | `ExecutableAssociationPlan.price()` | The run's memory quote: kinship, eigen, statistics, and association phases and their peak | [association_plan.py:143](../src/jamma/lmm/association_plan.py#L143) |
+| 5c | `ExecutableAssociationPlan.require()` | Gates a `price()` quote against the plan's budget and resident credit; used by batch, streaming, cached LOCO, and the pipeline preflight | [association_plan.py:180](../src/jamma/lmm/association_plan.py#L180) |
 | 5c | `admits()` | The one admission predicate: budget on the whole peak, free RAM on the unresident part | [memory.py:79](../src/jamma/core/memory.py#L79) |
 | 5c | `require()` | The one memory raise site, built on `admits()`; callers read `available_ram_gb()` once | [memory.py:117](../src/jamma/core/memory.py#L117) |
 | 5c | `get_memory_snapshot()` | Current RSS, VMS, available | [memory_snapshot.py:27](../src/jamma/core/memory_snapshot.py#L27) |
@@ -606,7 +606,7 @@ Priority order: `JAMMA_BACKEND` env var -> `--backend` CLI flag -> auto (batch i
 | LOCO config | [lmm/loco_config.py](../src/jamma/lmm/loco_config.py) |
 | LOCO eigenpair sources | [lmm/loco_eigen.py](../src/jamma/lmm/loco_eigen.py) |
 | Result writer | [IncrementalAssocWriter](../src/jamma/lmm/assoc_output.py#L69) |
-| Memory estimation | [price](../src/jamma/lmm/association_plan.py#L138) |
+| Memory estimation | [price](../src/jamma/lmm/association_plan.py#L143) |
 | Threading | [threading.py:55](../src/jamma/core/threading.py#L55) |
 | Hardware context | [_hardware_context.py:33](../scripts/_hardware_context.py#L33) |
 | Validation comparison | [compare_assoc_results](../src/jamma/validation/compare.py#L577) |

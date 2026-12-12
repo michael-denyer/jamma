@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Flat null REML profiles now return an unavailable PVE standard error
+  when cancellation leaves only rounding noise in the curvature.
+- LOCO accepts empty SNP lists and integer indices in object arrays again.
+  Fractional indices are rejected before chromosome selection.
+- Memory preflight includes full-length SNP statistics and HWE counts in
+  separate reads. Automatic mode can stream when keeping the batch matrix
+  alongside those statistics would exceed the memory budget.
+
 ## [8.3.1] - 2026-12-12
 
 ### Changed

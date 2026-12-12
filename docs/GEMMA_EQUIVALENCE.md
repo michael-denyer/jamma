@@ -159,6 +159,24 @@ of each form lies between 1e-18 and 1.1e-12 across lambda from 1e-5 to 1e5,
 and neither is uniformly smaller; the two forms agree to 2.1e-14 relative.
 See [GEMMA_DIVERGENCES.md](GEMMA_DIVERGENCES.md#3-reml-logdet-computation).
 
+### Standard error of PVE
+
+JAMMA evaluates the second derivative of the null REML log-likelihood
+analytically. A finite difference near the lower lambda bound can lose
+precision when subtracting almost equal likelihoods. The analytic
+calculation differentiates the log determinant of H, the covariate
+information determinant and the residual term through the Pab recursion.
+
+With identity kinship and an intercept, the residual covariance has only
+one identifiable scale. The profile is flat, but cancellation between those
+three terms can leave a tiny negative curvature. Inverting it would report
+a finite standard error for an unidentifiable parameter. JAMMA treats the
+curvature as zero when its magnitude is at most `n * eps` times the sum of
+the three absolute contributions, using the first-order rounding scale for
+the length-`n` reductions in float64. In this case `pve_se` is unavailable.
+The relative test preserves small, resolved curvatures when the units of
+kinship change. It does not alter the fitted lambda or PVE.
+
 ### Pab Recursion
 
 GEMMA `CalcPab` and JAMMA `calc_pab` implement the same recursion:

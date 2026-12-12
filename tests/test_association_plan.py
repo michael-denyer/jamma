@@ -10,6 +10,7 @@ from jamma.genotype.dataset import GenotypeEncoding
 from jamma.lmm.association_plan import (
     ExecutableAssociationPlan,
     ExecutionPlan,
+    plan_association,
 )
 from jamma.lmm.chunk_sizing import LmmChunkPlan
 from jamma.lmm.dispatch import DispatchPath
@@ -89,6 +90,44 @@ def test_tightening_never_turns_pipeline_on() -> None:
     assert tightened.n_chunks == 15
     assert not tightened.use_pipeline
     assert tightened.n_buffers == 1
+
+
+def test_statistics_vectors_outlive_the_block_and_include_hwe_counts() -> None:
+    def quote(snps: int, hwe: bool) -> float:
+        plan = plan_association(
+            100,
+            snps,
+            backend="numpy-streaming",
+            genotype_encoding=GenotypeEncoding.HARD_CALLS,
+            stats_block_size=100,
+            include_hwe=hwe,
+        )
+        return plan.price(eigen=None).statistics_gb
+
+    for hwe, vectors in [(False, 5), (True, 8)]:
+        assert quote(2_000, hwe) - quote(1_000, hwe) == pytest.approx(
+            1_000 * vectors * 8 / 1e9
+        )
+
+
+def test_restricted_statistics_quote_only_narrows_streaming_reads() -> None:
+    def quote(backend, panel_size):
+        return plan_association(
+            100,
+            50_000,
+            backend=backend,
+            genotype_encoding=GenotypeEncoding.HARD_CALLS,
+            stats_panel_size=panel_size,
+        ).price(eigen=None)
+
+    panel = quote("numpy-streaming", 10)
+    assert panel.statistics_gb == pytest.approx(
+        (100 * 100 * 8 + 100 * 10 * 26 + 10 * 40) / 1e9
+    )
+    assert panel.statistics_gb < quote("numpy-streaming", None).statistics_gb
+    batch = quote("numpy", 10)
+    assert batch.statistics_gb == quote("numpy", None).statistics_gb
+    assert batch.statistics_gb >= (100 * 50_000 * 8 + 50_000 * 40) / 1e9
 
 
 def test_cached_loco_quotes_statistics_before_loading_eigenvectors() -> None:

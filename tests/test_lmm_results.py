@@ -22,6 +22,21 @@ from tests.support import requires_c
 
 
 @pytest.mark.tier0
+@pytest.mark.parametrize("n", [8, 14, 17])
+def test_identity_kinship_has_no_pve_standard_error(n: int) -> None:
+    """After fitting the intercept, both variance components have the same shape."""
+    y = np.arange(n, dtype=float)
+    result = run_lmm_association_numpy(
+        (y % 3)[:, None],
+        y,
+        np.eye(n),
+        [{"pos": 1, "rs": "v", "chr": "1", "a1": "A", "a0": "G"}],
+        config=LmmConfig(check_memory=False, show_progress=False),
+    )
+    assert result.pve_se is None
+
+
+@pytest.mark.tier0
 class TestLambdaBoundaryDiagnostics:
     """Unit tests for _count_lambda_boundary_hits and _log_lambda_boundary_warning.
 

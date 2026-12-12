@@ -182,6 +182,21 @@ def _loco_run(**loco_fields):
     return result, pve_lines
 
 
+@pytest.mark.parametrize(
+    ("indices", "expected"),
+    [(np.array([]), []), (np.array([2], dtype=object), ["rs0002"])],
+)
+def test_loco_restriction_uses_the_same_indices_for_solves_and_tests(indices, expected):
+    require_fixture(LOCO.bed, LOCO.bim, LOCO.fam)
+    result, _ = _loco_run(snps_indices=indices)
+    assert [row.rs for row in result.associations] == expected
+
+
+def test_loco_does_not_round_a_fractional_snp_index():
+    with pytest.raises(ValueError, match="integer"):
+        LocoConfig(snps_indices=np.array([1.5]))
+
+
 class TestChromosomeWithoutKinshipSnps:
     @pytest.mark.parametrize(
         "max_batch_chrs", [None, 1], ids=["single-pass", "multi-pass"]

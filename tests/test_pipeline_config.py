@@ -198,6 +198,47 @@ class TestValidateInputs:
 class TestCheckMemory:
     """Tests for pipeline_memory.memory_preflight."""
 
+    def test_separate_read_must_fit_the_statistics_vectors(self, no_c_kernels) -> None:
+        """Five full-width 8-byte vectors alone exceed this 200 MB budget."""
+        config = PipelineConfig(bfile=BFILE, mem_budget=0.2, backend="numpy-streaming")
+        plan = plan_association(
+            500,
+            6_000_000,
+            config=config.lmm_config(),
+            backend="numpy-streaming",
+            genotype_encoding=GenotypeEncoding.HARD_CALLS,
+        )
+        with pytest.raises(MemoryError):
+            preflight(config, plan)
+
+    def test_only_auto_can_stream_when_batch_statistics_exceed_the_budget(self):
+        """U plus 10k input columns fits, but not with batch statistics scratch."""
+        from jamma.pipeline_memory import memory_preflight
+        from jamma.pipeline_plan import StandardAnalysisPlan, resolve_analysis_plan
+
+        config = PipelineConfig(bfile=BFILE, mem_budget=0.3, hwe_threshold=0.01)
+        execution = plan_association(
+            1_000,
+            10_000,
+            config=config.lmm_config(),
+            backend="auto",
+            max_chunk_size=1,
+            genotype_encoding=GenotypeEncoding.HARD_CALLS,
+            include_hwe=True,
+        )
+        analysis = resolve_analysis_plan(
+            config, execution=execution, snps_indices=None, ksnps_indices=None
+        )
+        assert isinstance(analysis, StandardAnalysisPlan)
+        assert execution.summary.mode == "batch"
+        with pytest.raises(MemoryError):
+            memory_preflight(analysis, check_memory=True)
+        selected, driver = memory_preflight(
+            analysis, check_memory=True, allow_streaming=True
+        )
+        assert selected.execution.summary.mode == "streaming"
+        assert selected.execution.price(eigen=driver).total_peak_gb <= 0.3
+
     def test_returns_none_when_disabled(self) -> None:
         """memory_preflight returns None when check_memory=False."""
         config = PipelineConfig(
@@ -251,7 +292,7 @@ class TestCheckMemory:
         assert result.driver == "DSYEVD-inplace"
         assert result.required_gb == pytest.approx(0.000248832)
         quote = plan.price(eigen=None)
-        assert quote.statistics_gb == pytest.approx(0.00138)
+        assert quote.statistics_gb == pytest.approx(0.00138 + 500 * 40 / 1e9)
         assert quote.total_peak_gb == pytest.approx(0.013741536)
 
 

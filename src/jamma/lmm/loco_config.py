@@ -64,6 +64,14 @@ class LocoConfig:
     info_threshold: float = 0.0
 
     def __post_init__(self) -> None:
+        if self.snps_indices is not None:
+            indices = np.asarray(self.snps_indices, dtype=np.intp)
+            if indices.ndim != 1 or (
+                indices is not self.snps_indices
+                and not np.array_equal(indices, self.snps_indices)
+            ):
+                raise ValueError("snps_indices must be a 1-D array of integer indices")
+            object.__setattr__(self, "snps_indices", indices)
         if self.write_eigen and self.eigen_dir is None:
             raise ValueError(
                 "write_eigen=True requires eigen_dir to be set. "

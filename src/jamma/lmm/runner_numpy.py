@@ -478,6 +478,7 @@ def run_lmm_association_numpy(
         n_input_samples=n_input_samples,
         max_chunk_size=max_chunk_size,
         genotype_encoding=GenotypeEncoding.HARD_CALLS,
+        include_hwe=hwe_threshold > 0,
         resident_gb=memory.resident_array_gb(genotypes)
         + memory.resident_array_gb(eigenvectors),
     )

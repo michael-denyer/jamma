@@ -1,0 +1,664 @@
+{
+ "date": "2026-12-12",
+ "machine": "Apple M5 Pro, 18 physical cores, macOS 27.0.1",
+ "python": "3.12.13",
+ "numpy": "2.5.1",
+ "blas": "Accelerate-ILP64",
+ "loco_workers": 1,
+ "fixture": "mouse_hs1940",
+ "measurement": "Wall time in milliseconds after one warm-up per implementation. Each block rotates the starting process, then reverses the order. Output validation excluded.",
+ "trees": {
+  "release": "dc295a45",
+  "threaded": "release with native SNP statistics set to physical cores",
+  "centered": "threaded with filtered hard-call centering",
+  "candidate": "e0b4e88d"
+ },
+ "workloads": {
+  "batch": {
+   "columns_per_read": {
+    "release": [
+     12226,
+     12226
+    ],
+    "threaded": [
+     12226,
+     12226
+    ],
+    "centered": [
+     12226,
+     12226
+    ],
+    "candidate": [
+     12226,
+     12226
+    ]
+   },
+   "output": {
+    "tested": 10768,
+    "pve": 0.6096693269134934,
+    "se": 0.03277876963381202,
+    "sha256": "c82ddf6d126a454b3f081eafa048b37c5750e86fee88f3d97bb8673ea6cbba40"
+   },
+   "blocks": [
+    {
+     "order": [
+      "release",
+      "threaded",
+      "centered",
+      "candidate",
+      "candidate",
+      "centered",
+      "threaded",
+      "release"
+     ],
+     "ms": [
+      539.1463,
+      629.2033,
+      497.2168,
+      413.753,
+      422.1995,
+      494.8099,
+      494.9175,
+      530.0794
+     ]
+    },
+    {
+     "order": [
+      "threaded",
+      "centered",
+      "candidate",
+      "release",
+      "release",
+      "candidate",
+      "centered",
+      "threaded"
+     ],
+     "ms": [
+      496.1655,
+      490.2148,
+      471.9898,
+      834.6153,
+      724.0288,
+      637.308,
+      761.3652,
+      678.5391
+     ]
+    },
+    {
+     "order": [
+      "centered",
+      "candidate",
+      "release",
+      "threaded",
+      "threaded",
+      "release",
+      "candidate",
+      "centered"
+     ],
+     "ms": [
+      660.1783,
+      608.2615,
+      723.1373,
+      648.2315,
+      620.1168,
+      773.603,
+      555.2924,
+      672.6903
+     ]
+    },
+    {
+     "order": [
+      "candidate",
+      "release",
+      "threaded",
+      "centered",
+      "centered",
+      "threaded",
+      "release",
+      "candidate"
+     ],
+     "ms": [
+      555.4408,
+      620.5942,
+      643.7505,
+      763.6164,
+      798.6054,
+      615.4995,
+      684.3467,
+      629.9334
+     ]
+    }
+   ]
+  },
+  "stream": {
+   "columns_per_read": {
+    "release": [
+     12226,
+     12226,
+     10768
+    ],
+    "threaded": [
+     12226,
+     12226,
+     10768
+    ],
+    "centered": [
+     12226,
+     12226,
+     10768
+    ],
+    "candidate": [
+     12226,
+     10768
+    ]
+   },
+   "output": {
+    "tested": 10768,
+    "pve": 0.6096693269134934,
+    "se": 0.03277876963381202,
+    "sha256": "c82ddf6d126a454b3f081eafa048b37c5750e86fee88f3d97bb8673ea6cbba40"
+   },
+   "blocks": [
+    {
+     "order": [
+      "release",
+      "threaded",
+      "centered",
+      "candidate",
+      "candidate",
+      "centered",
+      "threaded",
+      "release"
+     ],
+     "ms": [
+      743.8379,
+      907.419,
+      664.9131,
+      572.7173,
+      829.8148,
+      801.2825,
+      895.7314,
+      969.2799
+     ]
+    },
+    {
+     "order": [
+      "threaded",
+      "centered",
+      "candidate",
+      "release",
+      "release",
+      "candidate",
+      "centered",
+      "threaded"
+     ],
+     "ms": [
+      1102.5158,
+      809.5447,
+      850.4342,
+      932.2203,
+      745.7639,
+      680.7896,
+      774.3415,
+      790.1905
+     ]
+    },
+    {
+     "order": [
+      "centered",
+      "candidate",
+      "release",
+      "threaded",
+      "threaded",
+      "release",
+      "candidate",
+      "centered"
+     ],
+     "ms": [
+      817.3666,
+      718.0923,
+      853.435,
+      919.9406,
+      745.0902,
+      889.0785,
+      717.1124,
+      575.5825
+     ]
+    },
+    {
+     "order": [
+      "candidate",
+      "release",
+      "threaded",
+      "centered",
+      "centered",
+      "threaded",
+      "release",
+      "candidate"
+     ],
+     "ms": [
+      449.3914,
+      505.2683,
+      501.9983,
+      673.3865,
+      746.3006,
+      853.8046,
+      933.1049,
+      712.1926
+     ]
+    }
+   ]
+  },
+  "panel": {
+   "columns_per_read": {
+    "release": [
+     12226,
+     108
+    ],
+    "candidate": [
+     108,
+     108
+    ]
+   },
+   "output": {
+    "tested": 108,
+    "pve": 0.6096693269134934,
+    "se": 0.03277876963381202,
+    "sha256": "ccdca2683f66df5caa863b3002317b9d62bfaccf919f861fa19fd0dfd4734242"
+   },
+   "blocks": [
+    {
+     "order": [
+      "release",
+      "candidate",
+      "candidate",
+      "release"
+     ],
+     "ms": [
+      136.3645,
+      66.3303,
+      83.6046,
+      182.8548
+     ]
+    },
+    {
+     "order": [
+      "candidate",
+      "release",
+      "release",
+      "candidate"
+     ],
+     "ms": [
+      155.5418,
+      137.0888,
+      213.4776,
+      72.2493
+     ]
+    },
+    {
+     "order": [
+      "release",
+      "candidate",
+      "candidate",
+      "release"
+     ],
+     "ms": [
+      179.1863,
+      66.7244,
+      88.974,
+      145.7797
+     ]
+    },
+    {
+     "order": [
+      "candidate",
+      "release",
+      "release",
+      "candidate"
+     ],
+     "ms": [
+      168.6178,
+      195.4633,
+      211.2375,
+      55.3867
+     ]
+    }
+   ]
+  },
+  "chr5": {
+   "columns_per_read": {
+    "release": [
+     12226,
+     598
+    ],
+    "candidate": [
+     12226,
+     598
+    ]
+   },
+   "output": {
+    "tested": 598,
+    "pve": 0.6122210974461608,
+    "se": 0.03261407318536942,
+    "sha256": "9911239e9d1511970cb2f73b9e9dec77fc5fa14214f33a0e1efd4ecc3cdbf2fb"
+   },
+   "blocks": [
+    {
+     "order": [
+      "release",
+      "candidate",
+      "candidate",
+      "release"
+     ],
+     "ms": [
+      3784.1324,
+      726.8725,
+      531.5627,
+      3924.9622
+     ]
+    },
+    {
+     "order": [
+      "candidate",
+      "release",
+      "release",
+      "candidate"
+     ],
+     "ms": [
+      539.8901,
+      4448.3268,
+      4001.4361,
+      501.9783
+     ]
+    }
+   ]
+  },
+  "pass_10000_multi": {
+   "columns_per_read": {
+    "release": [
+     12226,
+     12226,
+     12226,
+     12226,
+     12226
+    ],
+    "candidate": [
+     12226,
+     2385,
+     2117,
+     1045,
+     826,
+     1084
+    ]
+   },
+   "output": {
+    "1": "09844e565651cc6cae3dbdba3b1e86731ab190eb7f0bb4f4f762ecf622fe1660",
+    "2": "5d2f57a13ad07a8d6ef62cac56cbfa22db0572fe0bba31be250dd1d594bf354a",
+    "3": "9fd2af302c81994720afafd74649ee405d527f2653891e762a133502b57f4cd0",
+    "4": "b73db27f696918fc35269f871cf00a3430ea13b08c6dd8326e235f5cd4a06835",
+    "5": "6d46de0a7d036f48d1e0873983ddfda66ed2fd5a7ae84dba68149f217cc8c74c",
+    "6": "c3611a4a5719e46056e9ec3299c49bfac212afa4e46be43da524a6374aedb213",
+    "7": "7728d5140cd6b392b4f29bf84a493066902766545d6ec4eb649fb12048f62485",
+    "8": "c6f495ae8e2d7ee209b41fa303ece242d38559cf2af34e6bbc8e3aacc350eab6",
+    "9": "bec15da827c39a3939406991e2a1a318bc3466966c58e6dca719826d4cfe4f5d",
+    "10": "0d701f9a07f37ad96d171491abea106923b0a0aa065230e84b1f36098585d8d6",
+    "11": "5f84c0a3a7767af77fd795345586ff79c2c1e819f25734c11be0b1dd521ea95c",
+    "12": "9fa3714b9ce176fb7958bb0b922f57cb1669c7115b5d6247ede12e821e793ae6",
+    "13": "e7b9777a627166f49ded96a5c8a4cd5dfa5daad6827cb5e2cd6a90fb9dfa1a7a",
+    "14": "85f18c8a55887749b6873d07e86752a7b3cd78f54361963b2c6730f957c055d7",
+    "15": "d29c38d51cd37ff7cd739ecdf8d700f0f5b696a7791ba97a5d0b88306fc82720",
+    "16": "5349c058db7ff58f42ee6b470b7a1cab299c36174ec35fa6c90e70cde4916732",
+    "17": "2f95d9a12b4ef08a8d5039148772d925259f8d610a94948a8e14cd8fc6c6b6b1",
+    "18": "fbe9177baaa60298f3f05a7f880d06b4518e05adc4181269e3f32746aaff9dd3",
+    "19": "d48d1ad993b7cbb8e1794c0f818a9aeb9ca6b88145a9494baa30e40322d47b31",
+    "col_means": "78bcd0d7dfe490ad16793a7c0ab5356454c8579021e3cde8f4d02d5b81251cbe",
+    "col_vars": "c4db26c115e5ba81e30d6c9181ea5f777107659e1723527864344564f6526905",
+    "miss_counts": "49e1fe69a01d0bbe98d6912a4642ca23c06f26ff25b0a8e5fb37f533231c5ba3",
+    "global_indices": "e53359da7e35738aa8b42ee217b86839aa9e6264cd411727bd3a2f2796d8de47",
+    "info": "12b5ad45e491e745a70b26ad62f233837ae25f520e2174af289275772ddfa42c"
+   },
+   "blocks": [
+    {
+     "order": [
+      "release",
+      "candidate",
+      "candidate",
+      "release"
+     ],
+     "ms": [
+      932.0193,
+      466.0521,
+      356.005,
+      824.3201
+     ]
+    },
+    {
+     "order": [
+      "candidate",
+      "release",
+      "release",
+      "candidate"
+     ],
+     "ms": [
+      396.5382,
+      956.9255,
+      979.2643,
+      353.8557
+     ]
+    },
+    {
+     "order": [
+      "release",
+      "candidate",
+      "candidate",
+      "release"
+     ],
+     "ms": [
+      1018.9903,
+      336.5465,
+      373.7327,
+      767.7725
+     ]
+    }
+   ]
+  },
+  "pass_2048_multi": {
+   "columns_per_read": {
+    "release": [
+     12226,
+     12226,
+     12226,
+     12226,
+     12226
+    ],
+    "candidate": [
+     12226,
+     388,
+     1788,
+     209,
+     1607,
+     510,
+     1259,
+     612,
+     1084
+    ]
+   },
+   "output": {
+    "1": "09844e565651cc6cae3dbdba3b1e86731ab190eb7f0bb4f4f762ecf622fe1660",
+    "2": "5d2f57a13ad07a8d6ef62cac56cbfa22db0572fe0bba31be250dd1d594bf354a",
+    "3": "9fd2af302c81994720afafd74649ee405d527f2653891e762a133502b57f4cd0",
+    "4": "b73db27f696918fc35269f871cf00a3430ea13b08c6dd8326e235f5cd4a06835",
+    "5": "6d46de0a7d036f48d1e0873983ddfda66ed2fd5a7ae84dba68149f217cc8c74c",
+    "6": "c3611a4a5719e46056e9ec3299c49bfac212afa4e46be43da524a6374aedb213",
+    "7": "7728d5140cd6b392b4f29bf84a493066902766545d6ec4eb649fb12048f62485",
+    "8": "c6f495ae8e2d7ee209b41fa303ece242d38559cf2af34e6bbc8e3aacc350eab6",
+    "9": "bec15da827c39a3939406991e2a1a318bc3466966c58e6dca719826d4cfe4f5d",
+    "10": "0d701f9a07f37ad96d171491abea106923b0a0aa065230e84b1f36098585d8d6",
+    "11": "0b1d9dbc559092b7407c5c966544efaf768e4e603ba9f31a2afb6910cff1feb1",
+    "12": "9fa3714b9ce176fb7958bb0b922f57cb1669c7115b5d6247ede12e821e793ae6",
+    "13": "e7b9777a627166f49ded96a5c8a4cd5dfa5daad6827cb5e2cd6a90fb9dfa1a7a",
+    "14": "85f18c8a55887749b6873d07e86752a7b3cd78f54361963b2c6730f957c055d7",
+    "15": "d29c38d51cd37ff7cd739ecdf8d700f0f5b696a7791ba97a5d0b88306fc82720",
+    "16": "5349c058db7ff58f42ee6b470b7a1cab299c36174ec35fa6c90e70cde4916732",
+    "17": "2f95d9a12b4ef08a8d5039148772d925259f8d610a94948a8e14cd8fc6c6b6b1",
+    "18": "fbe9177baaa60298f3f05a7f880d06b4518e05adc4181269e3f32746aaff9dd3",
+    "19": "d48d1ad993b7cbb8e1794c0f818a9aeb9ca6b88145a9494baa30e40322d47b31",
+    "col_means": "78bcd0d7dfe490ad16793a7c0ab5356454c8579021e3cde8f4d02d5b81251cbe",
+    "col_vars": "c4db26c115e5ba81e30d6c9181ea5f777107659e1723527864344564f6526905",
+    "miss_counts": "49e1fe69a01d0bbe98d6912a4642ca23c06f26ff25b0a8e5fb37f533231c5ba3",
+    "global_indices": "e53359da7e35738aa8b42ee217b86839aa9e6264cd411727bd3a2f2796d8de47",
+    "info": "12b5ad45e491e745a70b26ad62f233837ae25f520e2174af289275772ddfa42c"
+   },
+   "blocks": [
+    {
+     "order": [
+      "release",
+      "candidate",
+      "candidate",
+      "release"
+     ],
+     "ms": [
+      747.2994,
+      310.0467,
+      319.1338,
+      748.7487
+     ]
+    },
+    {
+     "order": [
+      "candidate",
+      "release",
+      "release",
+      "candidate"
+     ],
+     "ms": [
+      328.3541,
+      1088.4734,
+      1000.8782,
+      424.3652
+     ]
+    },
+    {
+     "order": [
+      "release",
+      "candidate",
+      "candidate",
+      "release"
+     ],
+     "ms": [
+      1003.1846,
+      465.7526,
+      417.592,
+      893.3161
+     ]
+    }
+   ]
+  },
+  "hwe": {
+   "columns_per_read": {
+    "release": [
+     12226,
+     12226,
+     9580
+    ],
+    "candidate": [
+     12226,
+     12226,
+     9580
+    ]
+   },
+   "output": {
+    "tested": 9580,
+    "pve": 0.6096693269134934,
+    "se": 0.03277876963381202,
+    "sha256": "b8fefbf52bea5ad889a6a32124c9d17a8aaf198c2b7be7c8019eaf091f96d1fe"
+   },
+   "blocks": [
+    {
+     "order": [
+      "release",
+      "candidate",
+      "candidate",
+      "release"
+     ],
+     "ms": [
+      725.8311,
+      759.923,
+      1010.5477,
+      985.6383
+     ]
+    }
+   ]
+  },
+  "whole": {
+   "columns_per_read": {
+    "release": [
+     12226,
+     950,
+     826,
+     794,
+     741,
+     598,
+     655,
+     587,
+     545,
+     563,
+     375,
+     671,
+     508,
+     482,
+     476,
+     458,
+     455,
+     438,
+     384,
+     262
+    ],
+    "candidate": [
+     12226,
+     950,
+     826,
+     794,
+     741,
+     598,
+     655,
+     587,
+     545,
+     563,
+     375,
+     671,
+     508,
+     482,
+     476,
+     458,
+     455,
+     438,
+     384,
+     262
+    ]
+   },
+   "output": {
+    "tested": 10768,
+    "pve": 0.5940660339623559,
+    "se": 0.03326619019123943,
+    "sha256": "cea8ee18da0c0fe0270aaf4644c94b791c3248d759b574589683786d9215d907"
+   },
+   "blocks": [
+    {
+     "order": [
+      "release",
+      "candidate",
+      "candidate",
+      "release"
+     ],
+     "ms": [
+      4960.2082,
+      4632.9566,
+      4683.2803,
+      3560.8496
+     ]
+    }
+   ]
+  }
+ }
+}

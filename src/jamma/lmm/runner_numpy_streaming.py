@@ -99,6 +99,10 @@ def run_lmm_association_numpy_streaming(
         genotype_encoding=dataset.encoding,
         resident_gb=memory.resident_array_gb(eigenvectors),
         stats_block_size=DEFAULT_STATS_CHUNK if chunk_size is None else chunk_size,
+        stats_panel_size=len(snps_indices)
+        if snps_indices is not None and dataset.guarantees_hard_calls
+        else None,
+        include_hwe=hwe_threshold > 0,
     )
     eigen_input = restrict_eigen_input(
         parse_eigen_input(kinship, eigenvalues, eigenvectors), samples.valid_mask

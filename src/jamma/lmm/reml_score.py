@@ -72,6 +72,9 @@ def null_reml_dev2(
 
     Analytic, as in GEMMA's LogRL_dev2. A difference stencil on the
     log-likelihood is rounding noise at the lower lambda bound.
+    Treat cancellation within the roundoff scale of the sample reductions
+    as zero curvature. Otherwise even an identity kinship can yield a
+    spurious finite standard error on an exactly flat profile.
 
     Args:
         lambda_val: Null-model REML lambda.
@@ -93,7 +96,7 @@ def null_reml_dev2(
     _differentiate_pab_recursion_twice(pab, first, second, n_cvt)
 
     def log_dev2(cell: tuple[int, int], value: float) -> float:
-        return second[cell] / value - (first[cell] / value) ** 2
+        return float(second[cell] / value - (first[cell] / value) ** 2)
 
     table = build_index_table(n_cvt)
     iab = calc_iab(n_cvt, Uab)
@@ -104,11 +107,15 @@ def null_reml_dev2(
         logdet_hiw_dev2 += log_dev2(cell, pab[cell])
     yy = (n_cvt, table.idx_yy)
     log_p_yy_dev2 = log_dev2(yy, float(guard_p_yy(pab[yy])))
-    return float(
-        0.5 * np.sum(k_hi * k_hi)
-        - 0.5 * logdet_hiw_dev2
-        - 0.5 * (len(eigenvalues) - n_cvt) * log_p_yy_dev2
-    )
+    n = len(eigenvalues)
+    logdet_h = 0.5 * float(np.sum(k_hi * k_hi))
+    covariates = 0.5 * logdet_hiw_dev2
+    residual = 0.5 * (n - n_cvt) * log_p_yy_dev2
+    curvature = logdet_h - covariates - residual
+    scale = logdet_h + abs(covariates) + abs(residual)
+    if np.isfinite(scale) and abs(curvature) <= n * np.finfo(float).eps * scale:
+        return 0.0
+    return curvature
 
 
 def _compensated_weighted_sum(weights: np.ndarray, values: np.ndarray) -> np.ndarray:

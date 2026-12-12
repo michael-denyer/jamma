@@ -389,6 +389,10 @@ class PipelineRunner:
             n_input_samples=n_samples,
             genotype_encoding=dataset.encoding,
             n_phenotypes=len(pheno_columns),
+            stats_panel_size=len(snps_indices)
+            if snps_indices is not None and dataset.guarantees_hard_calls
+            else None,
+            include_hwe=self.config.hwe_threshold > 0,
             max_chunk_size=DEFAULT_LOCO_CONFIG.col_chunk_size
             if self.config.loco
             else None,
@@ -399,6 +403,13 @@ class PipelineRunner:
             snps_indices=snps_indices,
             ksnps_indices=ksnps_indices,
         )
+        eigen_plan = None
+        if isinstance(analysis, StandardAnalysisPlan):
+            analysis, eigen_plan = memory_preflight(
+                analysis,
+                check_memory=self.config.check_memory,
+                allow_streaming=requested == "auto",
+            )
         plan = analysis.execution.summary
         logger.info(f"Execution plan: {plan.runner_name} ({plan.reason})")
         log_pipeline_banner(plan)
@@ -409,9 +420,6 @@ class PipelineRunner:
                     analysis, samples, dataset, assoc_path
                 )
             case StandardAnalysisPlan():
-                analysis, eigen_plan = memory_preflight(
-                    analysis, check_memory=self.config.check_memory
-                )
                 phenotype_results, timing = self._associate_standard(
                     analysis, samples, dataset, assoc_path, eigen_plan, t_start
                 )

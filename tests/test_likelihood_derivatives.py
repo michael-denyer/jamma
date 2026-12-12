@@ -548,6 +548,15 @@ PVE_SE_STUDIES = {
 class TestPveStandardError:
     """se(pve) is the delta method on the REML curvature at the null lambda."""
 
+    def test_small_resolved_curvature_survives_a_change_of_units(self):
+        eigenvalues, UtW, Uty = _null_study(17, _kinship_aligned, 1, n=12)
+        eigenvalues *= 1e-10
+        lam = 0.5
+        expected = _reml_curvature_at_60_digits(lam, eigenvalues, UtW, Uty)
+        actual = null_reml_dev2(lam, eigenvalues, compute_Uab(UtW, Uty), 1)
+        assert 0 < abs(expected) < np.finfo(float).eps
+        assert actual == pytest.approx(expected, rel=1e-9, abs=0.0)
+
     def test_curvature_is_undefined_where_the_likelihood_is(self):
         """A non-positive Iab diagonal leaves no REML likelihood to differentiate."""
         eigenvalues = np.array([0.0, 0.0, 100.0])

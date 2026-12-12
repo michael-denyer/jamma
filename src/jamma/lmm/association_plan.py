@@ -27,6 +27,7 @@ VALID_BACKENDS: tuple[BackendRequest, ...] = get_args(BackendRequest)
 Backend = BackendRequest | Literal["loco"]
 
 DEFAULT_STATS_CHUNK = 10_000
+_STATS_VECTORS = 5
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,6 +93,8 @@ class ExecutableAssociationPlan:
     eigenpairs are provided, or a standalone runner already holds it.
     ``reuse_kinship_stats`` keeps five vectors (mean, missing count, variance,
     INFO and global index) from kinship through genotype preparation.
+    ``stats_panel_size`` narrows a separate streaming read when the reader
+    supports it. Materialized genotypes and LOCO still use all variants.
     """
 
     summary: ExecutionPlan
@@ -109,6 +112,8 @@ class ExecutableAssociationPlan:
     stats_block_size: int = DEFAULT_STATS_CHUNK
     resident_gb: float = 0.0
     reuse_kinship_stats: bool = False
+    stats_panel_size: int | None = None
+    include_hwe: bool = False
 
     def __post_init__(self) -> None:
         if self.phenotype_group_size < 1:
@@ -153,16 +158,15 @@ class ExecutableAssociationPlan:
                 0.0 if self.kinship is None else self._kinship_phase_gb(self.kinship)
             )
             eigen_gb = 0.0 if eigen is None else eigen.required_gb
-            statistics_gb = (
-                self._statistics_phase_gb() if self.summary.mode == "streaming" else 0.0
-            )
+            statistics_gb = 0.0
+            if self.summary.mode != "loco" and not self.reuse_kinship_stats:
+                statistics_gb = self._statistics_phase_gb()
         association_gb = self._association_phase_gb()
         if self.reuse_kinship_stats:
-            retained_gb = array_gb(5, self.n_snps_before_filter)
+            retained_gb = array_gb(_STATS_VECTORS, self.n_snps_before_filter)
             kinship_gb += retained_gb
             if eigen is not None:
                 eigen_gb += retained_gb
-            statistics_gb = 0.0
             association_gb += retained_gb
         return MemoryPlan(
             total_peak_gb=max(kinship_gb, eigen_gb, statistics_gb, association_gb),
@@ -210,23 +214,30 @@ class ExecutableAssociationPlan:
         return phase_gb
 
     def _statistics_phase_gb(self) -> float:
-        return array_gb(self.n_samples, self.n_samples) + self._statistics_scratch_gb()
+        held_gb = array_gb(self.n_samples, self.n_samples)
+        if self.summary.mode == "batch":
+            held_gb += array_gb(self.n_input_samples, self.n_snps_before_filter)
+        return held_gb + self._statistics_scratch_gb()
 
     def _statistics_scratch_gb(self) -> float:
-        """Working memory for pass 1 reads and the SNP statistics kernel.
+        """Statistics vectors plus the larger of the read and kernel scratch.
 
-        The blocks are ``stats_block_size`` wide over every input sample, and
-        the read runs before the statistics. The NumPy statistics kernel's
-        working set is priced even when the native kernel is available, so
-        disabling jlinalg cannot invalidate the quote.
+        The five result vectors span every variant in the pass. HWE adds
+        three int64 genotype counts per variant. Only the read and kernel
+        buffers shrink with the block width. Price the NumPy kernel even
+        when the native kernel is available.
         """
         n = self.n_samples
-        width = min(self.stats_block_size, self.n_snps_before_filter)
+        variants = self.n_snps_before_filter
+        if self.summary.mode == "streaming" and self.stats_panel_size is not None:
+            variants = self.stats_panel_size
+        vectors_gb = array_gb(_STATS_VECTORS + (3 if self.include_hwe else 0), variants)
+        width = min(self.stats_block_size, variants)
         overhead_gb = self.genotype_encoding.block_overhead_gb(
             self.n_input_samples, n, width
         )
         read_gb = array_gb(self.n_input_samples, width) + overhead_gb
-        return max(read_gb, block_working_set_gb(n, width))
+        return vectors_gb + max(read_gb, block_working_set_gb(n, width))
 
     def _association_phase_gb(self) -> float:
         """Peak of the association pass at this chunk width and phenotype group.
@@ -356,6 +367,8 @@ def plan_association(
     max_chunk_size: int | None = None,
     genotype_encoding: GenotypeEncoding,
     stats_block_size: int = DEFAULT_STATS_CHUNK,
+    stats_panel_size: int | None = None,
+    include_hwe: bool = False,
     resident_gb: float = 0.0,
 ) -> ExecutableAssociationPlan:
     """Select all association policy and conservative geometry once.
@@ -367,7 +380,8 @@ def plan_association(
     ``genotype_encoding`` prices the reader's live buffers, including BGEN
     probabilities and decompression. ``stats_block_size`` is the statistics
     pass width, which the run reads from the plan; association narrowing does
-    not change it.
+    not change it. ``stats_panel_size`` is the number of BED variants requested
+    for a separate streaming pass. ``include_hwe`` reserves genotype counts.
 
     ``backend="loco"`` runs the NumPy body per chromosome over disk-read
     chunks, so it is priced like streaming (one chunk plus the
@@ -442,6 +456,8 @@ def plan_association(
         workspace=workspace,
         genotype_encoding=genotype_encoding,
         stats_block_size=stats_block_size,
+        stats_panel_size=stats_panel_size,
+        include_hwe=include_hwe,
         resident_gb=resident_gb,
     )
     if backend == "auto":

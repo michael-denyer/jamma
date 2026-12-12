@@ -89,6 +89,14 @@ in-place DSYEVD where the old calculation selected DSYEVR. The original
 LOCO now budgets the DSYRK update and closing mirror scratch. All 1026
 LOCO rows price that scratch in the single-pass estimate, and two rows
 change the selected batch or pass. The other 4010 rows are identical.
+
+The separate statistics pass now charges five vectors across the whole
+read. For six million unrestricted variants they need 240 MB, exceeding
+a 200 MB budget the previous streaming estimate admitted. All 1024
+streaming rows add 40 bytes per variant to statistics, moving 264 peaks.
+All 1024 batch rows price the statistics pass alongside the held genotype
+matrix and eigenvectors, moving 384 peaks. The other 2988 rows and every
+association, kinship and eigen quote are unchanged.
 """
 
 from __future__ import annotations
@@ -117,7 +125,7 @@ from jamma.lmm.workspace import WorkspaceSpec
 
 pytestmark = pytest.mark.tier0
 
-EXPECTED_DIGEST = "09c26eb3b592ad7c78632217629c00e44f139308961c1412b6d7fcd731bafe2c"
+EXPECTED_DIGEST = "553c428dab7a95a9c51041aca0c89ab94047d1a2423d404dfdb83942c1caff76"
 EXPECTED_ROWS = 5036
 
 N_SAMPLES = (30, 1_410, 5_000, 10_001, 50_000, 200_000)

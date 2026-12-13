@@ -3,7 +3,7 @@
 import errno
 import json
 import shutil
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 
 import numpy as np
@@ -61,6 +61,7 @@ def test_cache_shortfall_stops_gwas_before_kinship(tmp_path, monkeypatch):
 def test_cache_space_counts_only_missing_pairs_on_analysed_samples(
     tmp_path, monkeypatch
 ):
+    """Only the miss needs space. Independent MKL solves can round differently."""
     require_fixture(LOCO.bed, LOCO.bim, LOCO.fam)
     dataset = GenotypeDataset.open_plink(LOCO.bfile)
     phenotypes = read_fam_phenotypes(LOCO.fam)
@@ -80,7 +81,20 @@ def test_cache_space_counts_only_missing_pairs_on_analysed_samples(
     free = 60_000
     filled = run_lmm_loco(dataset, phenotypes, loco=mixed)
     assert len(list(tmp_path.glob("*.eigenU.npy"))) == 2
-    assert filled.associations == read_only.associations
+    reused, solved = filled.associations
+    previous, unsaved = read_only.associations
+    assert reused == previous == first.associations[0]
+    actual, expected = asdict(solved), asdict(unsaved)
+    for field in ("beta", "se", "logl_H1", "l_remle", "p_wald"):
+        assert actual.pop(field) == pytest.approx(
+            expected.pop(field), rel=1e-12, abs=1e-14
+        ), field
+    assert actual == expected
+    free = 0
+    assert (
+        run_lmm_loco(dataset, phenotypes, loco=mixed).associations
+        == filled.associations
+    )
     with pytest.raises(OSError, match="3 eigenpairs"):
         run_lmm_loco(
             dataset,

@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `--cache-eigen` (`cache_eigen=True`) saves missing LOCO eigenpairs one
   chromosome at a time. Later runs can reuse any compatible subset.
+- LOCO cache writes check free space before computing kinship. A shortfall
+  reports the estimated bytes required and available. Cached chromosomes
+  need no additional space for reuse.
 
 ### Changed
 

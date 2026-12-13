@@ -158,6 +158,17 @@ atomically publishes each pair as soon as both files are complete. An
 interruption leaves earlier commits usable. A missing or truncated binary
 member invalidates only its chromosome. Uncommitted files are ignored.
 
+Before computing kinship, JAMMA checks the free space on the cache
+filesystem. `--cache-eigen` counts only missing requested pairs. A complete
+hit needs no new cache space. A LOCO `-eigen` rebuild counts every pair
+because previous generations stay in place. For `n` analysed samples,
+each new binary pair needs about `8 × n × (n + 1)` bytes plus headers
+and a manifest. The estimate includes text files alongside their binary
+sidecars with `--legacy-text` and all requested kinship matrices on the
+same filesystem. If the estimate exceeds free space, JAMMA stops and
+reports both sizes and the cache directory. This check does not reserve
+space against other writers.
+
 The cache key covers genotype identity, the analysed sample mask, MAF,
 missingness, INFO, the kinship SNP panel and the schema version. The
 association SNP list can change between runs. New manifests also check

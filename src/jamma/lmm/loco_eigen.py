@@ -10,6 +10,8 @@ same model the whole-genome writer and every reader use.
 
 from __future__ import annotations
 
+import errno
+import shutil
 from collections.abc import Callable, Generator, Iterable
 from contextlib import closing
 from dataclasses import dataclass
@@ -25,8 +27,13 @@ from jamma.core.threading import (
     get_physical_core_count,
 )
 from jamma.genotype.snp_stats import SnpStats
+from jamma.io.matrix_writer import _estimate_text_size
 from jamma.kinship import compute_loco_kinship_streaming, write_kinship_matrix
-from jamma.kinship.io import warn_if_loco_family_exceeds_disk
+from jamma.kinship.io import (
+    loco_kinship_bytes,
+    output_filesystem_path,
+    warn_if_loco_family_exceeds_disk,
+)
 from jamma.kinship.loco import LocoKinshipStream, LocoRetainedSet, loco_retained_set
 from jamma.lmm.association_plan import DEFAULT_STATS_CHUNK, ExecutableAssociationPlan
 from jamma.lmm.eigen import (
@@ -116,6 +123,40 @@ def loco_retained_set_for(execution: ExecutableAssociationPlan) -> LocoRetainedS
     )
 
 
+def _require_cache_space(directory: Path, run: LocoRun, n_pairs: int) -> None:
+    """Budget new float64 pairs and 4 KiB per pair for headers and metadata.
+
+    Legacy text also writes a binary sidecar for each member.
+    """
+    n = run.samples.n_samples
+    per_pair = 8 * n * (n + 1) + 4096
+    if run.loco.legacy_text:
+        per_pair += _estimate_text_size(n, n + 1)
+    needed = n_pairs * per_pair
+    path = output_filesystem_path(directory)
+    outputs = f"{n_pairs} eigenpair{'s' if n_pairs != 1 else ''}"
+    kinship_dir = run.loco.kinship_output_dir
+    if kinship_dir is not None and (
+        output_filesystem_path(kinship_dir).stat().st_dev == path.stat().st_dev
+    ):
+        count = len(run.dataset.partitions)
+        needed += loco_kinship_bytes(
+            run.execution.resolved_kinship.n_samples,
+            count,
+            legacy_text=run.loco.legacy_text,
+        )
+        outputs += f" and {count} kinship matrices"
+    free = shutil.disk_usage(path).free
+    if free < needed:
+        raise OSError(
+            errno.ENOSPC,
+            f"Insufficient disk space for LOCO cache in {directory} ({outputs}): "
+            f"about {needed:,} bytes required ({needed / 1e9:,.2f} GB), "
+            f"{free:,} bytes free ({free / 1e9:,.2f} GB). "
+            "Free space or choose another --eigen-dir.",
+        )
+
+
 def eigen_pairs_for(
     run: LocoRun, chromosomes: dict[str, np.ndarray]
 ) -> EigenPairSource:
@@ -169,6 +210,8 @@ def eigen_pairs_for(
                 return _cached_source(run, cache, chromosomes)
 
     missing = chromosomes.keys() - cache.keys()
+    if cache_write is not None and missing:
+        _require_cache_space(cache_write.generation.directory, run, len(missing))
     execution = run.execution
     available_gb = memory.available_ram_gb()
     eigen_plan = run.eigen_plan or plan_loco_eigen_driver(execution, available_gb)

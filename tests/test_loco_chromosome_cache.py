@@ -1,5 +1,6 @@
 """Observable cache I/O, work and results of restricted LOCO scans."""
 
+import errno
 import json
 import shutil
 from dataclasses import replace
@@ -18,6 +19,114 @@ from tests.fixture_paths import LOCO
 from tests.support import require_fixture
 
 pytestmark = pytest.mark.tier1
+
+
+def test_cache_shortfall_stops_gwas_before_kinship(tmp_path, monkeypatch):
+    require_fixture(LOCO.bed, LOCO.bim, LOCO.fam)
+    panel = tmp_path / "panel.txt"
+    panel.write_text("rs0350\n")
+    cache = tmp_path / "scratch" / "cache"
+    output = tmp_path / "result.assoc.txt"
+    output.write_bytes(b"previous result")
+    usage = shutil.disk_usage(tmp_path)
+    monkeypatch.setattr(shutil, "disk_usage", lambda path: usage._replace(free=42_000))
+    messages: list[str] = []
+    sink = logger.add(messages.append, format="{message}")
+    try:
+        with pytest.raises(OSError) as failure:
+            gwas(
+                LOCO.bfile,
+                loco=True,
+                snps_file=panel,
+                eigen_dir=cache,
+                cache_eigen=True,
+                output_dir=tmp_path,
+                no_telemetry=True,
+            )
+    finally:
+        logger.remove(sink)
+    assert failure.value.errno == errno.ENOSPC
+    message = str(failure.value)
+    assert str(cache) in message
+    assert "1 eigenpair" in message
+    assert "bytes required" in message
+    assert "42,000 bytes free" in message
+    assert not any(
+        "Computing LOCO Kinship" in m or "eigendecomposing..." in m for m in messages
+    )
+    assert output.read_bytes() == b"previous result"
+    assert not list(cache.rglob("*"))
+
+
+def test_cache_space_counts_only_missing_pairs_on_analysed_samples(
+    tmp_path, monkeypatch
+):
+    require_fixture(LOCO.bed, LOCO.bim, LOCO.fam)
+    dataset = GenotypeDataset.open_plink(LOCO.bfile)
+    phenotypes = read_fam_phenotypes(LOCO.fam)
+    phenotypes[::5] = np.nan
+    loco = LocoConfig(cache_eigen=True, eigen_dir=tmp_path, snps_indices=np.array([2]))
+    first = run_lmm_loco(dataset, phenotypes, loco=loco)
+    usage = shutil.disk_usage(tmp_path)
+    free = 0
+    monkeypatch.setattr(shutil, "disk_usage", lambda path: usage._replace(free=free))
+    hit = run_lmm_loco(dataset, phenotypes, loco=loco)
+    assert hit.associations == first.associations
+    mixed = replace(loco, snps_indices=np.array([2, 202]))
+    with pytest.raises(OSError, match="1 eigenpair"):
+        run_lmm_loco(dataset, phenotypes, loco=mixed)
+    read_only = run_lmm_loco(
+        dataset, phenotypes, loco=replace(mixed, cache_eigen=False)
+    )
+    assert len(list(tmp_path.glob("*.eigenU.npy"))) == 1
+    free = 60_000
+    filled = run_lmm_loco(dataset, phenotypes, loco=mixed)
+    assert len(list(tmp_path.glob("*.eigenU.npy"))) == 2
+    assert filled.associations == read_only.associations
+    with pytest.raises(OSError, match="3 eigenpairs"):
+        run_lmm_loco(
+            dataset,
+            phenotypes,
+            loco=replace(loco, cache_eigen=False, write_eigen=True),
+        )
+
+
+def test_legacy_cache_needs_space_for_text_and_binary_sidecars(tmp_path, monkeypatch):
+    require_fixture(LOCO.bed, LOCO.bim, LOCO.fam)
+    usage = shutil.disk_usage(tmp_path)
+    monkeypatch.setattr(shutil, "disk_usage", lambda path: usage._replace(free=170_000))
+    with pytest.raises(OSError, match="1 eigenpair"):
+        run_lmm_loco(
+            GenotypeDataset.open_plink(LOCO.bfile),
+            read_fam_phenotypes(LOCO.fam),
+            loco=LocoConfig(
+                cache_eigen=True,
+                eigen_dir=tmp_path,
+                legacy_text=True,
+                snps_indices=np.array([2]),
+            ),
+        )
+    assert not list(tmp_path.glob("*.eigen*"))
+
+
+def test_cache_and_saved_kinship_share_free_space_across_directories(
+    tmp_path, monkeypatch
+):
+    require_fixture(LOCO.bed, LOCO.bim, LOCO.fam)
+    usage = shutil.disk_usage(tmp_path)
+    monkeypatch.setattr(shutil, "disk_usage", lambda path: usage._replace(free=280_000))
+    with pytest.raises(OSError, match=r"1 eigenpair.*3 kinship matrices"):
+        run_lmm_loco(
+            GenotypeDataset.open_plink(LOCO.bfile),
+            read_fam_phenotypes(LOCO.fam),
+            loco=LocoConfig(
+                cache_eigen=True,
+                eigen_dir=tmp_path / "cache",
+                kinship_output_dir=tmp_path / "kinship",
+                snps_indices=np.array([2]),
+            ),
+        )
+    assert not list(tmp_path.rglob("*.npy"))
 
 
 def test_restricted_scan_populates_and_reuses_one_chromosome(tmp_path: Path) -> None:

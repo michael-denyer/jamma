@@ -411,6 +411,9 @@ Use `--eigen-dir` alone to reuse pairs without saving new ones. With
 `--cache-eigen` or `-eigen`, omitting the directory uses the output
 directory. At 100,000 analysed samples, allow **80 GB per chromosome**
 for binary eigenvectors, plus space for any older generations.
+JAMMA checks available space before computing missing pairs. If space
+is short, choose a larger filesystem with `--eigen-dir` or reuse existing
+pairs without `--cache-eigen` to compute misses without saving them.
 See [cache validation and file names](CONFIGURATION.md#eigen-files).
 
 If you call the lower-level Python API, pass zero-based column positions in

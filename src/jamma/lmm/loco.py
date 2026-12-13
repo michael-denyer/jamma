@@ -105,6 +105,8 @@ def run_lmm_loco(
             samples have valid phenotypes. Invalid lmm_mode and write_eigen
             without eigen_dir are rejected earlier, when LmmConfig and
             LocoConfig are constructed.
+        OSError: If the cache filesystem lacks space for the requested
+            writes or an input or output operation fails.
     """
     samples = AnalysedPhenotype.from_inputs(phenotypes, covariates)
     validate_snp_indices(loco.snps_indices, dataset.n_variants)

@@ -309,8 +309,8 @@ Pure-NumPy LMM implementation. Works on all platforms (Intel Mac, Windows, Linux
 | 4Ni | `build_results()` | Table-driven result building from numpy arrays | [lmm/assoc_output.py:369](../src/jamma/lmm/assoc_output.py#L369) |
 | 4Ni | `_count_lambda_boundary_hits()` | Diagnostic: count SNPs at lambda bounds | [lmm/chunk_runner_numpy.py:50](../src/jamma/lmm/chunk_runner_numpy.py#L50) |
 | 4Nj | `run_lmm_loco()` | LOCO: per-chromosome kinship -> eigen -> LMM over a `GenotypeDataset` | [lmm/loco.py:64](../src/jamma/lmm/loco.py#L64) |
-| 4Nj | `run_loco()` | Filters per-chromosome statistics from kinship or the cached panel and sends global SNP indices to association | [lmm/loco.py:155](../src/jamma/lmm/loco.py#L155) |
-| 4Nj | `eigen_pairs_for()` | Resolves cache hits before planning kinship, orders reads and solves, and publishes new pairs | [lmm/loco_eigen.py:119](../src/jamma/lmm/loco_eigen.py#L119) |
+| 4Nj | `run_loco()` | Filters per-chromosome statistics from kinship or the cached panel and sends global SNP indices to association | [lmm/loco.py:157](../src/jamma/lmm/loco.py#L157) |
+| 4Nj | `eigen_pairs_for()` | Resolves cache hits and checks disk space before kinship, orders reads and solves, and publishes new pairs | [lmm/loco_eigen.py:160](../src/jamma/lmm/loco_eigen.py#L160) |
 | 4Nj | `solve_eigen_pairs()` | Ordered eigenpairs with `workers` solves in flight under one consumer-thread BLAS scope | [lmm/loco_workers.py](../src/jamma/lmm/loco_workers.py) |
 | 4Nj | `plan_loco_workers()` | Worker cap and complete consumer memory reservation | [lmm/loco_workers.py](../src/jamma/lmm/loco_workers.py) |
 

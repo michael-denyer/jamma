@@ -200,23 +200,29 @@ def loco_kinship_path(
     return candidate
 
 
-def warn_if_loco_family_exceeds_disk(
-    output_dir: Path, *, n_samples: int, n_chromosomes: int, legacy_text: bool
-) -> None:
-    """Warn before computing when the disk cannot hold every staged LOCO matrix.
+def output_filesystem_path(directory: Path) -> Path:
+    """Find the filesystem to query even when the output directory is new."""
+    path = directory.resolve()
+    return next(p for p in (path, *path.parents) if p.exists())
 
-    Matrices stay staged until the family is complete, and the files they
-    replace stay until then, so free space must cover the whole new family.
-    """
+
+def loco_kinship_bytes(n_samples: int, n_chromosomes: int, *, legacy_text: bool) -> int:
+    """Estimate space for all staged matrices while earlier files stay in place."""
     per_matrix = (
         _estimate_text_size(n_samples, n_samples)
         if legacy_text
         else n_samples * n_samples * 8
     )
-    needed = n_chromosomes * per_matrix
-    existing = next(p for p in (output_dir, *output_dir.parents) if p.exists())
+    return n_chromosomes * per_matrix
+
+
+def warn_if_loco_family_exceeds_disk(
+    output_dir: Path, *, n_samples: int, n_chromosomes: int, legacy_text: bool
+) -> None:
+    """Warn before computing when the disk cannot hold every staged LOCO matrix."""
+    needed = loco_kinship_bytes(n_samples, n_chromosomes, legacy_text=legacy_text)
     try:
-        free = shutil.disk_usage(existing).free
+        free = shutil.disk_usage(output_filesystem_path(output_dir)).free
     except OSError as error:
         logger.warning(f"Could not check disk space for {output_dir}: {error}")
         return

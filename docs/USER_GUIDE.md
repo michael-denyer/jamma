@@ -389,8 +389,39 @@ Use `-snps` (`snps_file` in Python) to limit association tests. For example,
 if the list contains one SNP on chromosome 5, JAMMA builds just one LOCO
 matrix. It excludes **all** eligible SNPs on chromosome 5 and keeps those
 on every other chromosome. Use `-ksnps` to restrict the kinship panel
-independently. When computing and saving kinship matrices or writing an
-eigen cache, JAMMA still produces a complete set for every chromosome.
+independently. Saving kinship matrices or explicitly rebuilding the cache
+with `-eigen` still produces a complete set for every chromosome.
+
+To reuse work across scans, keep the same output prefix and cache directory.
+For example, run the following command with different SNP lists.
+
+```bash
+jamma -lmm 1 -bfile data/my_study -loco -snps panel.txt \
+    --cache-eigen --eigen-dir cache -o study -outdir output
+```
+
+In Python, pass `loco=True, cache_eigen=True, eigen_dir="cache"` to
+`jamma.gwas`. Each missing chromosome gets its own saved eigenpair. Adding
+another SNP from a cached chromosome can reuse the pair. Adding a chromosome
+requires a genome-wide kinship pass and a solve for the new chromosome.
+When all requested pairs are cached, JAMMA reads statistics only for the
+selected variants, then reads dosages for those passing the filters.
+If you also request kinship matrices, JAMMA collects statistics during
+the genome-wide kinship pass and still skips the cached solves.
+
+By default, LOCO runs without a cache. Use `--eigen-dir` alone for
+read-only reuse. To run a fresh calculation with the directory still
+configured, pass `--no-cache-eigen` (`cache_eigen=False` in Python).
+This leaves existing pairs untouched. The separate `-eigen` command
+always rebuilds the complete set.
+
+With `--cache-eigen` or `-eigen`, omitting the directory uses the output
+directory. At 100,000 analysed samples, allow **80 GB per chromosome**
+for binary eigenvectors, plus space for any older generations.
+JAMMA checks available space before computing missing pairs. If space
+is short, choose a larger filesystem with `--eigen-dir` or reuse existing
+pairs without `--cache-eigen` to compute misses without saving them.
+See [cache validation and file names](CONFIGURATION.md#eigen-files).
 
 If you call the lower-level Python API, pass zero-based column positions in
 `LocoConfig.snps_indices` and `LocoConfig.ksnps_indices`. To select columns
@@ -546,11 +577,12 @@ during backup cleanup leaves the completed new family in place. If a
 backup or destination has changed identity, recovery leaves the unexpected
 file in place and warns you.
 
-A crash or a concurrent reader can see a mixture of generations. LOCO
-publishes saved kinship first, then any new eigen cache manifest, then the
-association file. A later failure leaves earlier publications in place.
-Wait for success before reading results and use separate prefixes for
-concurrent runs.
+A crash or a concurrent reader can see a mixture of generations. With
+`--cache-eigen`, LOCO publishes each new chromosome pair as it finishes,
+before publishing the saved kinship family. With `-eigen`, LOCO publishes
+the full cache manifest after saved kinship. The association file comes
+last. A later failure leaves earlier publications in place. Wait for
+success before reading results and use separate prefixes for concurrent runs.
 
 After a killed run, inspect hidden files containing `.tmp.` beside the
 outputs. A later run staging the same family warns about matching files it

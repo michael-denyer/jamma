@@ -176,9 +176,11 @@ class PipelineConfig:
             or None. Must be paired with eigenvalue_file (-u flag).
         write_eigen: If True, write eigendecomposition files as side effect
             (-eigen flag).
-        eigen_dir: Directory for LOCO per-chromosome eigen cache. When set
-            with loco mode, looks for cached eigen files to skip eigendecomp.
-            Combined with write_eigen, writes per-chromosome files here.
+        cache_eigen: In LOCO mode True reuses valid eigenpairs and saves
+            missing requested chromosomes. False bypasses the cache. None
+            allows read-only reuse when eigen_dir is set.
+        eigen_dir: Directory for LOCO eigenpairs. Defaults to output_dir for
+            cache_eigen=True or an explicit full rebuild with write_eigen.
         snps_file: SNP list file to restrict association testing. One SNP ID
             per line. Matches GEMMA's -snps flag. None means test all SNPs.
         ksnps_file: SNP list file to restrict kinship computation. One SNP ID
@@ -251,6 +253,7 @@ class PipelineConfig:
     bgi: Path | None = None
     phenotype_file: Path | None = None
     info_threshold: float = 0.0
+    cache_eigen: bool | None = None
 
     def __post_init__(self) -> None:
         if self.cat_columns is not None:
@@ -343,7 +346,15 @@ class PipelineConfig:
                 "(-n with multiple columns). "
                 "Run each phenotype separately."
             )
-        if self.loco and self.write_eigen and self.eigen_dir is None:
+        if self.cache_eigen and not self.loco:
+            raise ValueError("--cache-eigen requires -loco")
+        if self.cache_eigen and self.write_eigen:
+            raise ValueError("--cache-eigen and -eigen are mutually exclusive")
+        if (
+            self.loco
+            and (self.write_eigen or self.cache_eigen)
+            and self.eigen_dir is None
+        ):
             object.__setattr__(self, "eigen_dir", self.output_dir)
         self.source()
 

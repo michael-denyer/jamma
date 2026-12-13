@@ -18,7 +18,7 @@ import hashlib
 import json
 from collections.abc import Mapping
 from pathlib import Path
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 import numpy as np
 from loguru import logger
@@ -31,7 +31,9 @@ from jamma.lmm.eigen_io import (
     load_manifest,
     member_record,
     publish_manifest,
+    validate_path_token,
 )
+from jamma.utils.npy_cache import load_npy_cache, require_path_within_root
 
 # Version 3 adds one immutable generation and a complete chromosome member map.
 # Version 2 separated analysed-sample filtering from full-population centering.
@@ -61,6 +63,7 @@ class EigenCacheManifest(TypedDict):
     components: EigenCacheComponents
     generation: str
     artifacts: dict[str, dict[str, str]]
+    sample_digest: NotRequired[str]
 
 
 def _build_components(
@@ -165,17 +168,27 @@ def compute_eigen_cache_key(
     return key, components
 
 
-def eigen_cache_manifest_path(eigen_dir: Path, prefix: str) -> Path:
+def eigen_cache_manifest_path(
+    eigen_dir: Path, prefix: str, *, chromosome: str | None = None
+) -> Path:
     """Return the manifest path for a given eigen directory and prefix.
 
     Args:
         eigen_dir: Directory containing eigen files.
         prefix: Filename prefix (e.g. "result").
+        chromosome: Individual chromosome commit, or None for a full generation.
 
     Returns:
         Path to the manifest JSON file.
     """
-    return eigen_dir / f"{prefix}.loco.cache_manifest.json"
+    scope = (
+        ""
+        if chromosome is None
+        else ".chr" + validate_path_token(chromosome, "eigen partition")
+    )
+    path = eigen_dir / f"{prefix}.loco{scope}.cache_manifest.json"
+    require_path_within_root(path, eigen_dir, what="LOCO manifest")
+    return path
 
 
 def write_eigen_cache_manifest(
@@ -184,8 +197,10 @@ def write_eigen_cache_manifest(
     *,
     components: EigenCacheComponents,
     members: Mapping[str, tuple[Path, Path]],
+    chromosome: str | None = None,
+    sample_digest: str | None = None,
 ) -> Path:
-    """Commit a complete LOCO generation under its cache key.
+    """Atomically commit a full generation or one independent chromosome.
 
     Args:
         generation: The generation whose members were all written.
@@ -194,6 +209,8 @@ def write_eigen_cache_manifest(
             debuggability.
         members: Chromosome -> ``(eigenD, eigenU)`` written by
             ``generation.write_member``.
+        chromosome: When set, publish only this pair under its own manifest.
+        sample_digest: Ordered analysis sample identity, if available.
 
     Returns:
         Path to the written manifest file.
@@ -201,6 +218,8 @@ def write_eigen_cache_manifest(
     Raises:
         ValueError: If ``members`` is empty or names a missing file.
     """
+    if chromosome is not None and members.keys() != {chromosome}:
+        raise ValueError("A chromosome manifest must name exactly its own pair")
     if not members or not all(
         path.is_file() for pair in members.values() for path in pair
     ):
@@ -214,13 +233,22 @@ def write_eigen_cache_manifest(
             chromosome: member_record(*pair) for chromosome, pair in members.items()
         },
     }
-    target = eigen_cache_manifest_path(generation.directory, generation.prefix)
+    if sample_digest is not None:
+        manifest["sample_digest"] = sample_digest
+    target = eigen_cache_manifest_path(
+        generation.directory, generation.prefix, chromosome=chromosome
+    )
     publish_manifest(target, json.dumps(manifest))
     return target
 
 
 def resolve_eigen_cache(
-    manifest: Mapping[str, object], eigen_dir: Path, prefix: str, chr_names: list[str]
+    manifest: Mapping[str, object],
+    eigen_dir: Path,
+    prefix: str,
+    chr_names: list[str],
+    *,
+    n_samples: int | None = None,
 ) -> dict[str, tuple[Path, Path]] | None:
     """Each chromosome's committed members, or None if any is unsafe or missing."""
     source = eigen_cache_manifest_path(eigen_dir, prefix)
@@ -234,12 +262,17 @@ def resolve_eigen_cache(
         resolved = generation.resolve(records, source)
     except ValueError:
         return None
-    if not all(_member_complete(path) for pair in resolved.values() for path in pair):
-        return None
+    for d, u in resolved.values():
+        if not _member_complete(d, n_samples, 1) or not _member_complete(
+            u, n_samples, 2
+        ):
+            return None
     return {chromosome: resolved[chromosome] for chromosome in chr_names}
 
 
-def _member_complete(path: Path) -> bool:
+def _member_complete(
+    path: Path, n_samples: int | None = None, ndim: int | None = None
+) -> bool:
     """Whether a committed member is present and, for .npy, whole.
 
     Mapping a .npy checks its header and that the file holds every byte the
@@ -250,24 +283,29 @@ def _member_complete(path: Path) -> bool:
         return False
     if path.suffix != ".npy":
         return path.stat().st_size > 0
-    try:
-        np.load(path, mmap_mode="r", allow_pickle=False)
-    except (OSError, ValueError, EOFError):
-        return False
-    return True
+    data = load_npy_cache(path, mmap_mode="r")
+    return (
+        data is not None
+        and data.dtype == np.float64
+        and (ndim is None or data.ndim == ndim)
+        and (n_samples is None or data.shape == (n_samples,) * data.ndim)
+    )
 
 
-def read_eigen_cache_manifest(eigen_dir: Path, prefix: str) -> dict[str, object] | None:
+def read_eigen_cache_manifest(
+    eigen_dir: Path, prefix: str, *, chromosome: str | None = None
+) -> dict[str, object] | None:
     """Read and parse the cache manifest.
 
     Args:
         eigen_dir: Directory containing eigen files.
         prefix: Filename prefix.
+        chromosome: Read this chromosome's manifest instead of the full cache.
 
     Returns:
         Parsed manifest dict, or None if absent, corrupt, or unreadable.
     """
-    path = eigen_cache_manifest_path(eigen_dir, prefix)
+    path = eigen_cache_manifest_path(eigen_dir, prefix, chromosome=chromosome)
     try:
         return load_manifest(path)
     except FileNotFoundError:

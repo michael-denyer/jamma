@@ -35,6 +35,8 @@ pytestmark = pytest.mark.tier0
         "-miss",
         "-loco",
         "-eigen",
+        "--cache-eigen",
+        "--no-cache-eigen",
         "-n",
         "-d",
         "-u",
@@ -290,7 +292,10 @@ def test_gk_loco_ignores_hwe_instead_of_applying_the_lmm_rule(tmp_path: Path) ->
     assert "Wrote 3 LOCO kinship matrices" in result.output
 
 
-def test_gk_warns_once_naming_every_lmm_only_option_set(tmp_path: Path) -> None:
+@pytest.mark.parametrize("cache_option", ["--cache-eigen", "--no-cache-eigen"])
+def test_gk_warns_once_naming_every_lmm_only_option_set(
+    tmp_path: Path, cache_option: str
+) -> None:
     missing = tmp_path / "missing"
     result = runner.invoke(
         main,
@@ -310,6 +315,7 @@ def test_gk_warns_once_naming_every_lmm_only_option_set(tmp_path: Path) -> None:
             str(missing / "u.eigenU.txt"),
             "--eigen-dir",
             str(missing),
+            cache_option,
             "-hwe",
             "0.01",
             "-lmin",
@@ -332,6 +338,7 @@ def test_gk_warns_once_naming_every_lmm_only_option_set(tmp_path: Path) -> None:
             "-d",
             "-u",
             "--eigen-dir",
+            cache_option,
             "-hwe",
             "-lmin",
             "-lmax",
@@ -746,6 +753,15 @@ def test_cli_backend_numpy_streaming_wires_to_pipeline(
 
     assert len(factory.runners) == 1
     assert factory.last_config.backend == "numpy-streaming"
+
+
+@pytest.mark.parametrize("extra", [[], ["-loco", "-eigen"]])
+def test_cli_rejects_incompatible_incremental_cache(extra):
+    result = runner.invoke(
+        main, ["-lmm", "1", "-bfile", str(LOCO.bfile), "--cache-eigen", *extra]
+    )
+    assert result.exit_code != 0
+    assert "--cache-eigen" in result.output
 
 
 def test_cli_eigen_dir_without_loco_errors():

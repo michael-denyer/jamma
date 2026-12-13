@@ -1,7 +1,7 @@
 """Tests for LOCO per-chromosome eigendecomposition caching.
 
 Validates:
-- _validated_eigen_cache: complete cache, partial cache rejection, .txt fallback
+- _validated_eigen_cache: complete and partial cache reuse, .txt fallback
 - run_lmm_loco write_eigen: per-chr eigen file creation with correct dimensions
 - write_eigen=True without eigen_dir raises ValueError
 - Dimension mismatch on cached read raises ValueError
@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -92,9 +93,7 @@ def _write_cache_entries(
     )
 
 
-def _cache(
-    loco: LocoConfig, chr_names: list[str]
-) -> dict[str, tuple[Path, Path]] | None:
+def _cache(loco: LocoConfig, chr_names: list[str]) -> dict[str, tuple[Path, Path]]:
     """Look the cache up under the key ``_write_cache_entries`` commits."""
     assert loco.eigen_dir is not None
     return _validated_eigen_cache(loco, chr_names, _TEST_KEY, eigen_dir=loco.eigen_dir)
@@ -171,12 +170,12 @@ class TestValidatedEigenCache:
             assert d_path.exists()
             assert u_path.exists()
 
-    def test_partial_cache_returns_none(self, tmp_path: Path) -> None:
-        """When some chromosomes are missing, returns None."""
+    def test_partial_cache_returns_committed_pairs(self, tmp_path: Path) -> None:
+        """Missing chromosomes leave valid hits available."""
         loco = LocoConfig(eigen_dir=tmp_path)
         _write_cache_entries(loco, ["1", "2"])
 
-        assert _cache(loco, ["1", "2", "3"]) is None
+        assert set(_cache(loco, ["1", "2", "3"])) == {"1", "2"}
 
     def test_legacy_text_fallback(self, tmp_path: Path) -> None:
         """When legacy_text=True, checks for .txt files instead of .npy."""
@@ -203,12 +202,36 @@ class TestValidatedEigenCache:
         """The .npy sidecar written alongside GEMMA text is a usable cache."""
         _write_cache_entries(LocoConfig(eigen_dir=tmp_path, legacy_text=True), ["1"])
 
-        assert _cache(LocoConfig(eigen_dir=tmp_path), ["1"]) is not None
+        assert "1" in _cache(LocoConfig(eigen_dir=tmp_path), ["1"])
 
-    def test_empty_dir_returns_none(self, tmp_path: Path) -> None:
-        """Empty directory returns None (no cache found)."""
+    def test_large_text_hit_needs_no_temporary_disk(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A missing sidecar must not require a scratch matrix on disk."""
+        n = 512
+        d_path, u_path = tmp_path / "d.eigenD.txt", tmp_path / "u.eigenU.txt"
+        np.savetxt(d_path, np.ones(n))
+        np.savetxt(u_path, np.eye(n), fmt="%.10g")
+
+        def no_temp_space(*args, **kwargs):
+            raise OSError("No temporary disk space")
+
+        monkeypatch.setattr(tempfile, "mkdtemp", no_temp_space)
+        [(name, values, vectors)] = _cached_eigen_pairs(
+            {"1": (d_path, u_path)},
+            {"1": np.array([0])},
+            n_valid=n,
+            show_progress=False,
+            eigen_dir=tmp_path,
+        )
+        assert name == "1"
+        np.testing.assert_array_equal(values, np.ones(n))
+        np.testing.assert_array_equal(vectors, np.eye(n))
+        assert set(tmp_path.iterdir()) == {d_path, u_path}
+
+    def test_empty_dir_returns_no_hits(self, tmp_path: Path) -> None:
         result = _cache(LocoConfig(eigen_dir=tmp_path), ["1", "2"])
-        assert result is None
+        assert result == {}
 
     def test_reader_retains_selected_loco_generation_after_commit(
         self, tmp_path: Path
@@ -410,7 +433,7 @@ class TestLocoEigenCacheFallback:
         assert result.n_tested > 0
 
     def test_partial_cache_falls_back_to_compute(self, tmp_path: Path) -> None:
-        """Partial cache (some chrs missing) falls back to full compute."""
+        """A missing member falls back to computing that chromosome."""
         from jamma.lmm.loco import run_lmm_loco
 
         fam_path = MOUSE_HS1940_BFILE.with_suffix(".fam")

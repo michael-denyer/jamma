@@ -58,6 +58,7 @@ def gwas(
     eigenvalue_file: str | Path | None = None,
     eigenvector_file: str | Path | None = None,
     write_eigen: bool = False,
+    cache_eigen: bool | None = None,
     eigen_dir: str | Path | None = None,
     phenotype_columns: Sequence[int] = (1,),
     snps_file: str | Path | None = None,
@@ -85,6 +86,9 @@ def gwas(
     except ``hwe``, which is ``hwe_threshold``, and ``info``, which is
     ``info_threshold``. ``PipelineConfig`` documents every field, and
     ``tests/test_gwas_api.py`` pins that the two sets match.
+
+    With LOCO, set ``cache_eigen=True`` to reuse and save eigenpairs or
+    ``False`` to bypass the cache. Passing only ``eigen_dir`` enables reads.
 
     Returns:
         PipelineResult with association results, sample/SNP counts, output
@@ -123,6 +127,7 @@ def gwas(
         eigenvalue_file=_opt_path(eigenvalue_file),
         eigenvector_file=_opt_path(eigenvector_file),
         write_eigen=write_eigen,
+        cache_eigen=cache_eigen,
         eigen_dir=_opt_path(eigen_dir),
         phenotype_columns=phenotype_columns,
         snps_file=_opt_path(snps_file),

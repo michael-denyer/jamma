@@ -329,11 +329,12 @@ def filter_snp_stats(stats: SnpStats, spec: SnpFilterSpec) -> SnpSelection:
             f"HWE filter: {n_hwe_removed} SNPs removed (p < {spec.hwe_threshold})"
         )
 
-    local = np.flatnonzero(snp_mask)
-    selected = local if partition is None else partition[local]
+    selected = np.flatnonzero(snp_mask) if partition is None else partition[snp_mask]
+    filtered_afs = allele_freqs[snp_mask]
+    del allele_freqs, snp_mask
     return SnpSelection(
         indices=global_indices[selected],
-        filtered_afs=allele_freqs[local],
+        filtered_afs=filtered_afs,
         filtered_miss=stats.miss_counts[selected],
         filtered_means=stats.col_means[selected],
         n_hwe_removed=n_hwe_removed,

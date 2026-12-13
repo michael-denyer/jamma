@@ -175,3 +175,29 @@ def test_fit_selects_first_feasible_policy_and_widest_geometry(auto, reuse):
             assert actual.reuse_kinship_stats == expected.reuse_kinship_stats
             assert actual.conservative_chunks == expected.conservative_chunks
             assert actual.phenotype_group_size == expected.phenotype_group_size
+
+
+def test_loco_quote_covers_filtering_a_real_partition_view():
+    import tracemalloc
+
+    n, m = 100, 1_000_000
+    stats = SnpStats(np.ones(m), np.zeros(m, dtype=np.intp), np.full(m, 0.25), n)
+    partition = np.flatnonzero(np.arange(m) % 2 == 0)
+    partition.flags.writeable = False
+    filters = SnpFilterSpec(0.01, 0.05, partition=partition, info_threshold=0.1)
+    plan = plan_association(
+        n,
+        m,
+        backend="loco",
+        genotype_encoding=GenotypeEncoding.HARD_CALLS,
+        largest_partition=len(partition),
+    )
+    quote = plan.price(eigen="loco-cache")
+    tracemalloc.start()
+    try:
+        selection = filter_snp_stats(stats, filters)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    np.testing.assert_array_equal(selection.indices, partition)
+    assert _bytes(stats) + peak <= quote.selection_gb * 1e9

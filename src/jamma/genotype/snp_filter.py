@@ -133,9 +133,9 @@ def compute_snp_filter_mask(
         Tuple of (snp_mask, allele_freqs, mafs) where snp_mask is a
         boolean array indicating which SNPs pass all filters.
     """
-    miss_rates = miss_counts / n_samples
     allele_freqs = col_means / 2.0
     mafs = np.minimum(allele_freqs, 1.0 - allele_freqs)
+    miss_rates = miss_counts / n_samples
     is_polymorphic = col_vars > 0
     snp_mask = (mafs >= maf_threshold) & (miss_rates <= miss_threshold) & is_polymorphic
     return snp_mask, allele_freqs, mafs

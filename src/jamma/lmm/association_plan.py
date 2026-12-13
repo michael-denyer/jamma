@@ -244,8 +244,8 @@ class ExecutableAssociationPlan:
     def _selection_phase_gb(self) -> float:
         """Price the all-pass bound while the complete statistics are still live.
 
-        Four outputs, local and global offsets, allele frequencies and one
-        vector for masks also cover the earlier restriction and QC scratch.
+        Four outputs, validated partition, selected positions, allele frequencies
+        and a vector for masks also cover earlier restriction and QC scratch.
         HWE boxes three counts and a result per locus in bounded blocks.
         """
         population = self._population()

@@ -1,7 +1,7 @@
 # Reproducible linux/amd64 JAMMA image with MKL-backed ILP64 NumPy.
 # The build-capable stage compiles this checkout's native extensions; the
 # runtime stage remains slim and receives only /usr/local from the builder.
-FROM python:3.12.15-bookworm@sha256:14a4933e6cef421424f7a66d89a3f4eafcbd0d90e0a822251f298e05132dc735 AS build
+FROM python:3.12.16-bookworm@sha256:d1f53c761efb83cc3c238a8ee02e85384c7482f2b282fcbc817e5a38e3d55cd7 AS build
 
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /app

@@ -207,18 +207,26 @@ def warn_if_loco_family_exceeds_disk(
 
     Matrices stay staged until the family is complete, and the files they
     replace stay until then, so free space must cover the whole new family.
+    Each 2-D float64 array includes the 128-byte header written by np.save.
     """
     per_matrix = (
         _estimate_text_size(n_samples, n_samples)
         if legacy_text
-        else n_samples * n_samples * 8
+        else 128 + n_samples * n_samples * 8
     )
     needed = n_chromosomes * per_matrix
-    existing = next(p for p in (output_dir, *output_dir.parents) if p.exists())
-    try:
-        free = shutil.disk_usage(existing).free
-    except OSError as error:
-        logger.warning(f"Could not check disk space for {output_dir}: {error}")
+    output_dir = Path(output_dir)
+    for directory in (output_dir, *output_dir.parents):
+        try:
+            free = shutil.disk_usage(directory).free
+            break
+        except FileNotFoundError:
+            continue
+        except OSError as error:
+            logger.warning(f"Could not check disk space for {output_dir}: {error}")
+            return
+    else:
+        logger.warning(f"Could not find an existing directory for {output_dir}")
         return
     if free < needed:
         logger.warning(

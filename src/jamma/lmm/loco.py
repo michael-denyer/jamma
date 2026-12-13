@@ -272,30 +272,28 @@ def run_loco(run: LocoRun, output_path: Path | None) -> LmmRunResult:
                 "filtered. Check MAF/missingness thresholds."
             )
 
-        if writer is not None and show_progress:
+    if show_progress:
+        if writer is not None:
             logger.info(f"Wrote {writer.count:,} results to {output_path}")
 
-        if show_progress:
-            elapsed = time.perf_counter() - start_time
-            pve_str = f", pve={first_chr_pve:.6f}" if first_chr_pve is not None else ""
-            se_str = (
-                f", se(pve)={first_chr_pve_se:.6g}"
-                if first_chr_pve_se is not None
-                else ""
-            )
-            logger.info(
-                f"LOCO LMM Association completed in {elapsed:.2f}s{pve_str}{se_str}"
-            )
-
-        return LmmRunResult(
-            associations=all_results,
-            n_tested=len(all_results) if writer is None else writer.count,
-            pve=first_chr_pve,
-            pve_se=first_chr_pve_se,
-            timing=ChunkRunStats(
-                processed=total_processed,
-                rotation_s=total_rotation_s,
-                compute_s=total_compute_s,
-                result_write_s=total_write_s,
-            ),
+        elapsed = time.perf_counter() - start_time
+        pve_str = f", pve={first_chr_pve:.6f}" if first_chr_pve is not None else ""
+        se_str = (
+            f", se(pve)={first_chr_pve_se:.6g}" if first_chr_pve_se is not None else ""
         )
+        logger.info(
+            f"LOCO LMM Association completed in {elapsed:.2f}s{pve_str}{se_str}"
+        )
+
+    return LmmRunResult(
+        associations=all_results,
+        n_tested=len(all_results) if writer is None else writer.count,
+        pve=first_chr_pve,
+        pve_se=first_chr_pve_se,
+        timing=ChunkRunStats(
+            processed=total_processed,
+            rotation_s=total_rotation_s,
+            compute_s=total_compute_s,
+            result_write_s=total_write_s,
+        ),
+    )

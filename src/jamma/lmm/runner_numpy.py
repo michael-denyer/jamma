@@ -14,6 +14,7 @@ import gc
 import time
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, replace
+from itertools import starmap
 from pathlib import Path
 from typing import NamedTuple
 
@@ -65,6 +66,7 @@ from jamma.lmm.schema import (
     LmmRunResult,
     ModeSpec,
 )
+from jamma.utils.atomic_publish import staged_outputs
 
 
 @dataclass(frozen=True, slots=True)
@@ -223,24 +225,19 @@ def prepare_genotypes(
     )
 
 
-def _publish_empty(destination: AssocDestination, mode: ModeSpec) -> LmmRunResult:
-    """Give a file destination its header row when no SNP passed filtering."""
-    if isinstance(destination, Path):
-        with IncrementalAssocWriter(destination, mode):
-            pass
-    return LmmRunResult(associations=[], n_tested=0)
-
-
 def _chunk_sink(
     destination: AssocDestination,
     stack: contextlib.ExitStack,
     mode: ModeSpec,
     genotypes: PreparedGenotypes,
+    staged: dict[Path, Path],
 ) -> ChunkSink:
     if isinstance(destination, list):
         return make_result_list_sink(destination, mode, genotypes)
     if isinstance(destination, Path):
-        destination = stack.enter_context(IncrementalAssocWriter(destination, mode))
+        writer = IncrementalAssocWriter(staged[destination], mode)
+        writer.partial_path = destination.with_name(f"{destination.name}.partial")
+        destination = stack.enter_context(writer)
     return make_writer_sink(destination, genotypes)
 
 
@@ -249,6 +246,8 @@ def run_association(
     spec: LmmRunSpec,
     basis: RotatedBasis,
     runs: Sequence[PhenotypeRun],
+    *,
+    staged: dict[Path, Path] | None = None,
 ) -> GroupedLmmRunResult:
     """Run a bounded phenotype group through one genotype chunk stream.
 
@@ -269,21 +268,23 @@ def run_association(
 
     config = spec.config
     mode = MODE_SPECS[config.lmm_mode]
-    if genotypes.n_filtered == 0:
-        return GroupedLmmRunResult(
-            tuple(_publish_empty(run.destination, mode) for run in runs),
-            rotation_s=0.0,
-        )
-
-    fits = tuple(
-        fit_null(basis, run.phenotypes, config, compute_pve=spec.compute_pve)
-        for run in runs
-    )
     with contextlib.ExitStack() as stack:
-        jobs = tuple(
-            PhenotypeChunkJob(fit, _chunk_sink(run.destination, stack, mode, genotypes))
-            for fit, run in zip(fits, runs, strict=True)
+        if staged is None:
+            paths = [r.destination for r in runs if isinstance(r.destination, Path)]
+            staged = stack.enter_context(staged_outputs(paths))
+        sinks = tuple(
+            _chunk_sink(run.destination, stack, mode, genotypes, staged) for run in runs
         )
+        if genotypes.n_filtered == 0:
+            return GroupedLmmRunResult(
+                tuple(LmmRunResult(associations=[], n_tested=0) for _ in runs),
+                rotation_s=0.0,
+            )
+        fits = tuple(
+            fit_null(basis, run.phenotypes, config, compute_pve=spec.compute_pve)
+            for run in runs
+        )
+        jobs = tuple(starmap(PhenotypeChunkJob, zip(fits, sinks, strict=True)))
         grouped = run_lmm_chunk_source_numpy_group(
             genotypes=genotypes,
             basis=basis,
@@ -364,7 +365,10 @@ def run_single(
             f"miss<{config.miss_threshold}). No association tests to run. "
             f"Consider relaxing --maf or --miss thresholds."
         )
-        return _publish_empty(destination, MODE_SPECS[config.lmm_mode])
+        if isinstance(destination, Path):
+            with IncrementalAssocWriter(destination, MODE_SPECS[config.lmm_mode]):
+                pass
+        return LmmRunResult(associations=[], n_tested=0)
     t_stats_end = time.perf_counter()
 
     t_eigen_start = time.perf_counter()

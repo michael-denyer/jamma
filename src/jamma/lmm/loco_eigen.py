@@ -49,6 +49,7 @@ from jamma.lmm.eigen_plan import EigenDriverPlan
 from jamma.lmm.loco_config import LocoConfig, LocoRun
 from jamma.lmm.loco_workers import plan_loco_workers, solve_eigen_pairs
 from jamma.lmm.schema import LmmConfig
+from jamma.utils.atomic_publish import OutputBatch
 
 EigenPairs = Generator[tuple[str, np.ndarray, np.ndarray], None, None]
 """``(chr_name, eigenvalues, U)`` per chromosome, in the run's chromosome order."""
@@ -309,12 +310,13 @@ def _save_loco_kinship(
     *,
     loco: LocoConfig,
     show_progress: bool,
+    outputs: OutputBatch,
 ) -> None:
     """Write one chromosome's LOCO kinship before it is discarded."""
     kinship_path = loco.kinship_path(chr_name)
     try:
-        actual_path = write_kinship_matrix(
-            K_loco, kinship_path, legacy_text=loco.legacy_text
+        write_kinship_matrix(
+            K_loco, outputs.stage(kinship_path), legacy_text=loco.legacy_text
         )
     except OSError as e:
         raise OSError(
@@ -322,7 +324,7 @@ def _save_loco_kinship(
             f"to {kinship_path}: {e}"
         ) from e
     if show_progress:
-        logger.info(f"  Saved LOCO kinship to {actual_path}")
+        logger.info(f"  Staged LOCO kinship for {kinship_path}")
 
 
 def _write_loco_eigen(
@@ -451,7 +453,11 @@ def _computed_eigen_pairs(
         for chr_name, K_loco in loco_iter:
             if loco.kinship_output_dir is not None:
                 _save_loco_kinship(
-                    K_loco, chr_name, loco=loco, show_progress=show_progress
+                    K_loco,
+                    chr_name,
+                    loco=loco,
+                    show_progress=show_progress,
+                    outputs=outputs,
                 )
             if chr_name not in chromosomes:
                 continue
@@ -467,9 +473,12 @@ def _computed_eigen_pairs(
             )
             del K_loco
 
-    with closing(
-        solve_eigen_pairs(inputs(), decompose, workers=workers, n_threads=n_threads)
-    ) as pairs:
+    with (
+        OutputBatch() as outputs,
+        closing(
+            solve_eigen_pairs(inputs(), decompose, workers=workers, n_threads=n_threads)
+        ) as pairs,
+    ):
         for chr_name, eigenvalues, U in pairs:
             if cache_write is not None:
                 members[chr_name] = _write_loco_eigen(

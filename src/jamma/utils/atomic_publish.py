@@ -17,7 +17,9 @@ from __future__ import annotations
 
 import contextlib
 import os
+import shutil
 import uuid
+from collections.abc import Generator, Sequence
 from pathlib import Path
 from types import TracebackType
 
@@ -116,3 +118,83 @@ def unlink_quietly(path: str | Path) -> None:
     except OSError as e:
         with contextlib.suppress(Exception):
             logger.warning(f"Failed to clean up temp file {path}: {e}")
+
+
+class OutputBatch:
+    """Stage a file family and roll back handled failures during publication.
+
+    Each rename is atomic. A concurrent reader or crash can still observe
+    different generations across fixed filenames. A failed restoration
+    leaves its backup on disk and includes the location in the exception.
+    """
+
+    def __init__(self) -> None:
+        self._staged: dict[Path, Path] = {}
+
+    def __enter__(self) -> OutputBatch:
+        return self
+
+    def stage(self, path: Path) -> Path:
+        """Reserve a unique sibling while retaining the writer's suffix."""
+        if path in self._staged:
+            raise ValueError(f"Duplicate output path {path}")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if path.is_dir():
+            raise IsADirectoryError(path)
+        temp = publish_temp_path(path, suffix=path.suffix)
+        self._staged[path] = temp
+        return temp
+
+    def __exit__(self, exc_type, exc_val, exc_tb) -> None:
+        try:
+            if exc_type is None:
+                self._commit()
+        finally:
+            for temp in self._staged.values():
+                unlink_quietly(temp)
+
+    def _commit(self) -> None:
+        backups: dict[Path, Path] = {}
+        changed: list[Path] = []
+        try:
+            for target, temp in self._staged.items():
+                if not temp.is_file():
+                    raise FileNotFoundError(temp)
+                if target.is_dir():
+                    raise IsADirectoryError(target)
+                if target.exists() or target.is_symlink():
+                    backup = publish_temp_path(target)
+                    backups[target] = backup
+                    try:
+                        os.link(target, backup, follow_symlinks=False)
+                    except (OSError, NotImplementedError):
+                        shutil.copy2(target, backup, follow_symlinks=False)
+            for target, temp in self._staged.items():
+                temp.replace(target)
+                changed.append(target)
+        except BaseException as error:
+            for target in reversed(changed):
+                saved = backups.pop(target, None)
+                try:
+                    if saved is None:
+                        target.unlink(missing_ok=True)
+                    else:
+                        saved.replace(target)
+                except OSError as failure:
+                    error.add_note(
+                        f"Rollback failed for {target}, backup {saved}: {failure}"
+                    )
+            raise
+        finally:
+            for backup in backups.values():
+                unlink_quietly(backup)
+
+
+@contextlib.contextmanager
+def staged_outputs(paths: Sequence[Path]) -> Generator[dict[Path, Path]]:
+    """Stage a family before opening writers. Single files publish directly."""
+    if len(paths) <= 1:
+        yield {path: path for path in paths}
+        return
+    with OutputBatch() as batch:
+        yield {path: batch.stage(path) for path in paths}

@@ -16,6 +16,7 @@ import numpy as np
 from loguru import logger
 
 from jamma.io.matrix_writer import write_matrix_parallel
+from jamma.utils.atomic_publish import OutputBatch
 from jamma.utils.npy_cache import read_array_artifact, save_npy_atomic, sidecar_npy_path
 
 _SYMMETRY_RTOL = 1e-10
@@ -241,13 +242,13 @@ def write_loco_kinship_matrices(
     output_dir.mkdir(parents=True, exist_ok=True)
     written: list[Path] = []
 
-    for chr_name, K in loco_kinships:
-        target = loco_kinship_path(
-            output_dir, prefix, chr_name, legacy_text=legacy_text
-        )
-        if not legacy_text:
-            K = np.ascontiguousarray(K)
-        kinship_path = write_kinship_matrix(K, target, legacy_text=legacy_text)
-        written.append(kinship_path)
-
+    with OutputBatch() as outputs:
+        for chr_name, K in loco_kinships:
+            target = loco_kinship_path(
+                output_dir, prefix, chr_name, legacy_text=legacy_text
+            )
+            if not legacy_text:
+                K = np.ascontiguousarray(K)
+            write_kinship_matrix(K, outputs.stage(target), legacy_text=legacy_text)
+            written.append(target)
     return written

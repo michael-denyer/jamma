@@ -344,8 +344,14 @@ Tab-separated file. The first 7 columns are always present; stat columns depend 
 
 Following GEMMA, `logl_H1` is the REML likelihood calculated by the Wald test
 in mode 1 and the alternative-model MLE likelihood calculated by the LRT in
-modes 2 and 4. The validation reader also accepts mode-2 files without
-this diagnostic column.
+modes 2 and 4. The reference reader accepts legacy GEMMA layouts that
+omit this diagnostic column.
+
+Use `jamma.validation.load_assoc(path)` to read JAMMA results in file order,
+including every position when several variants share an rs label.
+`load_gemma_assoc(path)` enforces unique IDs for reference comparisons.
+Both accept `mode=` to check the input mode and `require_logl=True` to
+require the likelihood in modes 1, 2 and 4.
 
 ### Kinship Matrix
 
@@ -507,6 +513,18 @@ phenotypes. Each phenotype produces a separate output file with `.phenoN.` suffi
 (e.g., `result.pheno1.assoc.txt`, `result.pheno2.assoc.txt`). Single-phenotype runs
 produce output without the suffix (e.g., `result.assoc.txt`).
 
+JAMMA stages the association files for all requested phenotypes before
+replacing their final names. It also stages LOCO kinship matrices as a family.
+Allow disk space for the new files alongside the previous set. On a handled
+publication failure JAMMA restores previous files and removes new ones. If
+restoration fails, the error identifies the retained backup. An interrupt
+or memory error can leave a writer's completed rows in `.partial`.
+
+Each replacement is atomic. A concurrent reader or a crash during the
+sequence of replacements can expose a mixture of generations. Wait for a
+successful run before reading the family, and use separate output prefixes
+for concurrent runs.
+
 Samples with missing values (NA/-9) in any selected phenotype column are excluded from
 the analysis. The sample mask is the intersection across all phenotype columns,
 ensuring consistent results.
@@ -589,7 +607,7 @@ For multiple phenotypes, `result.phenotype_results` retains each column's output
 path, tested count, PVE, PVE standard error, and timing. The top-level PVE fields
 are `None`; the top-level timing sums the work across phenotypes. Genotype
 filtering and covariate preparation are shared across the common sample mask.
-Genotype chunks are still rotated separately for each phenotype.
+Each group of phenotypes shares genotype chunk rotations.
 
 ### Low-level API
 

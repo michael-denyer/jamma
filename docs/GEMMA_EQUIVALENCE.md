@@ -133,6 +133,15 @@ accuracy of `O(10^-13)`.
 ILP64 for large matrices (>46k x 46k). See
 [GEMMA_DIVERGENCES.md](GEMMA_DIVERGENCES.md#7-eigendecomposition-implementation).
 
+**Genotype rotation.** For a samples-by-variants block `G`, JAMMA stores
+`(U.T @ G).T` as `G.T @ U`, one row per variant. Row-major dosages use
+the DGEMM transpose flag. Native MKL ILP64 and Accelerate ILP64 can also
+use a contiguous transpose view of column-major dosages. These products
+are mathematically equivalent, but BLAS kernels can round them differently.
+Switching layouts changed association digests on OpenBLAS. JAMMA keeps
+row-major dosages on OpenBLAS and the NumPy fallback to preserve output
+bytes. See the [paired comparisons](PERFORMANCE.md#standard-wald-rotation-at-100000-samples-and-100000-variants).
+
 ---
 
 ## 4. REML Log-Likelihood

@@ -456,12 +456,21 @@ Eigendecomp dominates the increase: O(n^3) scaling from 90k->125k is ~2.1x (DSYE
 
 The NumPy backend includes an optional multi-source `_lmm_accel` C extension with OpenMP parallelism
 that replaces the Python loop over SNPs for Wald test computation. The extension uses a
-workspace API (pre-allocated per-thread buffers). The primary path (fused kernel) takes
-utg_t in (n_snps, n_samples) layout directly from DGEMM TRANSA, computing wx/xx/xy
-on-the-fly without a separate SoA Uab buffer. Without the C extension, every mode runs the
-generic full-Uab NumPy optimiser. Mean imputation of
-missing genotypes is done in-place on the chunk buffer (no copy), so the per-chunk memory
-footprint equals the rotation output buffer only.
+workspace API (pre-allocated per-thread buffers). The fused kernel consumes
+`G.T @ U` in (n_snps, n_samples) order. A column-major genotype block exposes
+`G.T` as a C-contiguous view. For a row-major block, BLAS transposes the input
+with its transpose flag. Both paths write directly to the rotation buffer.
+For precomputed eigenvectors supplied through Python, use an aligned,
+C-contiguous float64 matrix. The native binding can otherwise make a
+temporary copy of all of `U` on each call (80 GB at 100,000 samples).
+The kernel computes wx/xx/xy on demand without a separate Uab buffer. Without
+the C extension, every mode runs the generic full-Uab NumPy optimiser.
+
+Mean imputation changes a private dosage block in place. The block and its
+missing-value mask also take memory during preparation. A sequential run
+uses one rotation output buffer and a pipelined run uses two. The
+`rotation_s` field includes foreground reads, imputation and waits. Work
+hidden by overlap does not contribute to it.
 
 ### C Extension Scaling (LMM timing breakdown, 95k SNPs)
 
@@ -559,7 +568,7 @@ All three pipeline phases are dominated by BLAS/LAPACK calls. No Python-level op
 |-------|-----------|-------|
 | Eigendecomp (54%) | LAPACK dsyevd — O(n^3) | Single call, irreducible. 90k at 32 cores ~ 3,100s |
 | Kinship (25%) | vendor BLAS DSYRK (chunked) | Multi-threaded BLAS matrix multiply |
-| LMM Association (21%) | C extension + OpenMP (golden section per SNP) | Rotation is a single dgemm per chunk (utg_t, DGEMM TRANSA) |
+| LMM Association (21%) | C extension + OpenMP (golden section per SNP) | One DGEMM per chunk writes `G.T @ U` into the rotation buffer |
 
 ### What v1.4 Did Not Change
 

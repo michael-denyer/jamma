@@ -555,6 +555,45 @@ def test_plan_association_sizes_against_the_real_chunk(monkeypatch):
 
 
 @requires_c
+@requires_c
+@pytest.mark.parametrize("available_gb", [500, 200, 195])
+def test_wald_batch_preflight_prices_both_blocks_and_all_five_outputs(
+    monkeypatch, available_gb
+):
+    """Price the 100k batch through the real planner, including RAM headroom."""
+    use_fake_psutil(monkeypatch, available=available_gb * 1e9)
+    n = 100_000
+    plan = plan_association(
+        n, n, n_cvt=6, backend="numpy", genotype_encoding=GenotypeEncoding.HARD_CALLS
+    )
+    quote = plan.price(eigen=None)
+    width = quote.compute_chunk_size
+    assert plan.dispatch is DispatchPath.FUSED
+    assert plan.conservative_chunks.n_buffers == 1
+    assert quote.association_gb == pytest.approx(
+        2 * array_gb(n, n)
+        + 2 * array_gb(n, width)
+        + array_gb(5, width)
+        + array_gb(4, n)
+        + plan.workspace.fixed_bytes / 1e9
+    )
+    assert memory.admits(quote.association_gb, available_gb=available_gb)
+    if available_gb == 500:
+        assert width == 49_997
+    else:
+        assert width < 49_997
+        assert not memory.admits(
+            quote.association_gb + array_gb(2 * n + 5, 1), available_gb=available_gb
+        )
+    if available_gb == 195:
+        assert quote.total_peak_gb == quote.statistics_gb > quote.association_gb
+        with pytest.raises(MemoryError):
+            plan.require(quote, available_gb=available_gb, operation="Wald")
+    else:
+        assert quote.total_peak_gb == quote.association_gb
+        plan.require(quote, available_gb=available_gb, operation="Wald")
+
+
 def test_plan_association_mem_budget_narrows_the_chunk(monkeypatch):
     """--mem-budget must narrow the chunk plan_association prices.
 

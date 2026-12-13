@@ -24,6 +24,7 @@ import pytest
 
 from jamma.lmm.chunk_sizing import LmmChunkPlan
 from jamma.lmm.dispatch import DispatchPath
+from jamma.lmm.schema import get_spec
 
 pytestmark = pytest.mark.tier0
 
@@ -111,6 +112,34 @@ def test_chunk_plan_spot_rows(n_samples, n_snps, dispatch, budget, blas, expecte
         n_samples, n_snps, 1, dispatch, budget_bytes=budget, blas_controllable=blas
     )
     assert tuple(_row(plan)) == expected
+
+
+@pytest.mark.parametrize("controllable", [True, False])
+@pytest.mark.parametrize(
+    "budget, width, count",
+    [
+        (40_000_000_000, 49_997, 3),
+        (40_001_999_999, 49_999, 3),
+        (40_002_000_000, 50_000, 2),
+    ],
+)
+def test_wald_chunk_limit_includes_output_bytes_at_two_chunk_boundary(
+    controllable, budget, width, count
+):
+    """Five float64 Wald outputs put two 50k rotations just over the auto cap."""
+    output_bytes = get_spec(1).output_bytes_per_snp
+    plan = LmmChunkPlan.plan(
+        100_000,
+        100_000,
+        6,
+        DispatchPath.FUSED,
+        budget_bytes=budget,
+        output_bytes_per_snp=output_bytes,
+        blas_controllable=controllable,
+    )
+    assert plan == LmmChunkPlan(width, count, False)
+    per_snp = 100_000 * 8 + output_bytes
+    assert width * per_snp <= budget < (width + 1) * per_snp
 
 
 def test_narrow_only_decreases_width_and_only_switches_pipelining_off() -> None:

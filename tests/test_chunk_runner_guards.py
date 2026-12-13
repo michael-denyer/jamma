@@ -14,6 +14,7 @@ import psutil
 import pytest
 from loguru import logger
 
+from jamma import jlinalg
 from jamma.genotype.snp_stats import SnpSelection
 from jamma.genotype.variants import SnpMeta
 from jamma.lmm import accel
@@ -171,6 +172,44 @@ def _run_kwargs(**overrides):
     }
     base.update(overrides)
     return base
+
+
+@pytest.mark.parametrize("order", ["C", "F"])
+def test_rotation_passes_contiguous_views_and_reuses_its_output(monkeypatch, order):
+    """The native binding would copy a strided G or U, even with correct results."""
+    basis = _basis(4)
+    rng = np.random.default_rng(23)
+    raw = [
+        RawLmmChunk(rng.random((4, 3)).copy(order=order), 0, 3),
+        RawLmmChunk(rng.random((4, 2)).copy(order=order), 3, 5),
+    ]
+    genotypes = replace(
+        _prepared_genotypes(4, 5), chunk_factory=lambda width: iter(raw)
+    )
+    outputs = []
+    dgemm = jlinalg.dgemm
+
+    def observe(a, b, *args, **kwargs):
+        chunk = raw[len(outputs)].genotypes
+        assert a.flags.c_contiguous
+        assert np.shares_memory(a, chunk)
+        assert b.flags.c_contiguous
+        assert np.shares_memory(b, basis.U)
+        result = dgemm(a, b, *args, **kwargs)
+        assert result is kwargs["out"]
+        assert result.shape == chunk.T.shape
+        outputs.append(result)
+        return result
+
+    # allow-patch: observe the operands passed to the real native or NumPy DGEMM
+    monkeypatch.setattr(jlinalg, "dgemm", observe)
+    run_lmm_chunk_source_numpy_group(
+        **_run_kwargs(
+            genotypes=genotypes, basis=basis, chunks=LmmChunkPlan(3, 2, False)
+        )
+    )
+    assert len(outputs) == 2
+    assert np.shares_memory(*outputs)
 
 
 def test_shared_chunk_entry_resets_the_p_yy_warning():

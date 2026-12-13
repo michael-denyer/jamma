@@ -55,9 +55,8 @@ def chunk_budget_bytes(mem_budget_gb: float | None, *, available_bytes: int) -> 
 def _bytes_per_snp(n_samples: int, n_cvt: int, dispatch: DispatchPath) -> int:
     """Live float64 bytes one SNP occupies on *dispatch*'s buffers.
 
-    The floor of one row is ``utg_t`` itself, which a native path materialises
-    nothing beyond: ``jlinalg.dgemm(chunk, U, transa="T")`` writes it
-    C-contiguous, one column per SNP.
+    The native path needs only ``utg_t``. The rotation writes ``G.T @ U``
+    directly to this C-contiguous buffer, one row per SNP.
     """
     return 8 * n_samples * max(1, dispatch.varying_rows(n_cvt))
 

@@ -291,6 +291,9 @@ class _ChunkEngine:
     def prepare(self) -> _PreparedLmmChunk | None:
         """Pull the next raw chunk, impute it, rotate it, and shape it for the kernel.
 
+        Native jlinalg converts operands to C order. Pass the C-contiguous
+        view of the dosages and let BLAS transpose only row-major input.
+
         Returns None once the source is exhausted. Runs on the background thread
         during a pipelined run, so it touches only its own buffers and counters.
         """
@@ -317,7 +320,10 @@ class _ChunkEngine:
         )
 
         utg_out = self.utg_bufs[buf_idx][:actual_len, :]
-        utg_t = jlinalg.dgemm(raw.genotypes, self.U, transa="T", out=utg_out)
+        if raw.genotypes.flags.f_contiguous:
+            utg_t = jlinalg.dgemm(raw.genotypes.T, self.U, out=utg_out)
+        else:
+            utg_t = jlinalg.dgemm(raw.genotypes, self.U, transa="T", out=utg_out)
 
         return _PreparedLmmChunk(utg_t, chunk_range)
 

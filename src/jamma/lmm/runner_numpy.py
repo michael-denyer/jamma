@@ -150,7 +150,7 @@ class PhenotypeRun:
 
 
 class GroupedLmmRunResult(NamedTuple):
-    """Phenotype results plus the measured shared genotype rotation time."""
+    """Phenotype results plus the group's foreground chunk preparation and wait."""
 
     results: tuple[LmmRunResult, ...]
     rotation_s: float
@@ -212,9 +212,7 @@ def prepare_genotypes(
 
     def _iter_chunks(selection: SnpSelection, chunk_size: int) -> Iterator[RawLmmChunk]:
         for block in dataset.blocks(chunk_size, columns=selection.indices):
-            yield RawLmmChunk(
-                np.ascontiguousarray(block.dosages(rows)), block.start, block.end
-            )
+            yield RawLmmChunk(block.dosages(rows), block.start, block.end)
 
     return bind_prepared_genotypes(
         snp_meta=dataset.variants,
@@ -337,7 +335,7 @@ def run_single(
             filters the current partition directly from these shared arrays.
 
     Returns:
-        LmmRunResult whose timing carries the whole genotype rotation time.
+        LmmRunResult whose timing includes foreground chunk preparation and wait.
     """
     config = spec.config
     labels = spec.labels
@@ -408,7 +406,7 @@ def run_single(
         logger.info("Timing breakdown:")
         logger.info(f"  SNP statistics:      {t_stats:.2f}s")
         logger.info(f"  Setup (eigen+null):  {t_eigen:.2f}s")
-        logger.info(f"  UT@G rotation:       {timing.rotation_s:.2f}s")
+        logger.info(f"  Chunk prep and wait: {timing.rotation_s:.2f}s")
         logger.info(f"  NumPy compute:       {timing.compute_s:.2f}s")
         logger.info(f"  Result write:        {timing.result_write_s:.2f}s")
         logger.info("  ----")

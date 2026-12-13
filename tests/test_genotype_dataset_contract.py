@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import hashlib
 import tracemalloc
+from collections.abc import Generator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -24,9 +26,12 @@ from jamma.genotype.dataset import (
     GenotypeEncoding,
     SampleTable,
 )
+from jamma.genotype.snp_stats import SnpFilterSpec
 from jamma.genotype.variants import SnpMeta
 from jamma.io.plink import validate_genotype_values
 from jamma.jlinalg import compute_snp_stats_chunk
+from jamma.lmm.genotype_source import SampleBasis
+from jamma.lmm.runner_numpy import prepare_genotypes
 from tests.bgen_files import one_hot_bgen_from_plink
 from tests.fixture_paths import LOCO, SYNTHETIC
 from tests.support import require_fixture, requires_c
@@ -291,6 +296,67 @@ def _numbered_variants(m: int) -> SnpMeta:
     )
 
 
+def test_column_major_chunks_keep_a_contiguous_transpose_after_filtering():
+    """Rotation can use the transpose directly, even across gaps in the SNP list."""
+    rng = np.random.default_rng(64)
+    matrix = np.asfortranarray(rng.integers(3, size=(60, 12)), dtype=np.float32)
+    matrix[4, 7] = np.nan
+    matrix.flags.writeable = False
+    columns = np.array([1, 2, 3, 5, 7, 9, 11])
+    prepared = prepare_genotypes(
+        GenotypeDataset.from_matrix(matrix, _numbered_variants(12)),
+        SampleBasis(np.arange(60), 60),
+        SnpFilterSpec(maf_threshold=0.0, miss_threshold=1.0, restrict_indices=columns),
+    )
+
+    chunks = list(prepared.chunks(3))
+    assert [block.filtered_range.length for block in chunks] == [3, 3, 1]
+    for block in chunks:
+        assert block.genotypes.T.flags.c_contiguous
+        assert block.genotypes.flags.writeable
+        assert not np.shares_memory(block.genotypes, matrix)
+    np.testing.assert_array_equal(
+        np.concatenate([block.genotypes for block in chunks], axis=1),
+        matrix[:, columns],
+    )
+
+
+@contextmanager
+def _trace_allocations() -> Generator[None, None, None]:
+    tracing = tracemalloc.is_tracing()
+    if not tracing:
+        tracemalloc.start()
+    try:
+        yield
+    finally:
+        if not tracing:
+            tracemalloc.stop()
+
+
+@pytest.mark.parametrize("order", ["C", "F"])
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_consecutive_dosages_allocate_only_the_writable_chunk(order, dtype):
+    """A contiguous run can be copied and widened without a second gather."""
+    n, width = 1_000, 256
+    source = np.ones((n, width + 2), dtype=dtype, order=order)
+    source[1, 1] = np.nan
+    source[:, [0, -1]] = 2
+    source.flags.writeable = False
+    dataset = GenotypeDataset.from_matrix(source, _numbered_variants(width + 2))
+    blocks = dataset.blocks(width, columns=np.arange(1, width + 1))
+    with _trace_allocations():
+        tracemalloc.reset_peak()
+        before = tracemalloc.get_traced_memory()[0]
+        chunk = next(blocks).dosages()
+        peak = tracemalloc.get_traced_memory()[1] - before
+    assert chunk.nbytes <= peak < chunk.nbytes * 1.25
+    assert chunk.dtype == np.float64
+    assert not np.shares_memory(source, chunk)
+    np.testing.assert_array_equal(chunk, source[:, 1:-1])
+    chunk[1, 0] = 1
+    assert np.isnan(source[1, 1])
+
+
 @pytest.mark.parametrize("progress", [None, "Reading genotypes"])
 def test_a_spent_block_retains_nothing_behind_its_dosages(progress):
     """Neither the stream nor its progress bar keeps the read block alive."""
@@ -299,15 +365,12 @@ def test_a_spent_block_retains_nothing_behind_its_dosages(progress):
         np.ones((n, m), dtype=np.float32), _numbered_variants(m)
     )
     jamma_source = tracemalloc.Filter(True, str(Path(jamma.__file__).parent / "*"))
-    tracemalloc.start()
-    try:
+    with _trace_allocations():
         blocks = dataset.blocks(m, progress=progress)
         values = next(blocks).dosages(np.arange(0, n, 2))
         snapshot = tracemalloc.take_snapshot().filter_traces([jamma_source])
         retained = sum(trace.size for trace in snapshot.traces)
         del blocks
-    finally:
-        tracemalloc.stop()
     assert retained < values.nbytes + 100_000
 
 

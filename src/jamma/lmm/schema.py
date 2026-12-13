@@ -39,13 +39,14 @@ class ChunkRunStats:
     """What the chunk runner did and how long each stage took.
 
     Returned once per phenotype by ``run_lmm_chunk_source_numpy_group``, which
-    reports the shared rotation time separately; ``run_single`` folds it into
+    reports shared chunk preparation and wait separately. ``run_single`` folds it into
     ``rotation_s`` on ``LmmRunResult.timing``. Zero everywhere when no SNP
     passed filtering.
 
     Attributes:
         processed: SNPs the chunk loop handed to the result sink.
-        rotation_s: Total UT@G rotation time (seconds).
+        rotation_s: Foreground chunk preparation and wait time (seconds).
+            Includes reads and imputation, excludes work hidden by overlap.
         compute_s: Total NumPy/C compute time (seconds).
         result_write_s: Total result write time (seconds).
     """

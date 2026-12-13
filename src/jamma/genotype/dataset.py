@@ -311,7 +311,11 @@ class _GenotypeReader(Protocol):
 
 
 class _MatrixReader:
-    """An in-memory HARD_CALLS matrix behind the ``_GenotypeReader`` strategy."""
+    """Read in-memory hard calls into blocks that imputation can safely mutate.
+
+    Copy a consecutive slice directly to float64. For sparse columns,
+    advanced indexing already makes a private copy, which may need widening.
+    """
 
     def __init__(self, genotypes: np.ndarray) -> None:
         self._genotypes = genotypes
@@ -328,10 +332,15 @@ class _MatrixReader:
             selected = columns[start : start + block_size]
             if stats_only:
                 yield self._genotypes[:, selected]
-            else:
+                continue
+
+            first, last = int(selected[0]), int(selected[-1])
+            if last - first + 1 == len(selected):
                 yield np.array(
-                    self._genotypes[:, selected], dtype=np.float64, order="C"
+                    self._genotypes[:, first : last + 1], dtype=np.float64, copy=True
                 )
+            else:
+                yield np.asarray(self._genotypes[:, selected], dtype=np.float64)
 
     def fingerprint(self) -> dict[str, str]:
         raise ValueError("an in-memory genotype matrix has no file fingerprint")

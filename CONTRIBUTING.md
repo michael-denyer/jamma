@@ -135,6 +135,23 @@ prek run --all-files       # All hooks
    - **Summary**: What changed and why
    - **Test plan**: How to verify the changes
 
+### Submit PR text with the local Databricks check
+
+Use the PR wrapper to check titles and descriptions before sending them to
+GitHub. Benchmark timings, memory use, and synthetic workload dimensions can
+go in the description. The local check blocks common Databricks workspace URLs,
+private storage paths, and Databricks access tokens. When it blocks a draft,
+the error gives the category without displaying the matching text.
+
+```bash
+python3 scripts/gh_pr.py create --title "Summarize the change" --body-file pr.md
+python3 scripts/gh_pr.py edit 123 --body-file pr.md
+```
+
+Use `--body-file -` to read Markdown from standard input. For a title-only
+edit, pass `--title` with the PR number. Changes made directly on GitHub bypass
+the local check.
+
 ## Architecture
 
 See [docs/CODEMAP.md](docs/CODEMAP.md) for the project architecture, module responsibilities, and data flow diagrams.

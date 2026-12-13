@@ -1,0 +1,10 @@
+# Use a local-only config so a fresh prek cache needs no network access.
+repos:
+  - repo: local
+    hooks:
+      - id: check-pr-metadata
+        name: Check PR text for private Databricks details
+        entry: python3 scripts/gh_pr.py check
+        language: system
+        stages: [manual]
+        always_run: true

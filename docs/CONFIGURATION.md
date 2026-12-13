@@ -345,7 +345,12 @@ uv run python scripts/compare_fingerprints.py /tmp/base.txt /tmp/head.txt
 
 `run-fingerprint.sh` runs `tests/lmm_accel/` under the recorder plugin with `-n0`
 and fixes `--randomly-seed=1234` and `--hypothesis-seed=1234` for both builds.
-This keeps test order and generated BGEN inputs reproducible.
+The seeds make test order and a local rerun of one tree reproducible. In CI,
+Hypothesis loads its `ci` profile, which derandomizes each test and takes
+precedence over the seed. Hypothesis also draws literals from the loaded
+source, so base and head can generate different BGEN decode cases. Those
+`decode_bgen_probabilities_c` records appear on one side only and are not
+compared.
 Dictionary results produce one key per exact field name. This
 means an added or removed result field is reported as a coverage change, while
 every field shared by both sides remains subject to the byte-exact gate. Keys

@@ -28,6 +28,7 @@ from jamma.core.threading import (
 )
 from jamma.genotype.snp_stats import SnpStats
 from jamma.kinship import compute_loco_kinship_streaming, write_kinship_matrix
+from jamma.kinship.io import warn_if_loco_family_exceeds_disk
 from jamma.kinship.loco import LocoRetainedSet, loco_retained_set
 from jamma.lmm.association_plan import DEFAULT_STATS_CHUNK, ExecutableAssociationPlan
 from jamma.lmm.eigen import (
@@ -195,6 +196,13 @@ def eigen_pairs_for(
         )
     logger.info(workers.describe())
     kinship_is_analysed = run.execution.resolved_kinship.n_samples == len(rows)
+    if loco.kinship_output_dir is not None:
+        warn_if_loco_family_exceeds_disk(
+            loco.kinship_output_dir,
+            n_samples=execution.resolved_kinship.n_samples,
+            n_chromosomes=len(all_chromosomes),
+            legacy_text=loco.legacy_text,
+        )
     stream = compute_loco_kinship_streaming(
         run.dataset,
         chunk_size=DEFAULT_STATS_CHUNK,

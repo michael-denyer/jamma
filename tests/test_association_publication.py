@@ -151,3 +151,49 @@ def test_later_group_failure_preserves_earlier_output(tmp_path, monkeypatch):
     for path in _paths(tmp_path):
         assert path.read_bytes() == b"original"
     assert not list(tmp_path.glob(".*tmp*"))
+
+
+@pytest.mark.parametrize("entry", ["gk-loco", "lmm-loco"])
+def test_short_disk_is_reported_before_a_loco_family_is_staged(
+    tmp_path, monkeypatch, entry
+):
+    import shutil
+
+    from loguru import logger
+
+    from jamma.genotype.dataset import GenotypeDataset
+    from jamma.lmm.loco import LocoConfig, run_lmm_loco
+    from jamma.lmm.schema import LmmConfig
+    from jamma.pipeline import PipelineConfig
+    from jamma.pipeline_kinship import compute_kinship
+
+    require_fixture(LOCO.bed, LOCO.bim, LOCO.fam)
+    usage = shutil.disk_usage(tmp_path)
+    monkeypatch.setattr(
+        shutil, "disk_usage", lambda path: type(usage)(usage.total, usage.total, 1)
+    )
+    messages: list[str] = []
+    sink = logger.add(messages.append, level="WARNING", format="{message}")
+    try:
+        if entry == "gk-loco":
+            config = PipelineConfig(
+                bfile=LOCO.bfile,
+                output_dir=tmp_path,
+                loco=True,
+                check_memory=False,
+                show_progress=False,
+                no_telemetry=True,
+            )
+            compute_kinship(config, 1)
+        else:
+            run_lmm_loco(
+                GenotypeDataset.open_plink(LOCO.bfile),
+                read_fam_phenotypes(LOCO.fam),
+                config=LmmConfig(check_memory=False, show_progress=False),
+                loco=LocoConfig(kinship_output_dir=tmp_path),
+            )
+    finally:
+        logger.remove(sink)
+    shortfalls = [m for m in messages if "Low disk space for LOCO kinship" in m]
+    assert len(shortfalls) == 1
+    assert "3 matrices" in shortfalls[0]

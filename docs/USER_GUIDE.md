@@ -525,10 +525,19 @@ produce output without the suffix (e.g., `result.assoc.txt`).
 
 JAMMA stages the association files for all requested phenotypes before
 replacing their final names. It also stages LOCO kinship matrices as a family.
-Allow disk space for the new files alongside the previous set. On a handled
-publication failure JAMMA restores previous files and removes new ones. If
-restoration fails, the error identifies the retained backup. An interrupt
-or memory error can leave a writer's completed rows in `.partial`.
+Publication is all or nothing. If any phenotype or chromosome fails, or the
+run is interrupted, JAMMA keeps the previous files and discards the new ones,
+because a later run cannot resume from them. If restoration fails or is
+itself interrupted, the error or a warning names the retained backup. An
+interrupt or memory error can leave a writer's completed rows in `.partial`.
+
+Allow disk space for the new files alongside the previous set. A LOCO run
+that saves kinship warns before computing when the output directory has less
+free space than the family needs. Where the filesystem has no hard links,
+JAMMA moves each previous file aside just before its replacement instead of
+copying it. A run that is killed outright, for example by the out-of-memory
+killer, leaves hidden `.tmp` files beside its outputs. The next run into the
+same directory names them in a warning. JAMMA never reads or deletes them.
 
 Each replacement is atomic. A concurrent reader or a crash during the
 sequence of replacements can expose a mixture of generations. Wait for a

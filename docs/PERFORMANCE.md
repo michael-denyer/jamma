@@ -44,14 +44,17 @@ All 100,000 rows passed comparison.
 
 The initial 1,410- and 5,000-sample MKL controls had faster reads but
 slower scans. A second E64 compared integrated master `1446182d` and
-`ece0178e` in six alternating ACCA and CAAC blocks per shape. Median
-paired wall time rose 1.45% at 1,410 samples (range −12.61% to +10.13%)
-and fell 10.52% at 5,000. At 12,000 samples it fell 9.73% with automatic
-sizing and 4.78% with a 1,997-variant cap. The smallest case is inconclusive.
+`ece0178e` in six alternating ACCA and CAAC blocks per shape. With
+automatic sizing, all six blocks favored C at 5,000 and 12,000 samples,
+with median wall-time reductions of 10.52% and 9.73%. Two comparisons
+were inconclusive because the changes varied in sign. At 1,410 samples
+the median was +1.45% (range −12.61% to +10.13%). At 12,000 samples with
+a 1,997-variant cap it was −4.78% (range −18.79% to +13.91%).
 
 On an 18-core M5 Pro, paired CLI runs of `1446182d` and `91c28cad`
 produced identical files within each operation. Median changes ranged
 from −0.42% to +0.30% across batch, streaming, full GWAS and LOCO.
+All six CLI timing comparisons were inconclusive across blocks.
 On a separate 12,000 × 4,000 Accelerate control capped at 1,997 SNPs,
 combining the layout and balancing changes was slower than A in all
 four pairs. OpenBLAS and NumPy fallback keep row-major dosages because
@@ -568,9 +571,12 @@ temporary copy of all of `U` on each call (80 GB at 100,000 samples).
 The kernel computes wx/xx/xy on demand without a separate Uab buffer. Without
 the C extension, every mode runs the generic full-Uab NumPy optimiser.
 
-Mean imputation changes a private dosage block in place. The block and its
-missing-value mask also take memory during preparation. A sequential run
-uses one rotation output buffer and a pipelined run uses two. The
+Mean imputation changes a private dosage block in place. A sequential run
+uses one rotation output buffer and a pipelined run uses two. For Python
+callers with a resident float64 genotype matrix, allow extra memory beyond
+the batch estimate. It omits the temporary missing-value mask (one byte
+per entry in the dosage block). Selecting sample rows can also briefly
+hold both the original block and the selected copy. The
 `rotation_s` field includes foreground reads, imputation and waits. Work
 hidden by overlap does not contribute to it.
 

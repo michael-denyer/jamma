@@ -437,11 +437,12 @@ def test_imputation_applies_on_missing_data():
 @pytest.mark.parametrize("use_c", [pytest.param(True, marks=requires_c), False])
 @pytest.mark.parametrize("layout", ["column-major", "strided"])
 def test_readonly_wald_matches_row_major_after_filtering(layout, use_c, request):
-    """A nonsymmetric basis distinguishes G.T @ U from either wrong transpose."""
+    """Split the row-major reference at the filtered SNP to avoid a sparse gather."""
     if not use_c:
         request.getfixturevalue("no_c_kernels")
     G, y, K, info = make_runner_synthetic_data(n_samples=80, n_snps=24)
-    G[:, 17] = 0
+    filtered_index = 17
+    G[:, filtered_index] = 0
     G[[2, 3, 5], [0, 12, 23]] = np.nan
     values, vectors = np.linalg.eigh(K)
 
@@ -457,7 +458,7 @@ def test_readonly_wald_matches_row_major_after_filtering(layout, use_c, request)
             config=LmmConfig(show_progress=False),
         )
 
-    expected = run(G.copy(order="C"), 24)
+    expected = run(G.copy(order="C"), filtered_index)
     if layout == "strided":
         backing = np.full((160, 48), -1, dtype=np.float32)
         source = backing[1::2, ::2]
@@ -468,7 +469,7 @@ def test_readonly_wald_matches_row_major_after_filtering(layout, use_c, request)
     source.flags.writeable = False
     actual = run(source, 11)
     assert [row.rs for row in actual.associations] == [
-        snp["rs"] for i, snp in enumerate(info) if i != 17
+        snp["rs"] for i, snp in enumerate(info) if i != filtered_index
     ]
     assert compare_assoc_results(actual.associations, expected.associations).passed
     assert actual.pve == expected.pve

@@ -1,28 +1,99 @@
 # Performance Summary
 
-## Aligned process benchmarks, 2026-12-12
+## Restricted LOCO at scale
+
+Testing chromosome 1 on **100,000 samples × 100,000 variants** took
+**31 min 15 s less wall time** and **240.0 GB less peak memory** in the
+optimized run. Both runs read all 100,000 variants for kinship and tested
+the same 4,546 SNPs. The association files matched byte for byte. PVE and
+its standard error also matched exactly.
+
+| Measure | Archived 8.3.1 | Optimized `4be05cf6` |
+|---|---:|---:|
+| Wall time | 5,643.462 s | 3,768.293 s |
+| Peak RSS | 561.104 GB | 321.110 GB |
+| Kinship passes | 6 | 1 |
+| Chromosome matrices | 22 | 1 |
+| Extra BED reads after the test | 13 (81,816 columns) | 0 |
+| First pass | 575.18 s | 461.29 s |
+| One DSYEVD solve | 3,418.87 s | 3,189.88 s |
+| Wall time outside DSYEVD | 2,224.59 s | 578.41 s |
+
+Each run timed one `jamma.gwas` Wald scan including output on a separate
+Azure Databricks `Standard_E96ds_v6` node with 48 physical cores and
+MKL-ILP64. The synthetic PLINK files and covariates had identical SHA-256
+hashes. The optimized run used the 8.3.2 Linux wheel with the two changed
+Python modules. The submitted source differed from `4be05cf6` only in
+comments. Setup and data generation were outside the timer.
+
+Wall time fell 33.2% and peak RSS fell 42.8%. The unchanged solver also
+ran 229 s faster. With one run per build and different base releases,
+the total difference cannot be attributed to chromosome selection alone.
+Time outside the solve fell by 27 min 26 s. The paired checks below isolate
+the change against 8.3.2 on smaller inputs.
+
+[Run settings, input and output hashes, timings and BED reads](benchmarks/2026-12-13-loco-100k.json)
+
+## Paired LOCO checks, 2026-12-12
+
+Testing chromosome 1 on a 22-chromosome PLINK dataset took **one kinship
+pass instead of six**. Both revisions read all 100,000 SNPs for kinship and
+4,546 SNPs for association. At `299afb80`, five later passes read another
+81,816 columns in 13 requests. At `4be05cf6`, the only accumulators were
+the genome-wide sum and chromosome 1's contribution. The number of symmetric
+rank-k updates fell from 41 to 11. Both runs solved one eigenproblem.
+
+The synthetic input had 1,000 samples, 100,000 SNPs and five covariates
+plus an intercept. A 0.49 GB planning budget fit four chromosomes per
+batch on this host. With the default budget all 22 fit in one pass.
+The mouse runs used mouse_hs1940 and the default budget.
+
+| Association tests | Budget | 8.3.2 median | New median | Paired time change |
+|---|---|---:|---:|---:|
+| Synthetic, chromosome 1 | 0.49 GB | 1.355 s | 0.874 s | −36.8% |
+| Synthetic, chromosome 1 | Default | 1.222 s | 0.862 s | −29.0% |
+| Synthetic, one SNP on chromosome 22 | 0.49 GB | 1.055 s | 0.608 s | −42.7% |
+| Synthetic, all chromosomes | 0.49 GB | 7.500 s | 7.400 s | −0.3% |
+| Mouse, chromosome 5 | Default | 0.531 s | 0.346 s | −33.4% |
+| Mouse, all chromosomes | Default | 3.380 s | 3.596 s | +2.7% |
+
+Each row covers 12 pairs of fresh processes on an 18-core M5 Pro with
+Accelerate-ILP64 and one LOCO worker. The order alternated within each
+workload. Times cover `jamma.gwas` including output. The last column is the
+median percentage change within pairs. Every restricted output matched
+the corresponding unrestricted rows byte for byte. PVE and its standard
+error matched across revisions for each workload.
+
+The unrestricted mouse repeat used 24 pairs. The median change was +1.3%
+for the full run and +1.0% for kinship alone. All 19 matrices and five
+statistics arrays matched exactly.
+
+[Paired timings, output hashes and work counts](benchmarks/2026-12-12-restricted-loco.json)
+
+## Aligned process benchmarks, 2026-12-13
 
 The [README table](../README.md#performance) reports the fastest of three
-fresh processes for each operation and backend at `e0b4e88d`. The two
+fresh processes for each operation and backend at `4be05cf6`. The two
 benchmark scripts ran sequentially on mouse_hs1940. All 78 standard
 workflows and nine LOCO runs passed output comparison. Each LOCO run
 tested 10,768 SNPs exactly once. JAMMA used one LOCO worker.
 
-System load varied over the measurement period. Compare revisions using the
-interleaved runs below. The table here shows the range in seconds for each
-native JAMMA path, including process startup, reads and writes.
+The one-minute system load average rose from 3.45 to 47.01 during the runs.
+Use the paired measurements above to compare revisions. These ranges in
+seconds include process startup, reads and writes.
 
 | Operation | NumPy+C (s) | NumPy+C streaming (s) |
 |---|---:|---:|
-| Kinship, text | 0.478–0.527 | — |
-| Kinship, binary | 0.389–0.460 | — |
-| Wald | 0.762–1.113 | 0.940–1.373 |
-| All tests | 0.711–1.523 | 0.817–1.245 |
-| Full GWAS Wald | 0.994–1.164 | 0.977–1.090 |
-| Wald with four covariates | 1.786–3.872 | 1.641–1.884 |
-| LOCO Wald | 3.297–4.129 | — |
+| Kinship, text | 0.379–0.419 | — |
+| Kinship, binary | 0.375–0.446 | — |
+| Wald | 0.522–0.591 | 0.563–0.580 |
+| All tests | 0.625–0.718 | 0.644–0.782 |
+| Full GWAS Wald | 0.617–0.655 | 0.654–0.687 |
+| Wald with four covariates | 1.246–3.263 | 1.301–3.223 |
+| LOCO Wald | 3.998–6.357 | — |
 
-[Raw repetitions, environment and commands](benchmarks/2026-12-12-aligned.json)
+[Raw repetitions, environment and commands](benchmarks/2026-12-13-aligned.json)
+and [previous measurements at e0b4e88d](benchmarks/2026-12-12-aligned.json).
 
 ## Fewer genotype reads, 2026-12-12
 

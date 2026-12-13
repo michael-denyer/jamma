@@ -110,7 +110,8 @@ class IncrementalAssocWriter:
     published onto ``path`` only when the context exits cleanly. An ordinary
     exception discards them. An interrupt or an out-of-memory keeps what was
     written at ``partial_path``, beside the destination, cut back to the last
-    complete row.
+    complete row. If truncation or close fails during an interrupt, the
+    uncertain file remains at its temporary name for inspection.
 
     Any failure while writing poisons the writer: later writes raise, and a
     clean exit raises instead of publishing, so a caller that swallows the
@@ -141,6 +142,10 @@ class IncrementalAssocWriter:
     def __enter__(self) -> IncrementalAssocWriter:
         """Open the temp file and write the header."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._count = 0
+        self._failure = None
+        self._batch_start = None
+        self._partial_safe = True
         self._publish = AtomicOutput(self.path)
         self._temp_path = self._publish.__enter__()
         try:
@@ -158,6 +163,7 @@ class IncrementalAssocWriter:
             try:
                 self._file.close()
             except OSError as e:
+                self._partial_safe = False
                 logger.warning(f"Failed to close output file {self._temp_path}: {e}")
             finally:
                 self._file = None
@@ -315,12 +321,15 @@ class IncrementalAssocWriter:
             self._file.seek(self._batch_start)
             self._file.truncate()
         except OSError as e:
+            self._partial_safe = False
             logger.warning(f"Could not cut {self._temp_path} back to its last row: {e}")
             return False
         return True
 
     def _retain_partial(self) -> Path | None:
         """Keep completed rows. A header alone must never replace earlier rows."""
+        if not self._partial_safe:
+            return self._publish.retain()
         if self._count:
             return self._publish.retain(self.partial_path)
         try:
@@ -357,7 +366,7 @@ class IncrementalAssocWriter:
             where = (
                 f"partial output retained at {retained_path}"
                 if retained_path is not None
-                else "no partial output retained"
+                else "no partial output retained with a confirmed location"
             )
             logger.warning(
                 f"{exc_type.__name__} after {self._count} results written; {where}"

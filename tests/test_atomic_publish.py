@@ -190,6 +190,78 @@ class TestAtomicOutput:
         assert target.read_bytes() == b"binary"
         assert not list(tmp_path.glob(".result.eigenD.tmp.*.npy"))
 
+    def test_existing_temp_is_never_opened_for_overwrite(self, tmp_path: Path) -> None:
+        target = tmp_path / "result.txt"
+        output = AtomicOutput(target)
+        output.temp_path.write_text("other run")
+        with pytest.raises(FileExistsError), output as temp:
+            temp.write_text("new")
+        assert output.temp_path.read_text() == "other run"
+        assert not target.exists()
+
+    @pytest.mark.parametrize("interrupted", [False, True])
+    def test_cleanup_does_not_remove_reused_name(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, interrupted: bool
+    ) -> None:
+        target = tmp_path / "result.txt"
+        original = Path.replace
+
+        def replace(source, dest):
+            result = original(source, dest)
+            source.write_text("other run")
+            if interrupted:
+                raise KeyboardInterrupt
+            return result
+
+        monkeypatch.setattr(Path, "replace", replace)
+        output = AtomicOutput(target)
+        try:
+            with output as temp:
+                temp.write_text("new")
+        except KeyboardInterrupt:
+            assert interrupted
+        assert target.read_text() == "new"
+        assert output.temp_path.read_text() == "other run"
+
+    def test_partial_rename_can_succeed_before_an_io_error(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        partial = tmp_path / "result.txt.partial"
+        original = Path.replace
+
+        def replace(source, target):
+            original(source, target)
+            raise OSError(errno.EIO, "lost rename acknowledgement")
+
+        monkeypatch.setattr(Path, "replace", replace)
+        output = AtomicOutput(tmp_path / "result.txt")
+        with output as temp:
+            temp.write_text("recoverable")
+            retained = output.retain(partial)
+        assert retained == partial
+        assert partial.read_text() == "recoverable"
+        assert not temp.exists()
+
+    def test_temp_stat_error_names_the_unpublished_file(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        target = tmp_path / "result.txt"
+        target.write_text("old")
+        lstat = os.lstat
+
+        def inaccessible(path, *args, **kwargs):
+            if path == temp:
+                raise PermissionError("cannot stat temp")
+            return lstat(path, *args, **kwargs)
+
+        with _captured_warnings() as messages, pytest.raises(PermissionError):
+            with AtomicOutput(target) as temp:
+                temp.write_text("new")
+                monkeypatch.setattr(os, "lstat", inaccessible)
+        assert target.read_text() == "old"
+        assert temp.read_text() == "new"
+        assert any(str(temp) in m for m in messages)
+
 
 def _family(folder: Path, *, existing: bool) -> list[Path]:
     targets = [folder / f"t{i}.txt" for i in range(3)]
@@ -228,7 +300,7 @@ def _is_staged(source: Path) -> bool:
 
 @pytest.mark.tier0
 class TestOutputBatch:
-    """A staged family is published whole or not at all, even when interrupted."""
+    """A handled failure rolls back a family or identifies recovery paths."""
 
     @pytest.mark.parametrize("existing", [False, True])
     @pytest.mark.parametrize("after_rename", [False, True])
@@ -610,3 +682,174 @@ class TestOutputBatch:
             _publish(targets)
         assert list(tmp_path.iterdir()) == [targets[1]]
         assert targets[1].read_text() == "another writer"
+
+    @pytest.mark.parametrize(
+        "failure", [OSError(errno.EIO, "link failed"), KeyboardInterrupt()]
+    )
+    def test_uncertain_link_does_not_restore_a_foreign_file(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: BaseException
+    ) -> None:
+        """A failed link need not report EEXIST when its destination is occupied."""
+        targets = _family(tmp_path, existing=True)
+        original = os.link
+
+        def link(source, backup, **kwargs):
+            if source == targets[1]:
+                backup.write_bytes(b"other run")
+                raise failure
+            original(source, backup, **kwargs)
+
+        monkeypatch.setattr(os, "link", link)
+        with pytest.raises(type(failure)):
+            _publish(targets)
+        assert [p.read_text() for p in targets] == ["old"] * 3
+        assert [(tmp_path / name).read_bytes() for name in _hidden(tmp_path)] == [
+            b"other run"
+        ]
+
+    @pytest.mark.parametrize("rollback", [False, True])
+    def test_reused_backup_name_is_never_consumed(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rollback: bool
+    ) -> None:
+        targets = _family(tmp_path, existing=True)
+        original = Path.replace
+
+        def replace(source, target):
+            if target == targets[1] and _is_staged(source):
+                (backup,) = tmp_path.glob(".t0.txt.tmp.*")
+                original(backup, tmp_path / "moved")
+                backup.write_text("other run")
+                if rollback:
+                    raise OSError("publish failed")
+            return original(source, target)
+
+        monkeypatch.setattr(Path, "replace", replace)
+        with _captured_warnings() as messages:
+            if rollback:
+                with pytest.raises(OSError, match="publish failed") as caught:
+                    _publish(targets)
+                assert any(
+                    str(targets[0]) in n for n in getattr(caught.value, "__notes__", [])
+                )
+            else:
+                _publish(targets)
+        assert targets[0].read_text() == "new"
+        assert (tmp_path / "moved").read_text() == "old"
+        (survivor,) = tmp_path.glob(".t0.txt.tmp.*")
+        assert survivor.read_text() == "other run"
+        assert any(str(survivor) in m for m in messages)
+
+    def test_interrupted_publish_does_not_remove_a_replacement_from_elsewhere(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        targets = _family(tmp_path, existing=False)
+        other = tmp_path / "another"
+        other.write_text("other run")
+        original = Path.replace
+
+        def replace(source, target):
+            if target == targets[2]:
+                original(other, targets[0])
+                raise KeyboardInterrupt
+            return original(source, target)
+
+        monkeypatch.setattr(Path, "replace", replace)
+        with _captured_warnings() as messages, pytest.raises(KeyboardInterrupt):
+            _publish(targets)
+        assert list(tmp_path.iterdir()) == [targets[0]]
+        assert targets[0].read_text() == "other run"
+        assert any(str(targets[0]) in m for m in messages)
+
+    @pytest.mark.parametrize("existing", [False, True])
+    def test_reused_stage_survives_cleanup(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, existing: bool
+    ) -> None:
+        targets = _family(tmp_path, existing=existing)
+        original = Path.replace
+        reused = tmp_path / "replacement"
+        reused.write_text("other run")
+
+        def replace(source, target):
+            result = original(source, target)
+            if target == targets[0] and _is_staged(source):
+                original(reused, source)
+            if target == targets[1] and _is_staged(source):
+                raise KeyboardInterrupt
+            return result
+
+        monkeypatch.setattr(Path, "replace", replace)
+        with pytest.raises(KeyboardInterrupt):
+            _publish(targets)
+        assert [p.read_text() for p in targets if p.exists()] == (
+            ["old"] * 3 if existing else []
+        )
+        assert [(tmp_path / name).read_text() for name in _hidden(tmp_path)] == [
+            "other run"
+        ]
+
+    def test_unreadable_collision_on_filesystem_without_links(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        targets = _family(tmp_path, existing=True)
+        lstat = os.lstat
+
+        def no_link(source, backup, **kwargs):
+            if source == targets[1]:
+                backup.write_text("other run")
+            raise OSError(errno.ENOTSUP, "links unavailable")
+
+        def inaccessible(path, *args, **kwargs):
+            if Path(path).name.startswith(".t1.txt.tmp."):
+                raise PermissionError("cannot stat backup")
+            return lstat(path, *args, **kwargs)
+
+        with monkeypatch.context() as patch, pytest.raises(OSError):
+            patch.setattr(os, "link", no_link)
+            patch.setattr(os, "lstat", inaccessible)
+            _publish(targets)
+        assert [p.read_text() for p in targets] == ["old"] * 3
+        assert [(tmp_path / name).read_text() for name in _hidden(tmp_path)] == [
+            "other run"
+        ]
+
+    def test_interrupted_removal_names_new_files_still_published(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        targets = _family(tmp_path, existing=False)
+        replace, unlink = Path.replace, Path.unlink
+
+        def fail_last(source, target):
+            if target == targets[2]:
+                raise OSError("last publish failed")
+            return replace(source, target)
+
+        def interrupt(path, **kwargs):
+            if path == targets[1]:
+                raise KeyboardInterrupt
+            unlink(path, **kwargs)
+
+        monkeypatch.setattr(Path, "replace", fail_last)
+        monkeypatch.setattr(Path, "unlink", interrupt)
+        with _captured_warnings() as messages, pytest.raises(KeyboardInterrupt):
+            _publish(targets)
+        for target in targets[:2]:
+            assert target.read_text() == "new"
+            assert any(str(target) in m for m in messages)
+
+    def test_fallback_collision_preserves_an_existing_link_to_the_original(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        targets = _family(tmp_path, existing=True)
+        link = os.link
+
+        def unavailable(source, backup, **kwargs):
+            if source == targets[1]:
+                link(source, backup, **kwargs)
+            raise OSError(errno.EPERM, "cannot link")
+
+        monkeypatch.setattr(os, "link", unavailable)
+        with pytest.raises(FileExistsError):
+            _publish(targets)
+        assert [p.read_text() for p in targets] == ["old"] * 3
+        (backup,) = tmp_path.glob(".t1.txt.tmp.*")
+        assert backup.samefile(targets[1])

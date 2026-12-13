@@ -167,3 +167,66 @@ class TestWriterPoisonedAfterFailure:
         rows = partial.splitlines()[1:]
         assert [row.split("\t")[1] for row in rows] == ["rs10000"]
         assert f"after {len(rows)} results written" in messages[0]
+
+    def test_reopening_writer_cannot_replace_partial_rows_with_header(
+        self, tmp_path: Path, sample_result: SampleBatch
+    ) -> None:
+        writer = IncrementalAssocWriter(tmp_path / "result.assoc.txt", MODE_SPECS[1])
+        with pytest.raises(KeyboardInterrupt), writer:
+            writer.write_arrays_batch(*sample_result.as_call_args())
+            raise KeyboardInterrupt
+        previous = writer.partial_path.read_bytes()
+        assert b"rs12345" in previous
+
+        with pytest.raises(MemoryError), writer:
+            raise MemoryError
+        assert writer.partial_path.read_bytes() == previous
+        assert writer.count == 0
+
+    def test_failed_cut_does_not_replace_recovered_rows_with_a_torn_row(
+        self, tmp_path: Path, sample_result: SampleBatch
+    ) -> None:
+        writer = IncrementalAssocWriter(tmp_path / "result.assoc.txt", MODE_SPECS[1])
+        writer.partial_path.write_bytes(b"older complete rows\n")
+        with _captured_warnings() as messages, pytest.raises(KeyboardInterrupt), writer:
+            writer.write_arrays_batch(*sample_result.as_call_args())
+            handle = open_handle(writer)
+            write = handle.write
+
+            def interrupt(data: str) -> int:
+                write(data[:5])
+                raise KeyboardInterrupt
+
+            def fail_cut(pos: int | None = None, /) -> int:
+                raise OSError(errno.EIO, "cannot truncate")
+
+            handle.write = interrupt
+            handle.truncate = fail_cut
+            writer.write_arrays_batch(*sample_result.as_call_args())
+
+        assert writer.partial_path.read_bytes() == b"older complete rows\n"
+        (temp,) = tmp_path.glob(".result.assoc.txt.tmp.*")
+        assert b"rs12345" in temp.read_bytes()
+        assert any(str(temp) in m and "cannot truncate" in m for m in messages)
+
+    def test_close_error_during_interrupt_preserves_previous_partial(
+        self, tmp_path: Path, sample_result: SampleBatch
+    ) -> None:
+        writer = IncrementalAssocWriter(tmp_path / "result.assoc.txt", MODE_SPECS[1])
+        writer.partial_path.write_bytes(b"older complete rows\n")
+        with _captured_warnings() as messages, pytest.raises(KeyboardInterrupt), writer:
+            writer.write_arrays_batch(*sample_result.as_call_args())
+            handle = open_handle(writer)
+            close = handle.close
+
+            def close_error() -> None:
+                close()
+                raise OSError(errno.EIO, "close failed")
+
+            handle.close = close_error
+            raise KeyboardInterrupt
+
+        assert writer.partial_path.read_bytes() == b"older complete rows\n"
+        (temp,) = tmp_path.glob(".result.assoc.txt.tmp.*")
+        assert b"rs12345" in temp.read_bytes()
+        assert any(str(temp) in m and "close failed" in m for m in messages)

@@ -20,8 +20,10 @@ import errno
 import hashlib
 import os
 import re
+import stat
 import uuid
 from collections.abc import Generator, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from types import TracebackType
 
@@ -50,8 +52,8 @@ class AtomicOutput:
     deliberately does not fsync; durable commit markers such as eigen generation
     manifests fsync the temp themselves before it is published.
 
-    ``retain`` transfers the temp to a recovery artifact. If its rename fails,
-    the original temp survives context exit at the path returned to the caller.
+    ``retain`` transfers the temp to a recovery artifact. If the rename
+    reports an error, check which name still identifies the writer's file.
     After ``discard`` it keeps nothing and returns None.
     """
 
@@ -61,22 +63,35 @@ class AtomicOutput:
         self._finished = False
 
     def __enter__(self) -> Path:
+        _require_unused(self.temp_path)
         return self.temp_path
 
-    def retain(self, recovery_path: Path) -> Path | None:
+    def retain(self, recovery_path: Path | None = None) -> Path | None:
         """Keep the output, returning its actual path even when rename fails.
 
-        Returns None when the temp was already discarded, so there is nothing
-        left to keep.
+        Omit the destination to leave uncertain bytes at the temporary name.
+        Return None if the temp was discarded or its location cannot be verified.
         """
         if self._finished:
             return None
         self._finished = True
         try:
-            return self.temp_path.replace(recovery_path)
+            temp = _TrackedFile.capture(self.temp_path)
+        except OSError:
+            return None
+        if recovery_path is None:
+            return temp.path
+        try:
+            return temp.path.replace(recovery_path)
         except OSError as error:
-            logger.warning(f"Could not move partial output to {recovery_path}: {error}")
-            return self.temp_path
+            logger.warning(
+                f"Rename from {temp.path} to {recovery_path} reported {error}"
+            )
+            for path in (temp.path, recovery_path):
+                with contextlib.suppress(OSError):
+                    if os.path.samestat(temp.identity, os.lstat(path)):
+                        return path
+            return None
 
     def discard(self) -> None:
         """Discard an unsuccessful write without permitting later publication."""
@@ -91,11 +106,16 @@ class AtomicOutput:
     ) -> None:
         if self._finished:
             return
-        try:
-            if exc_type is None:
-                self.temp_path.replace(self.path)
-        finally:
+        if exc_type is not None:
             self.discard()
+            return
+        self._finished = True
+        temp = _TrackedFile.capture(self.temp_path)
+        try:
+            self.temp_path.replace(self.path)
+        except BaseException:
+            temp.discard()
+            raise
 
 
 def publish_temp_path(path: Path, *, suffix: str = "") -> Path:
@@ -159,13 +179,48 @@ def _family_base(path: Path) -> Path:
     return path.with_name(short)
 
 
-def _entry_exists(path: Path) -> bool:
+def _entry(path: Path) -> os.stat_result | None:
     """Include dangling symlinks and propagate errors other than absence."""
     try:
-        os.lstat(path)
+        return os.lstat(path)
     except FileNotFoundError:
-        return False
-    return True
+        return None
+
+
+def _require_unused(path: Path) -> None:
+    if _entry(path) is not None:
+        raise FileExistsError(path)
+
+
+@dataclass(frozen=True, slots=True)
+class _TrackedFile:
+    """A stage or backup whose name can outlive or change its owner."""
+
+    path: Path
+    identity: os.stat_result
+
+    @classmethod
+    def capture(cls, path: Path) -> _TrackedFile:
+        """Report a file that cannot be identified for publication or cleanup."""
+        try:
+            return cls(path, os.lstat(path))
+        except OSError as error:
+            logger.warning(f"Could not identify temporary output at {path}: {error}")
+            raise
+
+    def verify(self) -> None:
+        if not os.path.samestat(self.identity, os.lstat(self.path)):
+            raise FileExistsError(f"File changed at {self.path}, leaving it alone")
+
+    def discard(self) -> None:
+        try:
+            self.verify()
+        except FileNotFoundError:
+            return
+        except OSError as error:
+            logger.warning(f"Could not clean up {self.path}: {error}")
+        else:
+            unlink_quietly(self.path)
 
 
 class OutputBatch:
@@ -195,41 +250,52 @@ class OutputBatch:
         base = _family_base(path)
         temp = publish_temp_path(base, suffix=base.suffix)
         _warn_about_leftovers(path, base)
+        _require_unused(temp)
         self._staged[path] = temp
         return temp
 
     def __exit__(self, exc_type, exc_val, exc_tb) -> None:
+        ready: dict[Path, _TrackedFile] = {}
         try:
-            if exc_type is None:
-                self._commit()
+            if exc_type is not None:
+                return
+            for target, temp in self._staged.items():
+                stage = _TrackedFile.capture(temp)
+                if not stat.S_ISREG(stage.identity.st_mode):
+                    raise OSError(f"Expected a regular staged file at {temp}")
+                if target.is_dir():
+                    raise IsADirectoryError(target)
+                ready[target] = stage
+            self._commit(ready)
         finally:
-            for temp in self._staged.values():
-                unlink_quietly(temp)
+            for target, temp in self._staged.items():
+                if target in ready:
+                    ready[target].discard()
+                else:
+                    unlink_quietly(temp)
 
-    def _commit(self) -> None:
+    @staticmethod
+    def _commit(ready: dict[Path, _TrackedFile]) -> None:
         """Register each original before either rename can be interrupted.
 
         Only a completed commit discards backups wholesale. Rollback consumes
         each backup as it restores it. Interrupts in either path leave the
         outstanding entries available for recovery diagnostics.
         """
-        for target, temp in self._staged.items():
-            if not temp.is_file():
-                raise FileNotFoundError(temp)
-            if target.is_dir():
-                raise IsADirectoryError(target)
-        undo: dict[Path, Path | None] = {}
+        undo: dict[Path, _TrackedFile | None] = {}
         try:
-            for target, temp in self._staged.items():
+            for target, stage in ready.items():
+                stage.verify()
                 _save_original(target, undo)
-                temp.replace(target)
+                stage.path.replace(target)
         except BaseException as error:
-            for target in reversed(undo):
-                saved = undo[target]
+            for target, saved in reversed(undo.items()):
                 try:
-                    _restore(target, saved, self._staged[target])
+                    _restore(target, saved, ready[target])
                 except OSError as failure:
-                    action = f"restore from {saved}" if saved else "remove new file"
+                    action = (
+                        f"restore from {saved.path}" if saved else "remove new file"
+                    )
                     note = f"Rollback failed for {target} ({action}): {failure}"
                     error.add_note(note)
                     logger.warning(note)
@@ -238,22 +304,26 @@ class OutputBatch:
         else:
             for backup in reversed(undo.values()):
                 if backup is not None:
-                    unlink_quietly(backup)
+                    backup.discard()
             undo.clear()
         finally:
-            _warn_kept_backups(undo)
+            _warn_unsettled_outputs(undo)
 
 
-def _warn_kept_backups(undo: dict[Path, Path | None]) -> None:
-    """Name survivors even when an interrupt prevents attaching error notes."""
+def _warn_unsettled_outputs(undo: dict[Path, _TrackedFile | None]) -> None:
+    """Identify unfinished work even if an interrupt prevents error notes."""
     for target, backup in undo.items():
         if backup is None:
+            logger.warning(f"Publication interrupted. Check new output at {target}")
             continue
         try:
-            if _entry_exists(backup):
-                logger.warning(f"Previous output for {target} kept at {backup}")
+            backup.verify()
+        except FileNotFoundError:
+            continue
         except OSError as failure:
-            logger.warning(f"Check backup {backup} for {target}: {failure}")
+            logger.warning(f"Check backup {backup.path} for {target}: {failure}")
+        else:
+            logger.warning(f"Previous output for {target} kept at {backup.path}")
 
 
 def _recovery_pattern(base: Path) -> str:
@@ -299,15 +369,22 @@ def _warn_about_leftovers(path: Path, base: Path) -> None:
     )
 
 
-def _save_original(target: Path, undo: dict[Path, Path | None]) -> None:
-    """Preserve an existing entry without copying or claiming a foreign file."""
-    if not _entry_exists(target):
+def _save_original(target: Path, undo: dict[Path, _TrackedFile | None]) -> None:
+    """Back up the directory entry without copying its contents.
+
+    A link can succeed even if an interrupt prevents its return. Record the
+    original identity first. If links are unavailable, claim a fresh name
+    exclusively before registering the move so a collision cannot be undone
+    as though it were our own link.
+    """
+    original = _entry(target)
+    if original is None:
         undo[target] = None
         return
-    backup = publish_temp_path(_family_base(target))
+    backup = _TrackedFile(publish_temp_path(_family_base(target)), original)
     undo[target] = backup
     try:
-        os.link(target, backup, follow_symlinks=False)
+        os.link(target, backup.path, follow_symlinks=False)
         return
     except FileExistsError:
         del undo[target]
@@ -317,32 +394,37 @@ def _save_original(target: Path, undo: dict[Path, Path | None]) -> None:
     except OSError as failure:
         if failure.errno not in _LINK_UNAVAILABLE:
             raise
-    if _entry_exists(backup):
-        del undo[target]
-        raise FileExistsError(backup)
-    target.replace(backup)
 
-
-def _restore(target: Path, backup: Path | None, stage: Path) -> None:
-    """Undo one publication, including an interruption during backup creation.
-
-    For a new output, a remaining stage means this writer never published
-    the target. If both original and stage are still in place, a backup may never
-    have been made. Once either moved, a missing backup is a recovery error.
-    Renaming a hard link onto the same file succeeds without removing the
-    source name, so the backup name is unlinked afterwards.
-    """
-    if backup is None:
-        if not _entry_exists(stage):
-            target.unlink(missing_ok=True)
-        return
+    del undo[target]
+    with backup.path.open("xb") as handle:
+        reservation = _TrackedFile(backup.path, os.fstat(handle.fileno()))
     try:
-        backup.replace(target)
-    except FileNotFoundError:
-        if _entry_exists(stage) and _entry_exists(target):
-            return
+        undo[target] = backup
+        target.replace(backup.path)
+    except BaseException:
+        reservation.discard()
         raise
-    unlink_quietly(backup)
+
+
+def _restore(target: Path, backup: _TrackedFile | None, stage: _TrackedFile) -> None:
+    """Undo only a change this publisher made.
+
+    If the original never moved, only a redundant hard link needs cleanup.
+    Otherwise a surviving target must be the staged file before we can
+    replace or remove it.
+    """
+    current = _entry(target)
+    if current is not None:
+        if backup is not None and os.path.samestat(current, backup.identity):
+            backup.discard()
+            return
+        if not os.path.samestat(current, stage.identity):
+            raise FileExistsError(f"File changed at {target}, leaving it alone")
+    if backup is not None:
+        backup.verify()
+        backup.path.replace(target)
+    elif current is not None:
+        target.unlink()
 
 
 @contextlib.contextmanager

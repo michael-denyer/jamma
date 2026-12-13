@@ -528,6 +528,9 @@ them in smaller groups. LOCO stages saved kinship matrices as a separate
 family. A failure during computation leaves the previous family in place.
 An interrupt or memory error can leave completed association rows in
 `.partial`. A header alone never replaces an earlier partial file.
+If closing the interrupted file or trimming an incomplete batch fails,
+JAMMA reports the temporary path and leaves any earlier partial file intact.
+Check the last row of that temporary file before using it.
 
 Allow room for the new files alongside the previous set. Before building
 LOCO matrices, JAMMA warns if free space falls below the estimated size of
@@ -539,7 +542,9 @@ the old file aside first, so its name can briefly disappear. If an error or
 interrupt stops the sequence, JAMMA attempts to restore the previous files
 and remove new ones. If rollback fails, check the error and warnings for the
 affected paths and any backups that need manual recovery. An interrupt
-during backup cleanup leaves the completed new family in place.
+during backup cleanup leaves the completed new family in place. If a
+backup or destination has changed identity, recovery leaves the unexpected
+file in place and warns you.
 
 A crash or a concurrent reader can see a mixture of generations. LOCO
 publishes saved kinship first, then any new eigen cache manifest, then the

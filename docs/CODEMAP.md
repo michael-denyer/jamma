@@ -306,7 +306,7 @@ Pure-NumPy LMM implementation. Works on all platforms (Intel Mac, Windows, Linux
 | 4Ne | `run_lmm_association_numpy_streaming()` | Public streaming entry: plans, validates `-snps`, then the shared body over a `GenotypeDataset` streamed from disk | [runner_numpy_streaming.py:35](../src/jamma/lmm/runner_numpy_streaming.py#L35) |
 | 4Nh | `StatColumn` | Frozen dataclass for output column definitions | [lmm/schema.py:60](../src/jamma/lmm/schema.py#L60) |
 | 4Nh | `ModeSpec` | Per-mode test set and column specification (single source of truth) | [lmm/schema.py:88](../src/jamma/lmm/schema.py#L88) |
-| 4Ni | `build_results()` | Table-driven result building from numpy arrays | [lmm/assoc_output.py:381](../src/jamma/lmm/assoc_output.py#L381) |
+| 4Ni | `build_results()` | Table-driven result building from numpy arrays | [lmm/assoc_output.py:390](../src/jamma/lmm/assoc_output.py#L390) |
 | 4Ni | `_count_lambda_boundary_hits()` | Diagnostic: count SNPs at lambda bounds | [lmm/chunk_runner_numpy.py:50](../src/jamma/lmm/chunk_runner_numpy.py#L50) |
 | 4Nj | `run_lmm_loco()` | LOCO: per-chromosome kinship -> eigen -> LMM over a `GenotypeDataset` | [lmm/loco.py:63](../src/jamma/lmm/loco.py#L63) |
 | 4Nj | `run_loco()` | The LOCO body over a resolved `LocoRun`, which carries the opened `GenotypeDataset`; each chromosome runs `run_single` with that chromosome's statistics from the kinship pass | [lmm/loco.py:143](../src/jamma/lmm/loco.py#L143) |

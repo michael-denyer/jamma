@@ -6,7 +6,7 @@ phenotypes.
 """
 
 import hashlib
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import suppress
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -232,21 +232,43 @@ class PlinkReader:
         index; both give the same values. Logs one ``Reading N SNPs`` line
         per pass, the user's record of how often the file was read.
         """
+        blocks = (
+            columns[i : i + block_size] for i in range(0, len(columns), block_size)
+        )
+        for _, data in self.read_blocks(
+            blocks, block_size, stats_only=stats_only, count=len(columns)
+        ):
+            yield data
+            del data
+
+    def read_blocks(
+        self,
+        blocks: Iterable[np.ndarray],
+        block_size: int,
+        *,
+        stats_only: bool = False,
+        count: int | None = None,
+    ) -> Iterator[tuple[np.ndarray, np.ndarray]]:
+        """Read validated column groups with one BED handle, preserving boundaries."""
         dtype = np.float32 if stats_only else np.float64
         with self._open_bed() as bed:
-            label = "SNPs" if len(columns) == bed.sid_count else "filtered SNPs"
-            n_blocks = (len(columns) + block_size - 1) // block_size
+            if count is None:
+                description = "filtered SNPs in original chunks"
+            else:
+                label = "SNPs" if count == bed.sid_count else "filtered SNPs"
+                n_blocks = (count + block_size - 1) // block_size
+                description = f"{count} {label} in {n_blocks} chunks"
             logger.info(
-                f"Reading {len(columns)} {label} in {n_blocks} chunks "
-                f"of {block_size} ({bed.iid_count} samples)"
+                f"Reading {description} of {block_size} ({bed.iid_count} samples)"
             )
-            for start in range(0, len(columns), block_size):
-                block = columns[start : start + block_size]
+            for block in blocks:
                 first, last = int(block[0]), int(block[-1])
-                if last - first + 1 == len(block):
-                    yield bed.read(index=np.s_[:, first : last + 1], dtype=dtype)
-                else:
-                    yield bed.read(index=(np.s_[:], block), dtype=dtype)
+                index = (
+                    np.s_[:, first : last + 1]
+                    if last - first + 1 == len(block)
+                    else (np.s_[:], block)
+                )
+                yield block, bed.read(index=index, dtype=dtype)
 
     def fingerprint(self) -> dict[str, str]:
         """Return the LOCO eigen cache's ``bed_fingerprint`` and ``bim_sha256``."""

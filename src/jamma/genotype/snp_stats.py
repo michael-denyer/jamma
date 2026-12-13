@@ -23,6 +23,8 @@ from jamma.genotype.snp_filter import (
 from jamma.io.plink import validate_genotype_values
 from jamma.jlinalg import compute_snp_stats_chunk
 
+HWE_BLOCK = 10_000
+
 
 def _readonly_1d(
     name: str, values: np.ndarray, dtype: DTypeLike | None = None
@@ -113,34 +115,6 @@ class SnpStats:
     def n_snps(self) -> int:
         return self.col_means.shape[0]
 
-    def take(self, local_indices: np.ndarray) -> SnpStats:
-        """Return a local-position slice with global SNP identities preserved.
-
-        Validation counts are aggregate pass diagnostics, so slices reset them.
-        """
-        positions = np.asarray(local_indices, dtype=np.intp)
-        global_indices = self.global_indices
-        info = self.info
-        assert global_indices is not None
-        assert info is not None
-        hwe_counts = None
-        if self.hwe_counts is not None:
-            hwe_counts = HweCounts(
-                self.hwe_counts.n_aa[positions],
-                self.hwe_counts.n_ab[positions],
-                self.hwe_counts.n_bb[positions],
-            )
-        return SnpStats(
-            col_means=self.col_means[positions],
-            miss_counts=self.miss_counts[positions],
-            col_vars=self.col_vars[positions],
-            n_samples=self.n_samples,
-            n_unexpected=0,
-            hwe_counts=hwe_counts,
-            global_indices=global_indices[positions],
-            info=info[positions],
-        )
-
 
 @dataclass(frozen=True, slots=True)
 class SnpFilterSpec:
@@ -155,6 +129,7 @@ class SnpFilterSpec:
     restrict_indices: np.ndarray | None = None
     hwe_threshold: float = 0.0
     restrict_label: str = "SNP list"
+    partition: np.ndarray | None = None
     info_threshold: float = 0.0
 
     def __post_init__(self) -> None:
@@ -174,8 +149,6 @@ class SnpSelection:
     """Filtered SNP set and output statistics aligned to filtered SNP order."""
 
     indices: np.ndarray
-    local_indices: np.ndarray
-    mask: np.ndarray
     filtered_afs: np.ndarray
     filtered_miss: np.ndarray
     filtered_means: np.ndarray
@@ -183,18 +156,13 @@ class SnpSelection:
 
     def __post_init__(self) -> None:
         indices = _readonly_1d("indices", self.indices, np.intp)
-        local_indices = _readonly_1d("local_indices", self.local_indices, np.intp)
-        mask = _readonly_1d("mask", self.mask, bool)
         filtered_afs = _readonly_1d("filtered_afs", self.filtered_afs, np.float64)
         filtered_miss = _readonly_1d("filtered_miss", self.filtered_miss, int)
         filtered_means = _readonly_1d("filtered_means", self.filtered_means, np.float64)
-        _same_shape("local_indices", indices.shape, local_indices)
         _same_shape("filtered_afs", indices.shape, filtered_afs)
         _same_shape("filtered_miss", indices.shape, filtered_miss)
         _same_shape("filtered_means", indices.shape, filtered_means)
         object.__setattr__(self, "indices", indices)
-        object.__setattr__(self, "local_indices", local_indices)
-        object.__setattr__(self, "mask", mask)
         object.__setattr__(self, "filtered_afs", filtered_afs)
         object.__setattr__(self, "filtered_miss", filtered_miss)
         object.__setattr__(self, "filtered_means", filtered_means)
@@ -312,22 +280,27 @@ def filter_snp_stats(stats: SnpStats, spec: SnpFilterSpec) -> SnpSelection:
     info = stats.info
     assert global_indices is not None
     assert info is not None
-    snp_mask, allele_freqs, _mafs = compute_snp_filter_mask(
-        stats.col_means,
-        stats.miss_counts,
-        stats.col_vars,
+    population = slice(None) if spec.partition is None else spec.partition
+    snp_mask, allele_freqs, mafs = compute_snp_filter_mask(
+        stats.col_means[population],
+        stats.miss_counts[population],
+        stats.col_vars[population],
         stats.n_samples,
         spec.maf_threshold,
         spec.miss_threshold,
     )
 
+    del mafs
     if spec.restrict_indices is not None:
         _apply_global_index_restriction(
-            snp_mask, global_indices, spec.restrict_indices, spec.restrict_label
+            snp_mask,
+            global_indices[population],
+            spec.restrict_indices,
+            spec.restrict_label,
         )
 
     if spec.info_threshold > 0:
-        info_pass = info >= spec.info_threshold
+        info_pass = info[population] >= spec.info_threshold
         n_info_removed = int(np.sum(~info_pass & snp_mask))
         snp_mask &= info_pass
         logger.info(
@@ -338,23 +311,29 @@ def filter_snp_stats(stats: SnpStats, spec: SnpFilterSpec) -> SnpSelection:
     if spec.hwe_threshold > 0:
         if stats.hwe_counts is None:
             raise ValueError("hwe_threshold requires HWE counts in SnpStats")
-        hwe_pvalues = compute_hwe_pvalues(
-            stats.hwe_counts.n_aa, stats.hwe_counts.n_ab, stats.hwe_counts.n_bb
-        )
-        hwe_pass = hwe_pvalues >= spec.hwe_threshold
-        n_hwe_removed = int(np.sum(~hwe_pass & snp_mask))
-        snp_mask &= hwe_pass
+        for start in range(0, len(snp_mask), HWE_BLOCK):
+            block = slice(start, start + HWE_BLOCK)
+            cols = block if spec.partition is None else spec.partition[block]
+            hwe_pass = (
+                compute_hwe_pvalues(
+                    stats.hwe_counts.n_aa[cols],
+                    stats.hwe_counts.n_ab[cols],
+                    stats.hwe_counts.n_bb[cols],
+                )
+                >= spec.hwe_threshold
+            )
+            n_hwe_removed += int(np.sum(~hwe_pass & snp_mask[block]))
+            snp_mask[block] &= hwe_pass
         logger.info(
             f"HWE filter: {n_hwe_removed} SNPs removed (p < {spec.hwe_threshold})"
         )
 
-    local_indices = np.where(snp_mask)[0]
+    local = np.flatnonzero(snp_mask)
+    selected = local if spec.partition is None else spec.partition[local]
     return SnpSelection(
-        indices=global_indices[local_indices],
-        local_indices=local_indices,
-        mask=snp_mask,
-        filtered_afs=allele_freqs[local_indices],
-        filtered_miss=stats.miss_counts[local_indices].astype(int),
-        filtered_means=stats.col_means[local_indices],
+        indices=global_indices[selected],
+        filtered_afs=allele_freqs[local],
+        filtered_miss=stats.miss_counts[selected],
+        filtered_means=stats.col_means[selected],
         n_hwe_removed=n_hwe_removed,
     )

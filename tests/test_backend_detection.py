@@ -225,6 +225,7 @@ class TestExecutionMode:
         )
         assert bare.price(eigen=None).association_gb == pytest.approx(
             array_gb(n_samples, n_samples)
+            + array_gb(4, n_snps)
             + array_gb(n_samples, n_snps)
             + array_gb(n_samples, min(chunks.chunk_size, n_snps))
             + chunks.n_buffers * array_gb(n_samples, chunks.chunk_size)

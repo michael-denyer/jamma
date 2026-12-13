@@ -100,8 +100,6 @@ def _prepared_genotypes(n_samples: int, n_filtered: int) -> PreparedGenotypes:
         ),
         selection=SnpSelection(
             indices=indices,
-            local_indices=indices,
-            mask=np.ones(n_filtered, dtype=bool),
             filtered_afs=np.zeros(n_filtered),
             filtered_miss=np.zeros(n_filtered, dtype=int),
             filtered_means=np.zeros(n_filtered),

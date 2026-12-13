@@ -221,7 +221,7 @@ GEMMA algorithm reimplementation: kinship -> eigendecomp -> REML -> test statist
 |----|-----------|-------------|-----------|
 | 3a | `compute_kinship_streaming()` | -gk 1/-gk 2 from a `GenotypeDataset` in one read: `_stream_kinship` accumulates one dsyrk per chunk from `filtered_kinship_chunks`, then mirrors the lower triangle once | [stream.py:382](../src/jamma/kinship/stream.py#L382) |
 | 3a | `filtered_kinship_chunks()` | Standard kinship and the first LOCO pass filter each block on analysed rows and retain statistics before the kinship SNP restriction. Centering and standardization use all source samples before selecting output rows | [stream.py:191](../src/jamma/kinship/stream.py#L191) |
-| 3a | `compute_loco_kinship_streaming()` | Returns a consume-once `LocoKinshipStream`. Later BED passes use first-pass statistics to read only surviving SNPs for the current chromosomes within each original block | [loco.py:348](../src/jamma/kinship/loco.py#L348) |
+| 3a | `compute_loco_kinship_streaming()` | Returns a consume-once `LocoKinshipStream`. Later BED passes use first-pass statistics to read only surviving SNPs for the current chromosomes within each original block | [loco.py:348](../src/jamma/kinship/loco.py#L369) |
 | 3a | `accumulate_kinship()` | The lower-triangle rank-k update both kinship paths call once per chunk, on a matrix from `new_accumulator()`, which writes its pages first; `symmetrize_kinship()` mirrors it once after the last chunk | [accumulation.py](../src/jamma/kinship/accumulation.py) |
 | 3a | `compute_centered_kinship()` (in-memory oracle, no production caller) | K = (1/p) x Xc x Xc' in batches of 10k SNPs | [kinship.py:169](../tests/reference/kinship.py#L169) |
 | 3a | `_filter_snps()` (in-memory oracle, no production caller) | MAF, missing rate, monomorphism filters | [kinship.py:46](../tests/reference/kinship.py#L46) |
@@ -270,15 +270,15 @@ Pure-NumPy LMM implementation. Works on all platforms (Intel Mac, Windows, Linux
 | 4Na | `batch_calc_wald_stats_from_pab_numpy()` | Vectorized Wald: beta, SE, p_wald from a precomputed Pab batch | [stats.py](../src/jamma/lmm/stats.py) |
 | 4Na | `batch_calc_score_stats_numpy()` | Vectorized Score: null lambda -> p_score | [stats.py](../src/jamma/lmm/stats.py) |
 | 4Na | `batch_lrt_pvalues_numpy()` | Vectorized LRT: MLE optimize -> p_lrt | [stats.py](../src/jamma/lmm/stats.py) |
-| 4Nb | `plan_association()` | Select mode, dispatch, memory geometry, and price once for an association run | [association_plan.py:358](../src/jamma/lmm/association_plan.py#L358) |
-| 4Nb | `ExecutableAssociationPlan` | Immutable pre-filter policy; its `conservative_chunks` plan is narrowed once after filtering | [association_plan.py:89](../src/jamma/lmm/association_plan.py#L89) |
-| 4Nb | `run_single()` | One phenotype as a group of one: stats, filter (MAF, missingness, HWE, `-snps`), eigendecomposition, then `run_association`, over any `GenotypeDataset` under one `LmmRunSpec` | [runner_numpy.py:310](../src/jamma/lmm/runner_numpy.py#L310) |
-| 4Nb | `run_association()` | The shared run body: null fit per phenotype, chunk loop, and result routing for a bounded phenotype group over one `RotatedBasis` | [runner_numpy.py:245](../src/jamma/lmm/runner_numpy.py#L245) |
+| 4Nb | `plan_association()` | Select mode, dispatch, memory geometry, and price once for an association run | [association_plan.py:358](../src/jamma/lmm/association_plan.py#L443) |
+| 4Nb | `ExecutableAssociationPlan` | Immutable pre-filter policy; its `conservative_chunks` plan is narrowed once after filtering | [association_plan.py:89](../src/jamma/lmm/association_plan.py#L91) |
+| 4Nb | `run_single()` | One phenotype as a group of one: stats, filter (MAF, missingness, HWE, `-snps`), eigendecomposition, then `run_association`, over any `GenotypeDataset` under one `LmmRunSpec` | [runner_numpy.py:310](../src/jamma/lmm/runner_numpy.py#L312) |
+| 4Nb | `run_association()` | The shared run body: null fit per phenotype, chunk loop, and result routing for a bounded phenotype group over one `RotatedBasis` | [runner_numpy.py:245](../src/jamma/lmm/runner_numpy.py#L247) |
 | 4Nb | `LmmRunSpec` | One run's policy: config, execution plan, SNP restriction, HWE and INFO thresholds, PVE choice, labels, statistics block size; `snp_filters` builds its `SnpFilterSpec` | [runner_numpy.py:94](../src/jamma/lmm/runner_numpy.py#L94) |
-| 4Nb | `prepare_genotypes()` | Accepts SNP statistics from kinship or measures them over the analysed rows, narrowing BED reads to the SNP list. Filters them and binds the dataset's float64 chunk stream | [runner_numpy.py:155](../src/jamma/lmm/runner_numpy.py#L155) |
+| 4Nb | `prepare_genotypes()` | Accepts SNP statistics from kinship or measures them over the analysed rows, narrowing BED reads to the SNP list. Filters them and binds the dataset's float64 chunk stream | [runner_numpy.py:155](../src/jamma/lmm/runner_numpy.py#L157) |
 | 4Nb | `SampleBasis` | Immutable mapping from analyzed rows to source-local rows | [genotype_source.py:25](../src/jamma/lmm/genotype_source.py#L25) |
 | 4Nb | `PreparedGenotypes` | Bound SNP selection, statistics, metadata, and chunk factory | [genotype_source.py:65](../src/jamma/lmm/genotype_source.py#L65) |
-| 4Nb | `run_lmm_association_numpy()` | Public batch entry: plans, gates memory, then the shared body over `GenotypeDataset.from_matrix` | [runner_numpy.py:417](../src/jamma/lmm/runner_numpy.py#L417) |
+| 4Nb | `run_lmm_association_numpy()` | Public batch entry: plans, gates memory, then the shared body over `GenotypeDataset.from_matrix` | [runner_numpy.py:417](../src/jamma/lmm/runner_numpy.py#L418) |
 | 4Nb | `AnalysedPhenotype` | One phenotype and its covariates restricted to the analysed samples, with the valid mask | [prepare_common.py:134](../src/jamma/lmm/prepare_common.py#L134) |
 | 4Nb | `restrict_eigen_input()` | Restrict a kinship to the analysed samples, or check eigenpairs match them | [prepare_common.py:203](../src/jamma/lmm/prepare_common.py#L203) |
 | 4Nb | `RotatedBasis` | Eigenbasis and rotated covariates every phenotype in a group shares | [prepare_common.py:332](../src/jamma/lmm/prepare_common.py#L332) |
@@ -309,8 +309,8 @@ Pure-NumPy LMM implementation. Works on all platforms (Intel Mac, Windows, Linux
 | 4Ni | `build_results()` | Table-driven result building from numpy arrays | [lmm/assoc_output.py:359](../src/jamma/lmm/assoc_output.py#L359) |
 | 4Ni | `_count_lambda_boundary_hits()` | Diagnostic: count SNPs at lambda bounds | [lmm/chunk_runner_numpy.py:50](../src/jamma/lmm/chunk_runner_numpy.py#L50) |
 | 4Nj | `run_lmm_loco()` | LOCO: per-chromosome kinship -> eigen -> LMM over a `GenotypeDataset` | [lmm/loco.py:63](../src/jamma/lmm/loco.py#L63) |
-| 4Nj | `run_loco()` | The LOCO body over a resolved `LocoRun`, which carries the opened `GenotypeDataset`; each chromosome runs `run_single` with that chromosome's statistics from the kinship pass | [lmm/loco.py:139](../src/jamma/lmm/loco.py#L139) |
-| 4Nj | `eigen_pairs_for()` | Chooses cached vs computed eigenpairs once; owns the cache key, manifest and artifact writes | [lmm/loco_eigen.py:122](../src/jamma/lmm/loco_eigen.py#L122) |
+| 4Nj | `run_loco()` | The LOCO body over a resolved `LocoRun`, which carries the opened `GenotypeDataset`; each chromosome runs `run_single` with that chromosome's statistics from the kinship pass | [lmm/loco.py:139](../src/jamma/lmm/loco.py#L142) |
+| 4Nj | `eigen_pairs_for()` | Chooses cached vs computed eigenpairs once; owns the cache key, manifest and artifact writes | [lmm/loco_eigen.py:122](../src/jamma/lmm/loco_eigen.py#L123) |
 | 4Nj | `solve_eigen_pairs()` | Ordered eigenpairs with `workers` solves in flight under one consumer-thread BLAS scope | [lmm/loco_workers.py](../src/jamma/lmm/loco_workers.py) |
 | 4Nj | `plan_loco_workers()` | Worker cap and complete consumer memory reservation | [lmm/loco_workers.py](../src/jamma/lmm/loco_workers.py) |
 
@@ -322,8 +322,8 @@ Configuration, memory management, threading, and logging.
 
 | ID | Component | Description | File:Line |
 |----|-----------|-------------|-----------|
-| 5c | `ExecutableAssociationPlan.price()` | The run's memory quote: kinship, eigen, statistics, and association phases and their peak | [association_plan.py:143](../src/jamma/lmm/association_plan.py#L143) |
-| 5c | `ExecutableAssociationPlan.require()` | Gates a `price()` quote against the plan's budget and resident credit; used by batch, streaming, cached LOCO, and the pipeline preflight | [association_plan.py:180](../src/jamma/lmm/association_plan.py#L180) |
+| 5c | `ExecutableAssociationPlan.price()` | The run's memory quote: kinship, eigen, statistics, and association phases and their peak | [association_plan.py:143](../src/jamma/lmm/association_plan.py#L146) |
+| 5c | `ExecutableAssociationPlan.require()` | Gates a `price()` quote against the plan's budget and resident credit; used by batch, streaming, cached LOCO, and the pipeline preflight | [association_plan.py:180](../src/jamma/lmm/association_plan.py#L189) |
 | 5c | `admits()` | The one admission predicate: budget on the whole peak, free RAM on the unresident part | [memory.py:79](../src/jamma/core/memory.py#L79) |
 | 5c | `require()` | The one memory raise site, built on `admits()`; callers read `available_ram_gb()` once | [memory.py:117](../src/jamma/core/memory.py#L117) |
 | 5c | `get_memory_snapshot()` | Current RSS, VMS, available | [memory_snapshot.py:27](../src/jamma/core/memory_snapshot.py#L27) |

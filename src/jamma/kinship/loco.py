@@ -71,11 +71,13 @@ class LocoKinshipStream:
     """
 
     _matrices: Iterator[tuple[str, np.ndarray]]
-    _stats: SnpStatsSink
+    _stats: SnpStatsSink | None
 
     @property
     def snp_stats(self) -> SnpStats:
         """First-pass statistics; raises RuntimeError before the first yield."""
+        if self._stats is None:
+            raise RuntimeError("LOCO SNP statistics were not requested")
         if self._stats.stats is None:
             raise RuntimeError(
                 "LOCO SNP statistics are complete only once the first kinship "
@@ -139,15 +141,14 @@ def _yield_loco_matrices(
         yield (chr_name, K_loco_buf)
 
 
-def _replay_bed_chunks(
+def _replay_columns(
     dataset: GenotypeDataset,
     stats: SnpStats,
     snp_filter: KinshipSnpFilter,
     chr_subset: list[str],
     chunk_size: int,
-    output_rows: np.ndarray | None,
     progress: str | None,
-) -> Iterator[tuple[np.ndarray, np.ndarray]]:
+) -> Iterator[np.ndarray]:
     """Read only this batch's passing BED columns in their original blocks.
 
     Rebuild the mask from the first pass's stats one block at a time. This
@@ -173,19 +174,34 @@ def _replay_bed_chunks(
             stats.n_samples,
             cols,
         )
-        cols = cols[keep]
-        if not len(cols):
-            continue
-        for block in dataset.blocks(chunk_size, columns=cols):
-            X = center_filtered_dosages(
-                dataset,
-                block.dosages(),
-                stats.col_means[cols] if snp_filter.filter_rows is None else None,
-            )
-            if output_rows is not None:
-                X = X[output_rows, :]
-            yield X, cols
-            del X
+        if keep.any():
+            yield cols[keep]
+
+
+def _replay_bed_chunks(
+    dataset: GenotypeDataset,
+    stats: SnpStats,
+    snp_filter: KinshipSnpFilter,
+    chr_subset: list[str],
+    chunk_size: int,
+    output_rows: np.ndarray | None,
+    progress: str | None,
+) -> Iterator[tuple[np.ndarray, np.ndarray]]:
+    """Center each passing BED group without merging adjacent updates."""
+    columns = _replay_columns(
+        dataset, stats, snp_filter, chr_subset, chunk_size, progress
+    )
+    for block in dataset.replay_blocks(columns, chunk_size):
+        cols = block.columns
+        X = center_filtered_dosages(
+            dataset,
+            block.dosages(),
+            stats.col_means[cols] if snp_filter.filter_rows is None else None,
+        )
+        if output_rows is not None:
+            X = X[output_rows, :]
+        yield X, cols
+        del X, block
 
 
 def _accumulate_pass(
@@ -238,22 +254,27 @@ class LocoRetainedSet(NamedTuple):
 
     matrix_gb: float
     chunk_buffer_gb: float
+    statistics_gb: float = 0.0
 
     @property
     def while_consuming_gb(self) -> float:
         """S_full, K_loco_buf, one S_chr, and the accumulation working space."""
-        return 3 * self.matrix_gb + self.chunk_buffer_gb
+        return 3 * self.matrix_gb + self.chunk_buffer_gb + self.statistics_gb
 
 
 def loco_retained_set(
     n_mat: int,
     n_samples: int,
     chunk_size: int,
+    *,
+    n_snps: int,
+    collect_stats: bool = True,
 ) -> LocoRetainedSet:
     """Size the retained set for ``n_mat``-order matrices over ``n_samples`` inputs."""
     return LocoRetainedSet(
         array_gb(n_mat, n_mat),
         kinship_chunk_gb(n_samples, chunk_size) + dsyrk_scratch_gb(n_mat),
+        array_gb(5 if collect_stats else 1, n_snps),
     )
 
 
@@ -308,7 +329,7 @@ def plan_loco_passes(
     Returns:
         The batch size, whether it is a single pass, and its peak.
     """
-    fixed_gb = 2 * retained.matrix_gb + retained.chunk_buffer_gb + consumer_gb
+    fixed_gb = retained.while_consuming_gb - retained.matrix_gb + consumer_gb
     capacity_gb = memory.headroom_gb(available_gb)
     if budget_gb is not None:
         capacity_gb = min(capacity_gb, budget_gb)
@@ -358,6 +379,7 @@ def compute_loco_kinship_streaming(
     *,
     filter_sample_indices: np.ndarray | None = None,
     output_chromosomes: Set[str] | None = None,
+    collect_stats: bool = True,
     _max_batch_chrs: int | None = None,
     consumer_gb: float,
     info_threshold: float = 0.0,
@@ -404,6 +426,8 @@ def compute_loco_kinship_streaming(
         consumer_gb: Peak the downstream eigen and association work holds
             while this stream is live. The gate and the batch planner both
             reserve it beside the retained set.
+        collect_stats: Expose SNP statistics for association. Kinship-only
+            callers can omit the sink unless BED replay or validation needs it.
         info_threshold: Minimum imputation INFO over the filtering rows,
             kept at INFO >= threshold (default 0.0 = no filter). The
             first-pass statistics carry every SNP's INFO either way.
@@ -431,7 +455,6 @@ def compute_loco_kinship_streaming(
 
     n_samples = dataset.n_samples
     n_snps = dataset.n_variants
-    chromosomes = dataset.variants.chr
 
     if valid_indices is not None:
         validate_valid_indices(valid_indices, n_samples)
@@ -452,16 +475,6 @@ def compute_loco_kinship_streaming(
     logger.info(f"  LOCO matrices: {len(output_chrs)}")
     logger.info(f"  Chunk size: {chunk_size:,}")
 
-    retained = loco_retained_set(n_mat, n_samples, min(chunk_size, n_snps))
-    if check_memory:
-        memory.require(
-            retained.while_consuming_gb + consumer_gb,
-            memory.available_ram_gb(),
-            "LOCO working set (3 matrices + accumulation working space "
-            f"{retained.while_consuming_gb:.1f}GB, consumer {consumer_gb:.1f}GB)",
-            budget_gb=mem_budget,
-        )
-
     ksnps_indices = validate_snp_indices(ksnps_indices, n_snps, "-ksnps", kinship=True)
     snp_filter = KinshipSnpFilter(
         maf_threshold,
@@ -480,18 +493,39 @@ def compute_loco_kinship_streaming(
     n_chr_planned = sum(1 for count in n_chr_candidates.values() if count > 0)
 
     available_gb = memory.available_ram_gb()
-    plan = plan_loco_passes(
-        retained,
-        consumer_gb,
-        n_chr_planned,
-        available_gb,
-        budget_gb=mem_budget,
-        max_batch_chrs=_max_batch_chrs,
+    need_stats = collect_stats or (
+        dataset.encoding.validates_hard_calls and not dataset.guarantees_hard_calls
     )
+    while True:
+        retained = loco_retained_set(
+            n_mat,
+            n_samples,
+            min(chunk_size, n_snps),
+            n_snps=n_snps,
+            collect_stats=need_stats,
+        )
+        plan = plan_loco_passes(
+            retained,
+            consumer_gb,
+            n_chr_planned,
+            available_gb,
+            budget_gb=mem_budget,
+            max_batch_chrs=_max_batch_chrs,
+        )
+        if need_stats or plan.single_pass or not dataset.guarantees_hard_calls:
+            break
+        need_stats = True
     if check_memory:
         memory.require(
-            plan.required_gb,
+            retained.while_consuming_gb + consumer_gb,
             available_gb,
+            "LOCO working set (3 matrices + accumulation working space "
+            f"{retained.while_consuming_gb:.1f}GB, consumer {consumer_gb:.1f}GB)",
+            budget_gb=mem_budget,
+        )
+        memory.require(
+            plan.required_gb,
+            memory.available_ram_gb(),
             "LOCO kinship",
             budget_gb=mem_budget,
         )
@@ -501,66 +535,141 @@ def compute_loco_kinship_streaming(
 
     batch_size = plan.batch_size
     first_batch = _batch_chromosomes(output_chrs, n_chr_candidates, batch_size)[0]
-    stats_sink = SnpStatsSink.for_snps(n_snps)
+    stats_sink = SnpStatsSink.for_snps(n_snps) if need_stats else None
 
-    def _pass(
+    if plan.single_pass and plan.required_gb > 10:
+        logger.info(
+            f"LOCO streaming: single-pass ({plan.required_gb:.1f}GB for "
+            f"up to {n_chr_planned} chromosomes)"
+        )
+    elif not plan.single_pass:
+        single_pass_gb = (
+            retained.while_consuming_gb
+            + consumer_gb
+            + (n_chr_planned - 1) * retained.matrix_gb
+        )
+        logger.warning(
+            f"LOCO streaming: multi-pass mode ({batch_size} chromosomes/pass). "
+            f"Single-pass would need {single_pass_gb:.1f}GB, "
+            f"available {available_gb:.1f}GB."
+        )
+
+    passes = _LocoPasses(
+        dataset, snp_filter, chunk_size, valid_indices, show_progress, n_mat, stats_sink
+    )
+    return LocoKinshipStream(
+        _matrices=passes.matrices(
+            plan, first_batch, output_chrs, ksnps_indices, start_time
+        ),
+        _stats=stats_sink if collect_stats else None,
+    )
+
+
+def _validate_loco_counts(
+    n_chr_filtered: dict[str, int],
+    output_chrs: list[str],
+    n_snps: int,
+    ksnps_indices: np.ndarray | None,
+    stats_sink: SnpStatsSink | None,
+) -> tuple[int, int]:
+    """Validate across the whole genome before publishing any requested matrix."""
+    stats = stats_sink.stats if stats_sink else None
+    if stats is not None and stats.n_unexpected > 0:
+        logger.warning(
+            f"LOCO kinship genotype validation: {stats.n_unexpected} values "
+            "outside expected range {0, 1, 2, NaN}"
+        )
+    n_filtered = sum(n_chr_filtered.values())
+    for chromosome, count in n_chr_filtered.items():
+        if count == n_filtered:
+            raise ValueError(
+                f"Cannot compute LOCO kinship: all {n_filtered} filtered SNPs "
+                f"are on chromosome '{chromosome}'."
+            )
+    if ksnps_indices is not None:
+        logger.info(
+            f"Kinship SNP list: restricting to {len(ksnps_indices)} requested "
+            f"SNPs ({n_filtered} retained after intersection)"
+        )
+    if n_filtered < n_snps:
+        logger.info(
+            f"LOCO kinship filtering: {n_filtered:,} SNPs retained, "
+            f"{n_snps - n_filtered:,} removed (MAF/missing/monomorphic)"
+        )
+    chrs_without_snps = [c for c in output_chrs if n_chr_filtered[c] == 0]
+    if chrs_without_snps:
+        logger.warning(
+            f"{len(chrs_without_snps)} chromosome(s) have 0 ksnps after "
+            f"filtering: {chrs_without_snps}. LOCO will use full kinship for "
+            "these (nothing to leave out)."
+        )
+
+    return n_filtered, len(chrs_without_snps)
+
+
+@dataclass(frozen=True)
+class _LocoPasses:
+    """Own the source and statistics shared across streamed chromosome batches."""
+
+    dataset: GenotypeDataset
+    snp_filter: KinshipSnpFilter
+    chunk_size: int
+    valid_indices: np.ndarray | None
+    show_progress: bool
+    n_mat: int
+    stats_sink: SnpStatsSink | None
+
+    def accumulate(
+        self,
         chr_subset: list[str],
         desc: str,
         *,
         S_full: np.ndarray | None,
         n_chr_filtered: dict[str, int] | None,
     ) -> dict[str, np.ndarray]:
+        chromosomes = self.dataset.variants.chr
         chr_set = set(chr_subset)
-        if S_full is None and dataset.guarantees_hard_calls:
-            assert stats_sink.stats is not None
+        if S_full is None and self.dataset.guarantees_hard_calls:
+            assert self.stats_sink is not None
+            assert self.stats_sink.stats is not None
             chunks = _replay_bed_chunks(
-                dataset,
-                stats_sink.stats,
-                snp_filter,
+                self.dataset,
+                self.stats_sink.stats,
+                self.snp_filter,
                 chr_subset,
-                chunk_size,
-                valid_indices,
-                desc if show_progress else None,
+                self.chunk_size,
+                self.valid_indices,
+                desc if self.show_progress else None,
             )
         else:
             chunks = filtered_kinship_chunks(
-                dataset,
-                chunk_size=chunk_size,
-                snp_filter=snp_filter,
+                self.dataset,
+                chunk_size=self.chunk_size,
+                snp_filter=self.snp_filter,
                 mode="centered",
-                output_rows=valid_indices,
-                show_progress=show_progress,
+                output_rows=self.valid_indices,
+                show_progress=self.show_progress,
                 desc=desc,
-                stats_sink=stats_sink if S_full is not None else None,
+                stats_sink=self.stats_sink if S_full is not None else None,
                 wanted=None
                 if S_full is not None
                 else lambda global_idx: not chr_set.isdisjoint(chromosomes[global_idx]),
             )
         return _accumulate_pass(
-            chunks, chromosomes, chr_set, S_full, n_mat, n_chr_filtered
+            chunks, chromosomes, chr_set, S_full, self.n_mat, n_chr_filtered
         )
 
-    def _generate() -> Iterator[tuple[str, np.ndarray]]:
-        if plan.single_pass and plan.required_gb > 10:
-            logger.info(
-                f"LOCO streaming: single-pass ({plan.required_gb:.1f}GB for "
-                f"up to {n_chr_planned} chromosomes)"
-            )
-        elif not plan.single_pass:
-            single_pass_gb = (
-                retained.while_consuming_gb
-                + consumer_gb
-                + (n_chr_planned - 1) * retained.matrix_gb
-            )
-            logger.warning(
-                f"LOCO streaming: multi-pass mode ({batch_size} chromosomes/pass). "
-                f"Single-pass would need {single_pass_gb:.1f}GB, "
-                f"available {available_gb:.1f}GB."
-            )
-
-        S_full = new_accumulator(n_mat)
-        n_chr_filtered = dict.fromkeys(dataset.partitions, 0)
-        S_chr = _pass(
+    def matrices(
+        self,
+        plan: _LocoPassPlan,
+        first_batch: list[str],
+        output_chrs: list[str],
+        ksnps_indices: np.ndarray | None,
+        start_time: float,
+    ) -> Iterator[tuple[str, np.ndarray]]:
+        S_full = new_accumulator(self.n_mat)
+        n_chr_filtered = dict.fromkeys(self.dataset.partitions, 0)
+        S_chr = self.accumulate(
             first_batch,
             "LOCO: kinship accumulation"
             if plan.single_pass
@@ -568,36 +677,17 @@ def compute_loco_kinship_streaming(
             S_full=S_full,
             n_chr_filtered=n_chr_filtered,
         )
-        stats = stats_sink.stats
-        assert stats is not None
-        if stats.n_unexpected > 0:
-            logger.warning(
-                f"LOCO kinship genotype validation: {stats.n_unexpected} values "
-                "outside expected range {0, 1, 2, NaN}"
-            )
-        n_filtered = sum(n_chr_filtered.values())
-        if ksnps_indices is not None:
-            logger.info(
-                f"Kinship SNP list: restricting to {len(ksnps_indices)} requested "
-                f"SNPs ({n_filtered} retained after intersection)"
-            )
-        if n_filtered < n_snps:
-            logger.info(
-                f"LOCO kinship filtering: {n_filtered:,} SNPs retained, "
-                f"{n_snps - n_filtered:,} removed (MAF/missing/monomorphic)"
-            )
-        chrs_without_snps = [c for c in output_chrs if n_chr_filtered[c] == 0]
-        if chrs_without_snps:
-            logger.warning(
-                f"{len(chrs_without_snps)} chromosome(s) have 0 ksnps after "
-                f"filtering: {chrs_without_snps}. LOCO will use full kinship for "
-                "these (nothing to leave out)."
-            )
-
+        n_filtered, n_empty = _validate_loco_counts(
+            n_chr_filtered,
+            output_chrs,
+            self.dataset.n_variants,
+            ksnps_indices,
+            self.stats_sink,
+        )
         rest = output_chrs[len(first_batch) :]
         batches = [first_batch]
         if rest:
-            batches += _batch_chromosomes(rest, n_chr_filtered, batch_size)
+            batches += _batch_chromosomes(rest, n_chr_filtered, plan.batch_size)
         n_batches = len(batches)
         elapsed = time.perf_counter() - start_time
         logger.info(
@@ -611,7 +701,7 @@ def compute_loco_kinship_streaming(
         for i, batch_chrs in enumerate(batches):
             if i > 0:
                 accumulated = [c for c in batch_chrs if n_chr_filtered[c] > 0]
-                S_chr = _pass(
+                S_chr = self.accumulate(
                     accumulated,
                     f"LOCO: pass {i + 1}/{n_batches} ({len(accumulated)} chr)",
                     S_full=None,
@@ -628,7 +718,5 @@ def compute_loco_kinship_streaming(
             logger.info(
                 f"LOCO multi-pass complete in {elapsed:.2f}s, "
                 f"{n_batches} passes over "
-                f"{len(output_chrs) - len(chrs_without_snps)} chromosomes"
+                f"{len(output_chrs) - n_empty} chromosomes"
             )
-
-    return LocoKinshipStream(_matrices=_generate(), _stats=stats_sink)

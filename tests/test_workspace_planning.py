@@ -271,8 +271,6 @@ def test_grouped_runner_rejects_more_jobs_than_priced(monkeypatch, tmp_path) -> 
         snp_meta=SnpMeta(empty_str, empty_str, empty_int, empty_str, empty_str),
         selection=SnpSelection(
             empty_int,
-            empty_int,
-            np.array([], dtype=bool),
             empty_float,
             empty_int,
             empty_float,

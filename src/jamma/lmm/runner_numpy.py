@@ -113,6 +113,7 @@ class LmmRunSpec:
     info_threshold: float = 0.0
     compute_pve: bool = True
     labels: RunLabels = BATCH_LABELS
+    partition: np.ndarray | None = None
 
     @property
     def snp_filters(self) -> SnpFilterSpec:
@@ -121,6 +122,7 @@ class LmmRunSpec:
             maf_threshold=self.config.maf_threshold,
             miss_threshold=self.config.miss_threshold,
             restrict_indices=self.snps_indices,
+            partition=self.partition,
             hwe_threshold=self.hwe_threshold,
             restrict_label="SNP list filter",
             info_threshold=self.info_threshold,
@@ -200,7 +202,7 @@ def prepare_genotypes(
             block_size=stats_block_size,
             progress=progress,
         )
-    if stats.n_unexpected > 0:
+    if stats.n_unexpected > 0 and filters.partition is None:
         logger.warning(
             f"Genotype validation: {stats.n_unexpected} values outside "
             "expected range {0, 1, 2, NaN}"
@@ -328,9 +330,8 @@ def run_single(
         eigen_input: Kinship or eigenpairs over the analysed samples. A kinship
             is consumed by the eigendecomposition.
         destination: Output file, caller-owned writer, or in-memory list.
-        stats: Statistics already measured over the analysed rows, naming the
-            columns to test (LOCO: one chromosome), or None to measure every
-            column.
+        stats: Statistics already measured over the analysed rows. LOCO
+            filters the current partition directly from these shared arrays.
 
     Returns:
         LmmRunResult whose timing carries the whole genotype rotation time.
@@ -339,7 +340,7 @@ def run_single(
     labels = spec.labels
     show_progress = config.show_progress
     start_time = time.perf_counter()
-    n_snps = dataset.n_variants if stats is None else stats.n_snps
+    n_snps = dataset.n_variants if spec.partition is None else len(spec.partition)
 
     if show_progress:
         logger.info(f"Performing LMM Association Test ({labels.banner})")

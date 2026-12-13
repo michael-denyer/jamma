@@ -514,6 +514,7 @@ class TestChunkPlanMatchesEngine:
             exec_plan.workspace.fixed_bytes
             + plan.chunk_size * exec_plan.workspace.bytes_per_snp
         ) / 1e9
+        allocated_gb += array_gb(4, n_snps)
         allocated_gb += array_gb(n_samples, min(plan.chunk_size, n_snps))
         assert mem_plan.total_peak_gb == pytest.approx(allocated_gb, rel=1e-9), (
             f"quoted total {mem_plan.total_peak_gb:.3f}GB != "
@@ -696,8 +697,6 @@ def test_chunk_engine_requests_budget_aware_geometry(monkeypatch):
         ),
         selection=SnpSelection(
             indices=indices,
-            local_indices=indices,
-            mask=np.ones(n_snps, dtype=bool),
             filtered_afs=np.zeros(n_snps),
             filtered_miss=np.zeros(n_snps, dtype=int),
             filtered_means=np.zeros(n_snps),

@@ -9,6 +9,7 @@ from jamma.core import memory
 from jamma.core.memory import array_gb, block_working_set_gb
 from jamma.core.threading import get_c_extension_thread_count, is_blas_controllable
 from jamma.genotype.dataset import GenotypeEncoding
+from jamma.genotype.snp_stats import HWE_BLOCK
 from jamma.kinship.memory import estimate_kinship_memory
 from jamma.lmm import accel
 from jamma.lmm.chunk_sizing import (
@@ -62,6 +63,7 @@ class MemoryPlan:
     eigen_gb: float
     statistics_gb: float
     association_gb: float
+    selection_gb: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,6 +116,7 @@ class ExecutableAssociationPlan:
     reuse_kinship_stats: bool = False
     stats_panel_size: int | None = None
     include_hwe: bool = False
+    largest_partition: int | None = None
 
     def __post_init__(self) -> None:
         if self.phenotype_group_size < 1:
@@ -161,7 +164,10 @@ class ExecutableAssociationPlan:
             statistics_gb = 0.0
             if self.summary.mode != "loco" and not self.reuse_kinship_stats:
                 statistics_gb = self._statistics_phase_gb()
-        association_gb = self._association_phase_gb()
+        selection_gb = self._selection_phase_gb()
+        association_gb = self._association_phase_gb() + array_gb(4, self._population())
+        if self.summary.mode == "loco":
+            association_gb += self._statistics_vectors_gb()
         if self.reuse_kinship_stats:
             retained_gb = array_gb(_STATS_VECTORS, self.n_snps_before_filter)
             kinship_gb += retained_gb
@@ -169,11 +175,14 @@ class ExecutableAssociationPlan:
                 eigen_gb += retained_gb
             association_gb += retained_gb
         return MemoryPlan(
-            total_peak_gb=max(kinship_gb, eigen_gb, statistics_gb, association_gb),
+            total_peak_gb=max(
+                kinship_gb, eigen_gb, statistics_gb, selection_gb, association_gb
+            ),
             compute_chunk_size=chunks.chunk_size,
             kinship_gb=kinship_gb,
             eigen_gb=eigen_gb,
             statistics_gb=statistics_gb,
+            selection_gb=selection_gb,
             association_gb=association_gb,
         )
 
@@ -213,11 +222,46 @@ class ExecutableAssociationPlan:
             )
         return phase_gb
 
-    def _statistics_phase_gb(self) -> float:
+    def _variants_read(self) -> int:
+        if (
+            self.summary.mode == "streaming"
+            and not self.reuse_kinship_stats
+            and self.stats_panel_size is not None
+        ):
+            return self.stats_panel_size
+        return self.n_snps_before_filter
+
+    def _population(self) -> int:
+        if self.summary.mode == "loco" and self.largest_partition is not None:
+            return self.largest_partition
+        return self._variants_read()
+
+    def _statistics_vectors_gb(self) -> float:
+        return array_gb(
+            _STATS_VECTORS + (3 if self.include_hwe else 0), self._variants_read()
+        )
+
+    def _selection_phase_gb(self) -> float:
+        """Price the all-pass bound while the complete statistics are still live.
+
+        Four outputs, local and global offsets, allele frequencies and one
+        vector for masks also cover the earlier restriction and QC scratch.
+        HWE boxes three counts and a result per locus in bounded blocks.
+        """
+        population = self._population()
+        scratch = array_gb(8, population)
+        if self.include_hwe:
+            scratch += array_gb(24, min(population, HWE_BLOCK))
+        return self._held_gb() + self._statistics_vectors_gb() + scratch
+
+    def _held_gb(self) -> float:
         held_gb = array_gb(self.n_samples, self.n_samples)
         if self.summary.mode == "batch":
             held_gb += array_gb(self.n_input_samples, self.n_snps_before_filter)
-        return held_gb + self._statistics_scratch_gb()
+        return held_gb
+
+    def _statistics_phase_gb(self) -> float:
+        return self._held_gb() + self._statistics_scratch_gb()
 
     def _statistics_scratch_gb(self) -> float:
         """Statistics vectors plus the larger of the read and kernel scratch.
@@ -228,11 +272,8 @@ class ExecutableAssociationPlan:
         when the native kernel is available.
         """
         n = self.n_samples
-        variants = self.n_snps_before_filter
-        if self.summary.mode == "streaming" and self.stats_panel_size is not None:
-            variants = self.stats_panel_size
-        vectors_gb = array_gb(_STATS_VECTORS + (3 if self.include_hwe else 0), variants)
-        width = min(self.stats_block_size, variants)
+        vectors_gb = self._statistics_vectors_gb()
+        width = min(self.stats_block_size, self._variants_read())
         overhead_gb = self.genotype_encoding.block_overhead_gb(
             self.n_input_samples, n, width
         )
@@ -355,6 +396,50 @@ def _select_phenotype_group(
     return largest
 
 
+def fit_standard_plan(
+    plan: ExecutableAssociationPlan,
+    *,
+    eigen: EigenDriverPlan | None,
+    available_gb: float,
+    allow_streaming: bool,
+) -> ExecutableAssociationPlan:
+    """Bind the source and retention policy before searching legal widths.
+
+    Try reuse first within each storage mode. If no policy fits, return
+    the final quote for the usual memory error with the limiting phase.
+    """
+    modes = [plan.summary]
+    if allow_streaming and plan.summary.mode == "batch":
+        modes.append(ExecutionPlan("streaming", "Batch exceeds the memory budget"))
+    policies = (True, False) if plan.reuse_kinship_stats else (False,)
+    candidate = plan
+    for mode in modes:
+        for reuse in policies:
+            candidate = replace(plan, summary=mode, reuse_kinship_stats=reuse)
+            quote = candidate.price(eigen=eigen)
+            fixed = max(
+                quote.kinship_gb,
+                quote.eigen_gb,
+                quote.statistics_gb,
+                quote.selection_gb,
+            )
+            if not memory.admits(
+                fixed,
+                available_gb=available_gb,
+                budget_gb=plan.mem_budget_gb,
+                resident_gb=plan.resident_gb,
+            ):
+                continue
+            candidate = _select_phenotype_group(
+                candidate,
+                n_phenotypes=plan.phenotype_group_size,
+                available_gb=available_gb,
+            )
+            if _quote_fits(candidate, available_gb=available_gb):
+                return candidate
+    return candidate
+
+
 def plan_association(
     n_samples: int,
     n_snps: int,
@@ -370,6 +455,8 @@ def plan_association(
     stats_panel_size: int | None = None,
     include_hwe: bool = False,
     resident_gb: float = 0.0,
+    largest_partition: int | None = None,
+    defer_sizing: bool = False,
 ) -> ExecutableAssociationPlan:
     """Select all association policy and conservative geometry once.
 
@@ -458,6 +545,7 @@ def plan_association(
         stats_block_size=stats_block_size,
         stats_panel_size=stats_panel_size,
         include_hwe=include_hwe,
+        largest_partition=largest_partition,
         resident_gb=resident_gb,
     )
     if backend == "auto":
@@ -478,6 +566,8 @@ def plan_association(
             )
         plan = replace(plan, summary=summary)
 
+    if defer_sizing:
+        return replace(plan, phenotype_group_size=n_phenotypes)
     return _select_phenotype_group(
         plan,
         n_phenotypes=n_phenotypes,

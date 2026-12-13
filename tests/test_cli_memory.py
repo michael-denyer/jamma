@@ -33,7 +33,11 @@ class TestCliMemoryCheckUnit:
 
         assert est.association_gb > 0
         assert est.total_peak_gb == max(
-            est.kinship_gb, est.eigen_gb, est.statistics_gb, est.association_gb
+            est.kinship_gb,
+            est.eigen_gb,
+            est.statistics_gb,
+            est.selection_gb,
+            est.association_gb,
         )
 
     def test_metadata_does_not_load_genotypes(self):

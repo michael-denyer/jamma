@@ -103,6 +103,7 @@ def compute_kinship(config: PipelineConfig, mode: Literal[1, 2]) -> KinshipResul
             filter_sample_indices=filter_samples,
             mem_budget=config.mem_budget,
             consumer_gb=0.0,
+            collect_stats=False,
             info_threshold=config.info_threshold,
         )
         written_paths = write_loco_kinship_matrices(

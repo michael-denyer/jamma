@@ -546,7 +546,7 @@ def test_plan_loco_passes_reserves_the_consumer_the_caller_sized():
     available_gb = 300.0
 
     plan = plan_loco_passes(
-        loco_retained_set(n_mat, n_samples, chunk_size),
+        loco_retained_set(n_mat, n_samples, chunk_size, n_snps=100_000),
         dsyevr_peak_gb(n_mat),
         n_chr,
         available_gb,
@@ -572,7 +572,7 @@ def test_plan_loco_passes_unfiltered_matches_full_size():
     from jamma.lmm.eigen_plan import dsyevr_peak_gb
 
     plan = plan_loco_passes(
-        loco_retained_set(100_000, 100_000, 10_000),
+        loco_retained_set(100_000, 100_000, 10_000, n_snps=100_000),
         dsyevr_peak_gb(100_000),
         22,
         300.0,
@@ -632,7 +632,7 @@ def test_plan_loco_passes_without_a_consumer_packs_more_chromosomes(
     from jamma.kinship.loco import loco_retained_set, plan_loco_passes
     from jamma.lmm.eigen_plan import dsyevr_peak_gb
 
-    retained = loco_retained_set(100_000, 100_000, 10_000)
+    retained = loco_retained_set(100_000, 100_000, 10_000, n_snps=100_000)
 
     def batch(consumer_gb: float) -> int:
         return plan_loco_passes(
@@ -664,6 +664,7 @@ def test_run_lmm_loco_gate_reserves_the_eigen_consumer():
         n_samples,
         n_samples,
         min(DEFAULT_STATS_CHUNK, dataset.n_variants),
+        n_snps=dataset.n_variants,
     )
 
     with pytest.raises(MemoryError, match="LOCO working set"):

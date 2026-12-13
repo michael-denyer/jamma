@@ -81,7 +81,7 @@ def test_filter_snp_stats_restricts_subset_by_global_indices():
     )
 
     np.testing.assert_array_equal(selection.indices, [12, 18])
-    np.testing.assert_array_equal(selection.local_indices, [1, 3])
+    np.testing.assert_array_equal(selection.filtered_means, stats.col_means[[1, 3]])
 
 
 def test_filter_snp_stats_applies_hwe_counts():

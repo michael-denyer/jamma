@@ -7,7 +7,7 @@ from dataclasses import replace
 from loguru import logger
 
 from jamma.core import memory
-from jamma.lmm.association_plan import ExecutionPlan
+from jamma.lmm.association_plan import fit_standard_plan
 from jamma.lmm.eigen import plan_eigen_driver_for_machine
 from jamma.lmm.eigen_plan import EigenDriverPlan
 from jamma.pipeline_config import ProvidedEigen
@@ -50,30 +50,16 @@ def memory_preflight(
         return analysis, None
     available_gb = memory.available_ram_gb()
 
-    def fits(required_gb: float) -> bool:
-        return memory.admits(
-            required_gb,
-            available_gb=available_gb,
-            budget_gb=execution.mem_budget_gb,
-            resident_gb=execution.resident_gb,
-        )
-
     eigen = _eigen_driver(analysis, available_gb)
-    quote = execution.price(eigen=eigen)
-    if execution.reuse_kinship_stats and not fits(quote.total_peak_gb):
+    execution = fit_standard_plan(
+        execution,
+        eigen=eigen,
+        available_gb=available_gb,
+        allow_streaming=allow_streaming,
+    )
+    if analysis.execution.reuse_kinship_stats and not execution.reuse_kinship_stats:
         logger.info("Reading SNP statistics separately to fit the memory budget")
-        execution = replace(execution, reuse_kinship_stats=False)
-        quote = execution.price(eigen=eigen)
-    if (
-        allow_streaming
-        and execution.summary.mode == "batch"
-        and not fits(quote.statistics_gb)
-    ):
-        execution = replace(
-            execution,
-            summary=ExecutionPlan("streaming", "Batch statistics exceed the budget"),
-        )
-        quote = execution.price(eigen=eigen)
+    quote = execution.price(eigen=eigen)
     runner_name = execution.summary.runner_name
     driver_note = f", eigen driver {eigen.driver}" if eigen else ""
     logger.info(

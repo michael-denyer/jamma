@@ -116,6 +116,7 @@ def loco_retained_set_for(execution: ExecutableAssociationPlan) -> LocoRetainedS
         execution.resolved_kinship.n_samples,
         execution.n_input_samples,
         min(DEFAULT_STATS_CHUNK, execution.n_snps_before_filter),
+        n_snps=execution.n_snps_before_filter,
     )
 
 
@@ -172,6 +173,7 @@ def eigen_pairs_for(
     available_gb = memory.available_ram_gb()
     eigen_plan = run.eigen_plan or plan_loco_eigen_driver(execution, available_gb)
     retained = loco_retained_set_for(execution)
+    quote = execution.price(eigen=None)
     workers = plan_loco_workers(
         get_loco_worker_count(),
         n_chr=len(chromosomes),
@@ -180,7 +182,8 @@ def eigen_pairs_for(
         eigen_plan=eigen_plan,
         available_gb=available_gb,
         budget_gb=config.mem_budget,
-        association_gb=execution.price(eigen=None).association_gb,
+        association_gb=max(quote.selection_gb, quote.association_gb)
+        - retained.statistics_gb,
     )
     if config.check_memory:
         minimum = retained.while_consuming_gb + workers.consumer_gb

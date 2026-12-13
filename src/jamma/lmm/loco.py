@@ -112,6 +112,9 @@ def run_lmm_loco(
         dataset.n_variants,
         config=config,
         backend="loco",
+        largest_partition=dataset.largest_partition_size(
+            None if loco.write_eigen else loco.snps_indices
+        ),
         n_cvt=samples.n_cvt,
         n_input_samples=dataset.n_samples,
         max_chunk_size=loco.col_chunk_size,
@@ -233,6 +236,7 @@ def run_loco(run: LocoRun, output_path: Path | None) -> LmmRunResult:
                 replace(
                     spec,
                     compute_pve=first_chr_pve is None,
+                    partition=chr_snp_indices,
                     labels=replace(
                         spec.labels,
                         progress_label=f"LOCO chr {chr_name} association",
@@ -241,7 +245,7 @@ def run_loco(run: LocoRun, output_path: Path | None) -> LmmRunResult:
                 run.samples,
                 EigenPairs(eigenvalues_np, U),
                 destination,
-                stats=source.snp_stats.take(chr_snp_indices),
+                stats=source.snp_stats,
             )
             total_processed += chr_result.timing.processed
             total_rotation_s += chr_result.timing.rotation_s

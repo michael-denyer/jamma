@@ -525,6 +525,24 @@ class TestOutputBatch:
         assert backup.read_text() == "previous"
         assert staged.read_text() == nested.read_text() == "abandoned"
 
+    def test_recovery_still_names_unshortened_files_from_an_earlier_run(
+        self, tmp_path: Path
+    ) -> None:
+        name = "p" * 216
+        target = tmp_path / f"{name}.txt"
+        stage = tmp_path / f".{name}.tmp.42.01234567.txt"
+        backup = tmp_path / f".{name}.txt.tmp.42.89abcdef"
+        other = tmp_path / f".{name}x.txt.tmp.42.89abcdef"
+        for path in (stage, backup, other):
+            path.write_text("keep")
+        with _captured_warnings() as messages:
+            _publish([target])
+        assert len(messages) == 1
+        assert stage.name in messages[0]
+        assert backup.name in messages[0]
+        assert other.name not in messages[0]
+        assert all(p.read_text() == "keep" for p in (stage, backup, other))
+
     @pytest.mark.parametrize("race", [True, False])
     def test_scan_ignores_lookalikes_and_names_surviving_backup(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, race: bool

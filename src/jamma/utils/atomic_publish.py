@@ -256,20 +256,27 @@ def _warn_kept_backups(undo: dict[Path, Path | None]) -> None:
             logger.warning(f"Check backup {backup} for {target}: {failure}")
 
 
+def _recovery_pattern(base: Path) -> str:
+    """Match complete names of stages, backups and nested text or NumPy temps."""
+    stem, suffix = re.escape(base.stem), re.escape(base.suffix)
+    stage = f"{stem}{_TEMP_ID}{suffix}"
+    backup = f"{re.escape(base.name)}{_TEMP_ID}"
+    binary = f"{stem}{_TEMP_ID}{_TEMP_ID}{suffix}"
+    return rf"\.(?:{stage}|{backup}|\.{stage}{_TEMP_ID}|\.{binary})"
+
+
 def _warn_about_leftovers(path: Path, base: Path) -> None:
     """Name the hidden files an interrupted or concurrent run left beside ``path``.
 
     They are never deleted: a killed run leaves staged output, but an
     interrupted rollback can leave the only copy of a previous output. A
     concurrent run can remove a file during the scan. Skip only that file.
+    Older writers used the full name whenever one identifier still fit.
     """
-    stem, suffix = re.escape(base.stem), re.escape(base.suffix)
-    stage = f"{stem}{_TEMP_ID}{suffix}"
-    backup = f"{re.escape(base.name)}{_TEMP_ID}"
-    binary = f"{stem}{_TEMP_ID}{_TEMP_ID}{suffix}"
-    matches = re.compile(
-        rf"\.(?:{stage}|{backup}|\.{stage}{_TEMP_ID}|\.{binary})"
-    ).fullmatch
+    pattern = _recovery_pattern(base)
+    if base != path:
+        pattern += "|" + _recovery_pattern(path)
+    matches = re.compile(pattern).fullmatch
     leftovers = []
     size = 0
     try:

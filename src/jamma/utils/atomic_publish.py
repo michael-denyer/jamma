@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import re
 import uuid
 from collections.abc import Generator, Sequence
 from pathlib import Path
@@ -104,7 +105,7 @@ def publish_temp_path(path: Path, *, suffix: str = "") -> Path:
     stem = path.stem if suffix else path.name
     tail = f".tmp.{os.getpid()}.{uuid.uuid4().hex[:8]}{suffix}"
     room = _NAME_MAX - len(os.fsencode(f".{tail}"))
-    while len(os.fsencode(stem)) > room:
+    while stem and len(os.fsencode(stem)) > room:
         stem = stem[:-1]
     return path.parent / f".{stem}{tail}"
 
@@ -137,7 +138,7 @@ class OutputBatch:
     is a hard link; where the filesystem has none, the previous file is
     renamed aside just before its replacement, so its name is briefly absent
     but nothing is copied. A failed restoration names its backup in the
-    exception, and an interrupted rollback logs every backup it kept.
+    exception, and an interrupt that leaves backups behind logs each one.
     """
 
     def __init__(self) -> None:
@@ -191,21 +192,23 @@ class OutputBatch:
                 try:
                     _restore(target, saved)
                 except OSError as failure:
-                    backups.pop(target, None)
                     error.add_note(
                         f"Rollback failed for {target}, backup {saved}: {failure}"
                     )
+                    backups.pop(target, None)
             settled = True
             raise
         finally:
-            if settled:
-                for backup in backups.values():
-                    unlink_quietly(backup)
-            else:
+            try:
+                while settled and backups:
+                    target = next(reversed(backups))
+                    unlink_quietly(backups[target])
+                    del backups[target]
+            finally:
                 kept = [str(b) for b in backups.values() if os.path.lexists(b)]
                 if kept:
                     logger.warning(
-                        "Rollback interrupted; previous outputs kept at: "
+                        "Publication interrupted; previous outputs kept at: "
                         + ", ".join(kept)
                     )
 
@@ -218,12 +221,9 @@ def _warn_about_leftovers(path: Path) -> None:
     concurrent run can remove them during the scan, so a failed scan is
     skipped rather than allowed to abort this run.
     """
-    prefixes = (f"{path.stem}.tmp.", f"{path.name}.tmp.")
     try:
         leftovers = sorted(
-            p
-            for p in path.parent.iterdir()
-            if p.name.startswith(".") and p.name.lstrip(".").startswith(prefixes)
+            p for p in path.parent.iterdir() if _left_beside(path, p.name)
         )
         size_gb = sum(p.lstat().st_size for p in leftovers) / 1e9
     except OSError:
@@ -237,6 +237,16 @@ def _warn_about_leftovers(path: Path) -> None:
         + f". JAMMA never reads them. One may hold an earlier {path.name}; "
         "delete them once they are not needed."
     )
+
+
+def _left_beside(path: Path, name: str) -> bool:
+    """Whether ``name`` is a staged temp, writer temp or backup of ``path``."""
+    bare = name.lstrip(".")
+    if bare == name:
+        return False
+    temp = r"\.tmp\.\d+\.[0-9a-f]{8}"
+    staged = rf"{re.escape(path.stem)}{temp}(?:{temp})?{re.escape(path.suffix)}"
+    return re.match(staged, bare) is not None or bare.startswith(f"{path.name}.tmp.")
 
 
 def _set_aside(target: Path, backup: Path) -> None:

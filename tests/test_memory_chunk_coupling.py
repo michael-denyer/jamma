@@ -555,7 +555,6 @@ def test_plan_association_sizes_against_the_real_chunk(monkeypatch):
 
 
 @requires_c
-@requires_c
 @pytest.mark.parametrize("available_gb", [500, 200, 195])
 def test_wald_batch_preflight_prices_both_blocks_and_all_five_outputs(
     monkeypatch, available_gb
@@ -594,6 +593,7 @@ def test_wald_batch_preflight_prices_both_blocks_and_all_five_outputs(
         plan.require(quote, available_gb=available_gb, operation="Wald")
 
 
+@requires_c
 def test_plan_association_mem_budget_narrows_the_chunk(monkeypatch):
     """--mem-budget must narrow the chunk plan_association prices.
 

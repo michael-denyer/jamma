@@ -37,8 +37,8 @@ def batch_compute_uab_numpy(
         n_cvt: Number of covariates. If 1, uses explicit fast-path broadcasting.
         UtW: Rotated covariates (n_samples, n_cvt).
         Uty: Rotated phenotype (n_samples,).
-        utg_t: Rotated genotypes (n_snps, n_samples). C-contiguous layout
-            from jlinalg.dgemm(chunk, U, transa="T").
+        utg_t: C-contiguous rotated genotypes (n_snps, n_samples),
+            the result of ``chunk.T @ U``.
 
     Returns:
         Uab matrices (n_snps, n_samples, n_index).

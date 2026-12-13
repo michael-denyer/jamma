@@ -138,6 +138,8 @@ def test_wald_chunk_limit_includes_output_bytes_at_two_chunk_boundary(
         blas_controllable=controllable,
     )
     assert plan == LmmChunkPlan(width, count, False)
+    assert plan.narrow(100_000) == plan
+    assert plan.narrow(2 * width) == LmmChunkPlan(width, 2, False)
     per_snp = 100_000 * 8 + output_bytes
     assert width * per_snp <= budget < (width + 1) * per_snp
 

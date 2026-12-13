@@ -11,6 +11,7 @@ JAMMA_FINGERPRINT_OUT="$out" uv run python -m pytest \
     tests/lmm_accel/ \
     -n0 \
     --randomly-seed=1234 \
+    --hypothesis-seed=1234 \
     -p scripts.lmm_accel_fingerprint
 
 if [ ! -s "$out" ]; then

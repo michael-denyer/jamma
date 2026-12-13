@@ -315,3 +315,20 @@ class TestOutputBatch:
         assert unrelated.name not in messages[0]
         assert all(path.exists() for path in [*leftovers, unrelated])
         assert target.read_bytes() == b"new"
+
+    def test_a_leftover_removed_during_the_scan_does_not_abort_staging(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        target = tmp_path / "result.loco.cXX.chr1.npy"
+        (tmp_path / ".result.loco.cXX.chr1.tmp.11.aaaaaaaa.npy").write_bytes(b"x")
+        real_lstat = Path.lstat
+
+        def vanished(path: Path) -> os.stat_result:
+            if ".tmp.11." in path.name:
+                raise FileNotFoundError(path)
+            return real_lstat(path)
+
+        monkeypatch.setattr(Path, "lstat", vanished)
+        with OutputBatch() as batch:
+            batch.stage(target).write_bytes(b"new")
+        assert target.read_bytes() == b"new"

@@ -214,17 +214,22 @@ def _warn_about_leftovers(path: Path) -> None:
     """Name the hidden files an interrupted or concurrent run left beside ``path``.
 
     They are never deleted: a killed run leaves staged output, but an
-    interrupted rollback can leave the only copy of a previous output.
+    interrupted rollback can leave the only copy of a previous output. A
+    concurrent run can remove them during the scan, so a failed scan is
+    skipped rather than allowed to abort this run.
     """
     prefixes = (f"{path.stem}.tmp.", f"{path.name}.tmp.")
-    leftovers = sorted(
-        p
-        for p in path.parent.iterdir()
-        if p.name.startswith(".") and p.name.lstrip(".").startswith(prefixes)
-    )
+    try:
+        leftovers = sorted(
+            p
+            for p in path.parent.iterdir()
+            if p.name.startswith(".") and p.name.lstrip(".").startswith(prefixes)
+        )
+        size_gb = sum(p.lstat().st_size for p in leftovers) / 1e9
+    except OSError:
+        return
     if not leftovers:
         return
-    size_gb = sum(p.lstat().st_size for p in leftovers) / 1e9
     logger.warning(
         f"{len(leftovers)} hidden file(s) beside {path.name} "
         f"({size_gb:.1f} GB) are left from an interrupted or concurrent run: "

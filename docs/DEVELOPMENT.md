@@ -143,7 +143,7 @@ refactor: extract _yield_loco_matrices helper
 4. CI runs the following checks automatically (`.github/workflows/ci.yml`):
    - **lint** job: `uv sync --locked`, `ruff check --no-fix`, `ruff format --check`, `uv run ty check`, then `prek run --all-files` on Python 3.12 (Ubuntu)
    - **test** job: pytest on Linux (3.11, 3.12, 3.13, 3.14), ARM macOS (3.12), and Linux with MKL ILP64 numpy
-   - **package-smoke** job: checks build inputs in the sdist and wheel, then installs the wheel in a clean venv. It compares the native extensions with the wheel before import, checks that the loaded modules came from that installation, and tests runtime recompilation on a disposable copy.
+   - **package-smoke** job: checks build inputs in the sdist and wheel, then installs the wheel in a clean venv. The install checks the local wheel’s SHA-256 and verifies runtime dependencies against hashes from `uv.lock`. It compares the native extensions with the wheel before import, checks that the loaded modules came from that installation, and tests runtime recompilation on a disposable copy.
    - **coverage** job: slipcover with `--fail-under 80` (single-threaded, tier0/tier1 only), plus per-subsystem floors from `scripts/check_subsystem_coverage.py`
    - **link-check** job: lychee in `--offline` mode over every `.md`
 

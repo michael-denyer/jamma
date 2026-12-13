@@ -112,7 +112,7 @@ statistics arrays matched exactly.
 ## Aligned process benchmarks, 2026-12-13
 
 The [README table](../README.md#performance) reports the fastest of three
-fresh processes for each operation and backend at `567bce08`. The two
+fresh processes for each operation and backend at `04be9870`. The two
 benchmark scripts ran sequentially on mouse_hs1940. All 78 standard
 workflows and nine LOCO runs passed output comparison. Each LOCO run
 tested 10,768 SNPs exactly once. JAMMA used one LOCO worker.
@@ -123,13 +123,13 @@ measurements above separately assess chromosome selection at `4be05cf6`.
 
 | Operation | NumPy+C (s) | NumPy+C streaming (s) |
 |---|---:|---:|
-| Kinship, text | 0.375–0.452 | — |
-| Kinship, binary | 0.402–0.425 | — |
-| Wald | 0.573–0.995 | 0.608–1.019 |
-| All tests | 0.558–0.673 | 0.555–0.707 |
-| Full GWAS Wald | 0.552–0.792 | 0.588–0.839 |
-| Wald with four covariates | 1.054–1.173 | 1.025–1.157 |
-| LOCO Wald | 3.091–3.107 | — |
+| Kinship, text | 0.606–0.708 | — |
+| Kinship, binary | 0.569–0.610 | — |
+| Wald | 0.555–0.588 | 0.590–0.603 |
+| All tests | 0.638–0.761 | 0.624–0.673 |
+| Full GWAS Wald | 0.604–0.710 | 0.627–0.718 |
+| Wald with four covariates | 1.166–1.307 | 1.120–1.231 |
+| LOCO Wald | 3.207–3.365 | — |
 
 [Raw repetitions, environment and commands](benchmarks/2026-12-13-loco-cache-backends.json).
 Earlier runs at [8b0b7b90](benchmarks/2026-12-13-review.json),

@@ -202,16 +202,25 @@ def loco_kinship_path(
 
 def output_filesystem_path(directory: Path) -> Path:
     """Find the filesystem to query even when the output directory is new."""
-    path = directory.resolve()
-    return next(p for p in (path, *path.parents) if p.exists())
+    directory = Path(directory)
+    for path in (directory, *directory.parents):
+        try:
+            path.stat()
+        except FileNotFoundError:
+            continue
+        return path
+    raise FileNotFoundError(f"Could not find an existing directory for {directory}")
 
 
 def loco_kinship_bytes(n_samples: int, n_chromosomes: int, *, legacy_text: bool) -> int:
-    """Estimate space for all staged matrices while earlier files stay in place."""
+    """Estimate space for all staged matrices while earlier files stay in place.
+
+    Each 2-D float64 array includes the 128-byte header written by np.save.
+    """
     per_matrix = (
         _estimate_text_size(n_samples, n_samples)
         if legacy_text
-        else n_samples * n_samples * 8
+        else 128 + n_samples * n_samples * 8
     )
     return n_chromosomes * per_matrix
 

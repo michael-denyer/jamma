@@ -72,11 +72,11 @@ JAMMA's CLI is Click-based and mirrors GEMMA's flat flag interface. One of `-gk`
 or `-lmm` is required.
 
 `-gk` reads only the options its kinship computation uses. It accepts the
-`-lmm`-only options (`-k`, `-d`, `-u`, `--eigen-dir`, `--cache-eigen`, `-hwe`, `-lmin`, `-lmax`,
-`-snps`, `-widv`, `--backend`) the way GEMMA does: it neither validates their
-values nor opens the files they name, and it logs one warning naming each one
-given on the command line. `--no-telemetry` is not warned about, because `-gk`
-never emits telemetry.
+`-lmm`-only options (`-k`, `-d`, `-u`, `--eigen-dir`, `--cache-eigen`,
+`--no-cache-eigen`, `-hwe`, `-lmin`, `-lmax`, `-snps`, `-widv`, `--backend`).
+It skips validation and file access for those options and logs one warning
+listing the ones given on the command line. `-gk` never emits telemetry,
+so it accepts `--no-telemetry` silently.
 
 ### Input and mode selection
 
@@ -126,8 +126,14 @@ never emits telemetry.
 | `-d` | path | — | Pre-computed eigenvalue file (`.eigenD.npy` or `.txt`) |
 | `-u` | path | — | Pre-computed eigenvector file (`.eigenU.npy` or `.txt`) |
 | `-eigen` | flag | off | Write eigenpairs. LOCO rebuilds every chromosome even with `-snps`. |
-| `--cache-eigen` | flag | off | With `-lmm -loco`, reuse compatible pairs and publish each missing requested chromosome. Mutually exclusive with `-eigen`. |
-| `--eigen-dir` | path | — | Read LOCO eigenpairs from this directory. Either write flag uses this directory if given and `-outdir` otherwise. |
+| `--cache-eigen` / `--no-cache-eigen` | flag | unset | Enable LOCO reuse and save missing requested pairs, or bypass the cache even with `--eigen-dir` set. |
+| `--eigen-dir` | path | — | Enables read-only LOCO reuse on its own. Either write flag uses this directory if given and `-outdir` otherwise. |
+
+Without these options, JAMMA runs LOCO without a cache. In Python, set
+`cache_eigen=True` to enable caching or `False` to bypass it. With the default
+of `None`, supplying `eigen_dir` allows reads only. An explicit `-eigen`
+(`write_eigen=True`) always rebuilds the full set, even with caching off.
+It is mutually exclusive with `--cache-eigen`.
 
 JAMMA writes ordinary eigenpairs as immutable generation files, for example
 `result.generation.<id>.eigenD.npy` and

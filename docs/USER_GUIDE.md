@@ -407,8 +407,13 @@ requires a genome-wide kinship pass and a solve for the new chromosome.
 When all requested pairs are cached, JAMMA reads statistics only for the
 selected variants, then reads dosages for those passing the filters.
 
-Use `--eigen-dir` alone to reuse pairs without saving new ones. With
-`--cache-eigen` or `-eigen`, omitting the directory uses the output
+By default, LOCO runs without a cache. Use `--eigen-dir` alone for
+read-only reuse. To run a fresh calculation with the directory still
+configured, pass `--no-cache-eigen` (`cache_eigen=False` in Python).
+This leaves existing pairs untouched. The separate `-eigen` command
+always rebuilds the complete set.
+
+With `--cache-eigen` or `-eigen`, omitting the directory uses the output
 directory. At 100,000 analysed samples, allow **80 GB per chromosome**
 for binary eigenvectors, plus space for any older generations.
 JAMMA checks available space before computing missing pairs. If space

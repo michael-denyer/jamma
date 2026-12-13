@@ -79,9 +79,9 @@ def run_lmm_loco(
     5. Run LMM association on that chromosome's SNPs
     6. Write results to shared output file
 
-    An ``eigen_dir`` reuses compatible pairs from a full or incremental
-    cache. Set ``cache_eigen=True`` to publish each missing requested pair,
-    or ``write_eigen=True`` to rebuild the complete cache.
+    An ``eigen_dir`` alone enables read-only reuse. Set ``cache_eigen=True``
+    to also save missing requested pairs or ``False`` to bypass the cache.
+    Explicit ``write_eigen=True`` always rebuilds the complete cache.
 
     Args:
         dataset: The genotypes; for a PLINK prefix pass

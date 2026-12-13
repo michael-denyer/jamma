@@ -180,7 +180,9 @@ def eigen_pairs_for(
 
     cache_write: _EigenCacheWrite | None = None
     cache: dict[str, tuple[Path, Path]] = {}
-    if loco.eigen_dir is not None:
+    if loco.eigen_dir is not None and (
+        loco.write_eigen or loco.cache_eigen is not False
+    ):
         sample_digest = run.dataset.samples.basis_digest(rows)
         key, components = compute_eigen_cache_key(
             run.dataset,

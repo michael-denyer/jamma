@@ -165,19 +165,18 @@ def print_version(ctx: click.Context, param: click.Parameter, value: bool) -> No
     "-eigen", is_flag=True, default=False, help="Write eigendecomposition files"
 )
 @click.option(
-    "--cache-eigen",
-    is_flag=True,
-    help="Reuse LOCO eigenpairs and save missing requested chromosomes in "
-    "--eigen-dir (default: -outdir). Incompatible with -eigen.",
+    "--cache-eigen/--no-cache-eigen",
+    default=None,
+    help="Reuse LOCO eigenpairs and save missing ones, or bypass the cache. "
+    "With neither flag, --eigen-dir enables read-only reuse.",
 )
 @click.option(
     "--eigen-dir",
     type=click.Path(path_type=Path),
     default=None,
     help=(
-        "Directory for LOCO per-chromosome eigen cache. When set with "
-        "-lmm -loco, looks for cached eigen files to skip eigendecomp. "
-        "Combined with -eigen, writes eigen files here."
+        "Directory for LOCO eigenpairs. --cache-eigen and -eigen use -outdir "
+        "if omitted. Use -eigen alone to rebuild every chromosome."
     ),
 )
 @click.option(
@@ -369,7 +368,9 @@ def main(
         ctx = click.get_current_context()
         by_name = {param.name: param for param in ctx.command.params}
         ignored = [
-            by_name[name].opts[0]
+            by_name[name].secondary_opts[0]
+            if by_name[name].secondary_opts and ctx.params[name] is False
+            else by_name[name].opts[0]
             for name in _LMM_ONLY_OPTIONS
             if ctx.get_parameter_source(name) is ParameterSource.COMMANDLINE
         ]

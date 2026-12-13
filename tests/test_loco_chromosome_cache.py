@@ -75,9 +75,7 @@ def test_cache_space_counts_only_missing_pairs_on_analysed_samples(
     mixed = replace(loco, snps_indices=np.array([2, 202]))
     with pytest.raises(OSError, match="1 eigenpair"):
         run_lmm_loco(dataset, phenotypes, loco=mixed)
-    read_only = run_lmm_loco(
-        dataset, phenotypes, loco=replace(mixed, cache_eigen=False)
-    )
+    read_only = run_lmm_loco(dataset, phenotypes, loco=replace(mixed, cache_eigen=None))
     assert len(list(tmp_path.glob("*.eigenU.npy"))) == 1
     free = 60_000
     filled = run_lmm_loco(dataset, phenotypes, loco=mixed)
@@ -129,13 +127,15 @@ def test_cache_and_saved_kinship_share_free_space_across_directories(
     assert not list(tmp_path.rglob("*.npy"))
 
 
-def test_restricted_scan_populates_and_reuses_one_chromosome(tmp_path: Path) -> None:
+def test_restricted_scan_can_populate_reuse_and_bypass_one_chromosome(
+    tmp_path: Path,
+) -> None:
     require_fixture(LOCO.bed, LOCO.bim, LOCO.fam)
     panel = tmp_path / "panel.txt"
     panel.write_text("rs0350\n")
     cache = tmp_path / "cache"
 
-    def scan(name: str) -> tuple[bytes, list[str]]:
+    def scan(name: str, *, cache_eigen: bool) -> tuple[bytes, list[str]]:
         messages: list[str] = []
         sink = logger.add(messages.append, format="{message}")
         try:
@@ -144,7 +144,7 @@ def test_restricted_scan_populates_and_reuses_one_chromosome(tmp_path: Path) -> 
                 loco=True,
                 snps_file=panel,
                 eigen_dir=cache,
-                cache_eigen=True,
+                cache_eigen=cache_eigen,
                 output_dir=tmp_path / name,
                 no_telemetry=True,
             )
@@ -153,14 +153,18 @@ def test_restricted_scan_populates_and_reuses_one_chromosome(tmp_path: Path) -> 
         assert result.n_snps_tested == 1
         return (tmp_path / name / "result.assoc.txt").read_bytes(), messages
 
-    cold, work = scan("cold")
+    cold, work = scan("cold", cache_eigen=True)
     assert b"rs0350" in cold
     assert sum("eigendecomposing..." in msg for msg in work) == 1
     assert len(list(cache.rglob("*.eigenU.npy"))) == 1
-    warm, work = scan("warm")
+    saved = {path: path.read_bytes() for path in cache.iterdir()}
+    warm, work = scan("warm", cache_eigen=True)
     assert warm == cold
     assert any("LOCO workers: 0 (cached eigenpairs)" in msg for msg in work)
-    assert len(list(cache.rglob("*.eigenU.npy"))) == 1
+    uncached, work = scan("uncached", cache_eigen=False)
+    assert uncached == cold
+    assert sum("eigendecomposing..." in msg for msg in work) == 1
+    assert {path: path.read_bytes() for path in cache.iterdir()} == saved
 
 
 def test_cached_panel_reads_only_selected_columns_and_keeps_global_ids(
@@ -327,7 +331,7 @@ def test_read_only_mixed_run_and_explicit_kinship_output(tmp_path, monkeypatch):
     loco = LocoConfig(cache_eigen=True, eigen_dir=cache, snps_indices=np.array([2]))
     run_lmm_loco(dataset, phenotypes, loco=loco)
     before = set(cache.iterdir())
-    read_only = replace(loco, cache_eigen=False, snps_indices=np.array([3, 350]))
+    read_only = replace(loco, cache_eigen=None, snps_indices=np.array([3, 350]))
     mixed = run_lmm_loco(dataset, phenotypes, loco=read_only)
     assert [r.rs for r in mixed.associations] == ["rs0003", "rs0350"]
     assert set(cache.iterdir()) == before

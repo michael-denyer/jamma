@@ -1,0 +1,85 @@
+{
+  "dates": "2026-12-10 to 2026-12-12",
+  "workload": "jamma.gwas, standard Wald, all 100,000 SNPs, batch path, 49,997 SNPs per full chunk, one DSYEVD solve",
+  "measurement": "One scan per run, each on its own single-node Azure Databricks cluster. wall_s covers jamma.gwas including association file output and excludes setup, generation and validation. kinship_s and dsyevd_s come from the kinship and eigendecomposition log lines. association_s is the result's association timer and includes rotation_s. other_s is wall time minus the three stages. Peak process RSS in decimal GB.",
+  "environment": {
+    "node_type": "Standard_E96ds_v6",
+    "dbr": "16.4.x-scala2.12",
+    "physical_cores": 48,
+    "logical_cores": 96,
+    "python": "3.12.3",
+    "numpy": "2.5.5",
+    "blas_backend": "MKL-ILP64",
+    "mkl": "2026.2.2",
+    "threads": 48
+  },
+  "synthetic_plink": {
+    "samples": 100000,
+    "snps": 100000,
+    "chromosomes": 22,
+    "missing_rate": 0.002,
+    "missing_fraction_written": 0.0019992797,
+    "h2": 0.5,
+    "covariate_columns": 6,
+    "seed": 42,
+    "bed_bytes": 2500000003
+  },
+  "input_sha256": {
+    ".bed": "19c277bcdf17fa4ef440203e82c9357a5eeeebc8e9ecc162bccfc4305f9462f0",
+    ".bim": "128df319a0ea6020b5c0f19a72a49d86c86257ad2a4a876f70ab66992bdec06e",
+    ".fam": "82dfc24fd74c4241e5157db740b8fb9618f4f380e21a708aa480c7a2ce201c45",
+    ".cov.txt": "f1f97852cfb0766390df3252e2c29f37f163b99341e744252d28a6490564103a"
+  },
+  "input_note": "The 8.2.6 records hold the generator settings above but no input hashes. The 2026-12-11 association file matches the 8.3.1 file byte for byte.",
+  "runs": {
+    "8.2.6, 2026-12-10": {
+      "source_commit": "d00fbcf50abaf79f8e8481df5633ee6cae07569d",
+      "archive": "perf_100000x100000_20261210_194012",
+      "wall_s": 5573.65,
+      "kinship_s": 1237.25,
+      "dsyevd_s": 3387.33,
+      "association_s": 913.566018,
+      "rotation_s": 564.604862,
+      "other_s": 35.5,
+      "peak_rss_gb": 241.12,
+      "output": {
+        "bytes": 9986874
+      }
+    },
+    "8.2.6, 2026-12-11": {
+      "source_commit": "d00fbcf50abaf79f8e8481df5633ee6cae07569d",
+      "archive": "perf_confirm_100000x100000_20261211_004848",
+      "wall_s": 6116.67,
+      "kinship_s": 1354.3,
+      "dsyevd_s": 3750.3,
+      "association_s": 952.602158,
+      "rotation_s": 611.401997,
+      "other_s": 59.47,
+      "peak_rss_gb": 241.11,
+      "output": {
+        "bytes": 9986874,
+        "sha256": "63e349e512d6e61539212a88a395e9f2e80e6a3e1db34c8f4b1a0f43f4f4f619"
+      }
+    },
+    "8.3.1, 2026-12-12": {
+      "source_commit": "a74851f4b878f0bb3fca27f5d1fff71a0ba16a4b",
+      "wheel": "jamma-8.3.1-cp312-cp312-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl",
+      "wheel_sha256": "3a858cb75b55b7f053469a4e3c0c7e6e0ce6ac289d723da99b725343db7a0b56",
+      "wall_s": 4351.352,
+      "kinship_s": 409.67,
+      "dsyevd_s": 3131.47,
+      "association_s": 777.739735,
+      "rotation_s": 548.008366,
+      "other_s": 32.47,
+      "peak_rss_gb": 241.149,
+      "output": {
+        "bytes": 9986874,
+        "sha256": "63e349e512d6e61539212a88a395e9f2e80e6a3e1db34c8f4b1a0f43f4f4f619",
+        "rows": 100000,
+        "pve": 0.47253727174147714,
+        "pve_se": 0.0045327722360124145
+      }
+    }
+  },
+  "source_note": "The 8.2.6 scans ran d00fbcf5, the 8.2.6 release plus the ty type checker, the analytic se(pve) and dependency updates. 8.3.1 ran the published wheel."
+}

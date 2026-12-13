@@ -457,8 +457,10 @@ Eigendecomp dominates the increase: O(n^3) scaling from 90k->125k is ~2.1x (DSYE
 The NumPy backend includes an optional multi-source `_lmm_accel` C extension with OpenMP parallelism
 that replaces the Python loop over SNPs for Wald test computation. The extension uses a
 workspace API (pre-allocated per-thread buffers). The fused kernel consumes
-`G.T @ U` in (n_snps, n_samples) order. A column-major genotype block exposes
-`G.T` as a C-contiguous view. For a row-major block, BLAS transposes the input
+`G.T @ U` in (n_snps, n_samples) order. On native MKL and Accelerate a
+column-major genotype block exposes `G.T` as a C-contiguous view. OpenBLAS
+and the NumPy fallback retain row-major input to preserve numerical results.
+For a row-major block, BLAS transposes the input
 with its transpose flag. Both paths write directly to the rotation buffer.
 For precomputed eigenvectors supplied through Python, use an aligned,
 C-contiguous float64 matrix. The native binding can otherwise make a

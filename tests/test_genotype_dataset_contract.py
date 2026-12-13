@@ -20,6 +20,7 @@ import pytest
 from bed_reader import open_bed
 
 import jamma
+from jamma import jlinalg
 from jamma.genotype.dataset import (
     GenotypeBlock,
     GenotypeDataset,
@@ -296,8 +297,22 @@ def _numbered_variants(m: int) -> SnpMeta:
     )
 
 
-def test_column_major_chunks_keep_a_contiguous_transpose_after_filtering():
-    """Rotation can use the transpose directly, even across gaps in the SNP list."""
+@pytest.mark.parametrize(
+    "backend, native, column_major",
+    [
+        ("Accelerate-ILP64", True, True),
+        ("MKL-ILP64", True, True),
+        ("OpenBLAS-ILP64", True, False),
+        ("numpy-fallback", False, False),
+        ("MKL-ILP64", False, False),
+    ],
+)
+def test_rotation_input_layout_after_filtering(
+    monkeypatch, backend, native, column_major
+):
+    """Keep the selected BLAS layout even across gaps in the SNP list."""
+    monkeypatch.setattr(jlinalg, "blas_backend", backend)
+    monkeypatch.setattr(jlinalg, "blas_has_dgemm", native)
     rng = np.random.default_rng(64)
     matrix = np.asfortranarray(rng.integers(3, size=(60, 12)), dtype=np.float32)
     matrix[4, 7] = np.nan
@@ -312,7 +327,8 @@ def test_column_major_chunks_keep_a_contiguous_transpose_after_filtering():
     chunks = list(prepared.chunks(3))
     assert [block.filtered_range.length for block in chunks] == [3, 3, 1]
     for block in chunks:
-        assert block.genotypes.T.flags.c_contiguous
+        operand = block.genotypes.T if column_major else block.genotypes
+        assert operand.flags.c_contiguous
         assert block.genotypes.flags.writeable
         assert not np.shares_memory(block.genotypes, matrix)
     np.testing.assert_array_equal(

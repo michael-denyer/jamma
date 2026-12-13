@@ -23,7 +23,7 @@ from loguru import logger
 
 from jamma.core import memory
 from jamma.core.memory_snapshot import log_memory_snapshot
-from jamma.genotype.dataset import GenotypeDataset, GenotypeEncoding
+from jamma.genotype.dataset import GenotypeDataset, GenotypeEncoding, dosage_order
 from jamma.genotype.snp_stats import SnpFilterSpec, SnpSelection, SnpStats
 from jamma.genotype.variants import SnpInfoRecord, SnpMeta
 from jamma.lmm.assoc_output import (
@@ -211,8 +211,11 @@ def prepare_genotypes(
         )
 
     def _iter_chunks(selection: SnpSelection, chunk_size: int) -> Iterator[RawLmmChunk]:
+        order = dosage_order()
         for block in dataset.blocks(chunk_size, columns=selection.indices):
-            yield RawLmmChunk(block.dosages(rows), block.start, block.end)
+            yield RawLmmChunk(
+                np.asarray(block.dosages(rows), order=order), block.start, block.end
+            )
 
     return bind_prepared_genotypes(
         snp_meta=dataset.variants,

@@ -320,10 +320,10 @@ class _ChunkEngine:
         )
 
         utg_out = self.utg_bufs[buf_idx][:actual_len, :]
-        if raw.genotypes.flags.f_contiguous:
-            utg_t = jlinalg.dgemm(raw.genotypes.T, self.U, out=utg_out)
-        else:
+        if raw.genotypes.flags.c_contiguous:
             utg_t = jlinalg.dgemm(raw.genotypes, self.U, transa="T", out=utg_out)
+        else:
+            utg_t = jlinalg.dgemm(raw.genotypes.T, self.U, out=utg_out)
 
         return _PreparedLmmChunk(utg_t, chunk_range)
 

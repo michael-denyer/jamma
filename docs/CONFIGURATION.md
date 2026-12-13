@@ -163,6 +163,9 @@ individual commit in `<prefix>.loco.chr<name>.cache_manifest.json`.
 atomically publishes each pair as soon as both files are complete. An
 interruption leaves earlier commits usable. A missing or truncated binary
 member invalidates only its chromosome. Uncommitted files are ignored.
+For legacy text pairs, JAMMA uses valid binary sidecars when available.
+Otherwise it reads the text in memory without creating scratch files or
+replacing sidecars, even with `--cache-eigen`.
 
 Before computing kinship, JAMMA checks the free space on the cache
 filesystem. `--cache-eigen` counts only missing requested pairs. A complete

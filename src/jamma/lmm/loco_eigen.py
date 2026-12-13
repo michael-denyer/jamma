@@ -474,7 +474,11 @@ def _cached_eigen_pairs(
             )
         try:
             eigenvalues, U = read_eigen_files(
-                d_path, u_path, n_samples=n_valid, allowed_root=eigen_dir
+                d_path,
+                u_path,
+                n_samples=n_valid,
+                allowed_root=eigen_dir,
+                read_only=True,
             )
         except (ValueError, FileNotFoundError) as e:
             raise type(e)(f"LOCO eigen cache for chromosome {chr_name}: {e}") from e
@@ -547,7 +551,9 @@ def _computed_eigen_pairs(
         K: np.ndarray | tuple[Path, Path],
     ) -> tuple[np.ndarray, np.ndarray]:
         if isinstance(K, tuple):
-            return read_eigen_files(*K, n_samples=n_valid, allowed_root=loco.eigen_dir)
+            return read_eigen_files(
+                *K, n_samples=n_valid, allowed_root=loco.eigen_dir, read_only=True
+            )
         center_kinship(K)
         return solve(
             K,

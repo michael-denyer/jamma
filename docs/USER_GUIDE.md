@@ -406,6 +406,8 @@ another SNP from a cached chromosome can reuse the pair. Adding a chromosome
 requires a genome-wide kinship pass and a solve for the new chromosome.
 When all requested pairs are cached, JAMMA reads statistics only for the
 selected variants, then reads dosages for those passing the filters.
+If you also request kinship matrices, JAMMA collects statistics during
+the genome-wide kinship pass and still skips the cached solves.
 
 By default, LOCO runs without a cache. Use `--eigen-dir` alone for
 read-only reuse. To run a fresh calculation with the directory still
@@ -575,11 +577,12 @@ during backup cleanup leaves the completed new family in place. If a
 backup or destination has changed identity, recovery leaves the unexpected
 file in place and warns you.
 
-A crash or a concurrent reader can see a mixture of generations. LOCO
-publishes saved kinship first, then any new eigen cache manifest, then the
-association file. A later failure leaves earlier publications in place.
-Wait for success before reading results and use separate prefixes for
-concurrent runs.
+A crash or a concurrent reader can see a mixture of generations. With
+`--cache-eigen`, LOCO publishes each new chromosome pair as it finishes,
+before publishing the saved kinship family. With `-eigen`, LOCO publishes
+the full cache manifest after saved kinship. The association file comes
+last. A later failure leaves earlier publications in place. Wait for
+success before reading results and use separate prefixes for concurrent runs.
 
 After a killed run, inspect hidden files containing `.tmp.` beside the
 outputs. A later run staging the same family warns about matching files it

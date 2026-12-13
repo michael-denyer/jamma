@@ -37,6 +37,7 @@ class LifetimeCheckedEigenReader:
         n_samples: int | None = None,
         *,
         allowed_root: Path | None = None,
+        read_only: bool = False,
     ) -> tuple[np.ndarray, np.ndarray]:
         if self.previous is not None:
             assert self.previous() is None, "previous U is live before cache read"
@@ -45,6 +46,7 @@ class LifetimeCheckedEigenReader:
             eigenU_path,
             n_samples=n_samples,
             allowed_root=allowed_root,
+            read_only=read_only,
         )
         self.previous = ref(result[1])
         return result

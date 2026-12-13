@@ -28,6 +28,7 @@ import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
 from loguru import logger
@@ -77,15 +78,22 @@ def _read_array(
     path: Path,
     *,
     what: str,
-    ndim: int,
-    parse_text: Callable[[Path], np.ndarray],
+    ndim: Literal[1, 2],
+    read_only: bool,
     allowed_root: Path | None = None,
 ) -> np.ndarray:
     """Read one eigen array from .npy, its .npy sidecar, or GEMMA text.
 
     Every binary load is a read-only memory map, direct .npy path and sidecar
-    alike; see ``read_array_artifact``.
+    alike. The parallel text reader stages a scratch matrix on disk. Read-only
+    LOCO hits must work without space for that matrix or another sidecar.
     """
+
+    def parse_text(source: Path) -> np.ndarray:
+        if ndim == 2 and not read_only:
+            return read_matrix_parallel(source)
+        return np.loadtxt(source, dtype=np.float64, ndmin=ndim)
+
     return read_array_artifact(
         path,
         what=what,
@@ -93,10 +101,13 @@ def _read_array(
         check=lambda data, p: _checked_shape(data, what=what, ndim=ndim, path=p),
         mmap_mode="r",
         allowed_root=allowed_root,
+        write_sidecar=not read_only,
     )
 
 
-def _read_eigenvalues(path: Path, *, allowed_root: Path | None = None) -> np.ndarray:
+def _read_eigenvalues(
+    path: Path, *, allowed_root: Path | None = None, read_only: bool = False
+) -> np.ndarray:
     """1-D float64 eigenvalues from .eigenD.npy or GEMMA .eigenD.txt.
 
     A read-only ``np.memmap`` whenever the bytes come from a .npy file,
@@ -110,18 +121,19 @@ def _read_eigenvalues(path: Path, *, allowed_root: Path | None = None) -> np.nda
         path,
         what="eigenvalue",
         ndim=1,
-        parse_text=lambda p: np.loadtxt(p, dtype=np.float64),
+        read_only=read_only,
         allowed_root=allowed_root,
     )
 
 
-def _read_eigenvectors(path: Path, *, allowed_root: Path | None = None) -> np.ndarray:
+def _read_eigenvectors(
+    path: Path, *, allowed_root: Path | None = None, read_only: bool = False
+) -> np.ndarray:
     """2-D float64 eigenvectors from .eigenU.npy or GEMMA .eigenU.txt.
 
-    Text parsing goes through ``read_matrix_parallel``. A read-only
-    ``np.memmap`` whenever the bytes come from a .npy file, whether that is
-    the given path or the sidecar beside a text path. Callers must not mutate
-    it in place.
+    Text parsing uses ``read_matrix_parallel`` unless disk writes are disabled.
+    A binary file or sidecar returns a read-only ``np.memmap``. Callers must
+    not mutate it in place.
 
     Raises:
         ValueError: If the file is empty, non-numeric, or not a square matrix.
@@ -130,7 +142,7 @@ def _read_eigenvectors(path: Path, *, allowed_root: Path | None = None) -> np.nd
         path,
         what="eigenvector",
         ndim=2,
-        parse_text=lambda p: read_matrix_parallel(p, delimiter=None),
+        read_only=read_only,
         allowed_root=allowed_root,
     )
 
@@ -142,6 +154,7 @@ def read_eigen_files(
     *,
     sample_digest: str | None = None,
     allowed_root: Path | None = None,
+    read_only: bool = False,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Read both eigenvalue and eigenvector files with cross-validation.
 
@@ -157,6 +170,8 @@ def read_eigen_files(
         allowed_root: Directory that resolved files and any ``.npy`` sidecars
             must stay confined within. Set automatically for managed
             generations.
+        read_only: Reuse existing sidecars but parse text in memory without
+            writing scratch files or creating sidecars if one is unavailable.
 
     Returns:
         Tuple of (eigenvalues, eigenvectors).
@@ -203,8 +218,12 @@ def read_eigen_files(
 
     d_root = generation_root or (eigenD_path.parent if identity is not None else None)
     u_root = generation_root or (eigenU_path.parent if identity is not None else None)
-    eigenvalues = _read_eigenvalues(eigenD_path, allowed_root=d_root)
-    eigenvectors = _read_eigenvectors(eigenU_path, allowed_root=u_root)
+    eigenvalues = _read_eigenvalues(
+        eigenD_path, allowed_root=d_root, read_only=read_only
+    )
+    eigenvectors = _read_eigenvectors(
+        eigenU_path, allowed_root=u_root, read_only=read_only
+    )
 
     n_eval = eigenvalues.shape[0]
     n_rows = eigenvectors.shape[0]

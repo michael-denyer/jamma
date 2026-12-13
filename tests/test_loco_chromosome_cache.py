@@ -18,7 +18,7 @@ from jamma.lmm.schema import LmmConfig
 from tests.fixture_paths import LOCO
 from tests.support import require_fixture
 
-pytestmark = pytest.mark.tier1
+pytestmark = pytest.mark.tier0
 
 
 def test_cache_shortfall_stops_gwas_before_kinship(tmp_path, monkeypatch):
@@ -105,6 +105,34 @@ def test_legacy_cache_needs_space_for_text_and_binary_sidecars(tmp_path, monkeyp
             ),
         )
     assert not list(tmp_path.glob("*.eigen*"))
+
+
+@pytest.mark.parametrize(
+    "panel, cache_eigen", [([2], None), ([2], True), ([2, 350], None)]
+)
+def test_legacy_hits_do_not_replace_sidecars(tmp_path, panel, cache_eigen):
+    require_fixture(LOCO.bed, LOCO.bim, LOCO.fam)
+    dataset = GenotypeDataset.open_plink(LOCO.bfile)
+    phenotypes = read_fam_phenotypes(LOCO.fam)
+    loco = LocoConfig(
+        eigen_dir=tmp_path,
+        cache_eigen=True,
+        legacy_text=True,
+        snps_indices=np.array([2]),
+    )
+    original = run_lmm_loco(dataset, phenotypes, loco=loco)
+    next(tmp_path.glob("*.eigenU.npy")).unlink()
+    next(tmp_path.glob("*.eigenD.npy")).write_bytes(b"truncated")
+    saved = {path: path.read_bytes() for path in tmp_path.iterdir()}
+
+    result = run_lmm_loco(
+        dataset,
+        phenotypes,
+        loco=replace(loco, cache_eigen=cache_eigen, snps_indices=np.array(panel)),
+    )
+    assert {path: path.read_bytes() for path in tmp_path.iterdir()} == saved
+    assert result.n_tested == len(panel)
+    assert result.associations[0].beta == pytest.approx(original.associations[0].beta)
 
 
 def test_cache_and_saved_kinship_share_free_space_across_directories(

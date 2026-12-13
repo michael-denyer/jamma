@@ -39,9 +39,11 @@ _LMM_ONLY_OPTIONS: dict[str, str] = {
 }
 
 
-def _cli_error(message: str) -> NoReturn:
+def _cli_error(message: str | Exception) -> NoReturn:
     """Print error to stderr and exit with code 1."""
     click.echo(f"Error: {message}", err=True)
+    for note in getattr(message, "__notes__", ()):
+        click.echo(note, err=True)
     sys.exit(1)
 
 
@@ -406,7 +408,7 @@ def _run_gk(config: PipelineConfig, mode: Literal[1, 2]) -> None:
         BgenDependencyError,
     ) as e:
         logger.debug("Kinship computation failed with traceback:", exc_info=True)
-        _cli_error(str(e))
+        _cli_error(e)
 
     if result.is_loco:
         click.echo(f"Wrote {len(result.kinship_paths)} LOCO kinship matrices")
@@ -454,7 +456,7 @@ def _run_lmm(config: PipelineConfig) -> None:
         BgenDependencyError,
     ) as e:
         logger.debug("Pipeline failed with traceback:", exc_info=True)
-        _cli_error(str(e))
+        _cli_error(e)
 
     command_line = _command_line()
     params = {

@@ -492,13 +492,13 @@ def _fsync_path(path: Path) -> None:
 
 
 def publish_manifest(path: Path, text: str) -> None:
-    """Commit a generation by durably replacing its manifest with ``text``.
+    """Commit a generation by atomically replacing its manifest with ``text``.
 
     The members it names must already exist, their data flushed by
     ``EigenGeneration.write_member``. Flushing the directory first makes their
-    renames durable before the manifest can name them, and the manifest's own
-    fsync makes the commit survive a power cut; it is a few hundred bytes, so
-    it costs nothing.
+    renames durable before the manifest can name them on POSIX. The manifest
+    data is flushed before replacement. The directory is not flushed again
+    afterwards, so a power cut can lose the latest manifest rename.
     """
     if os.name != "nt":
         _fsync_path(path.parent)

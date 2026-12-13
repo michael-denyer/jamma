@@ -319,6 +319,18 @@ class IncrementalAssocWriter:
             return False
         return True
 
+    def _retain_partial(self) -> Path | None:
+        """Keep completed rows. A header alone must never replace earlier rows."""
+        if self._count:
+            return self._publish.retain(self.partial_path)
+        try:
+            self.partial_path.lstat()
+        except FileNotFoundError:
+            return self._publish.retain(self.partial_path)
+        except OSError as error:
+            logger.warning(f"Could not check {self.partial_path}: {error}")
+        return None
+
     def __exit__(self, exc_type, exc_val, exc_tb) -> None:
         """Publish on success, discard on error, retain a partial on interrupt."""
         if exc_type is None:
@@ -341,7 +353,7 @@ class IncrementalAssocWriter:
 
         self._close_file()
         if not issubclass(exc_type, Exception) or issubclass(exc_type, MemoryError):
-            retained_path = self._publish.retain(self.partial_path)
+            retained_path = self._retain_partial()
             where = (
                 f"partial output retained at {retained_path}"
                 if retained_path is not None

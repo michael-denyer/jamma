@@ -321,14 +321,21 @@ class TestOutputBatch:
         assert _kept_backups_are_named(tmp_path, "\n".join(messages))
 
     @pytest.mark.parametrize("publish_fails", [False, True])
+    @pytest.mark.parametrize(
+        "link_error", sorted({errno.EPERM, errno.ENOTSUP, errno.EOPNOTSUPP})
+    )
     def test_republishing_without_hard_links_needs_no_copies(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, publish_fails: bool
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        publish_fails: bool,
+        link_error: int,
     ) -> None:
         targets = _family(tmp_path, existing=True)
         original = Path.replace
 
         def no_link(*args: object, **kwargs: object) -> None:
-            raise OSError(errno.EPERM, "hard links unsupported")
+            raise OSError(link_error, "hard links unsupported")
 
         def no_space(*args: object, **kwargs: object) -> None:
             raise OSError(errno.ENOSPC, "no space for a copy")
@@ -411,3 +418,177 @@ class TestOutputBatch:
             batch.stage(target).write_bytes(b"new")
         assert len(messages) == 1
         assert all(p.name in messages[0] for p in (staged, nested, backup))
+
+    @pytest.mark.parametrize("phase", ["publish", "rollback"])
+    def test_unreadable_metadata_never_costs_the_original(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, phase: str
+    ) -> None:
+        targets = _family(tmp_path, existing=True)
+        real_lstat, real_replace = os.lstat, Path.replace
+        rolling_back = False
+
+        def lstat(path, *args, **kwargs):
+            if phase == "publish" and path == targets[0]:
+                raise OSError(errno.EIO, "cannot stat target")
+            if (
+                phase == "rollback"
+                and rolling_back
+                and Path(path).name.startswith(".t0.txt.tmp.")
+            ):
+                raise OSError(errno.EIO, "cannot stat backup")
+            return real_lstat(path, *args, **kwargs)
+
+        def replace(source, target):
+            nonlocal rolling_back
+            if target == targets[1] and _is_staged(source):
+                rolling_back = True
+                raise OSError("second publish fails")
+            return real_replace(source, target)
+
+        with monkeypatch.context() as patch, _captured_warnings() as messages:
+            patch.setattr(os, "lstat", lstat)
+            patch.setattr(Path, "replace", replace)
+            with pytest.raises(OSError) as caught:
+                _publish(targets)
+        assert all(_original_survives(target) for target in targets)
+        report = messages + getattr(caught.value, "__notes__", [])
+        assert _kept_backups_are_named(tmp_path, "\n".join(report))
+
+    def test_backup_collision_protects_both_originals(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        targets = _family(tmp_path, existing=True)
+        original = os.link
+
+        def link(source, backup, **kwargs):
+            if source == targets[1]:
+                backup.write_bytes(b"another run")
+            return original(source, backup, **kwargs)
+
+        monkeypatch.setattr(os, "link", link)
+        with pytest.raises(FileExistsError):
+            _publish(targets)
+        assert [p.read_text() for p in targets] == ["old"] * 3
+        assert [(tmp_path / name).read_bytes() for name in _hidden(tmp_path)] == [
+            b"another run"
+        ]
+
+    @pytest.mark.parametrize("after_link", [False, True])
+    def test_backup_io_error_aborts_publication(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, after_link: bool
+    ) -> None:
+        targets = _family(tmp_path, existing=True)
+        original = os.link
+
+        def link(source, backup, **kwargs):
+            if source != targets[1] or after_link:
+                original(source, backup, **kwargs)
+            if source == targets[1]:
+                raise OSError(errno.EIO, "backup failed")
+
+        monkeypatch.setattr(os, "link", link)
+        with pytest.raises(OSError, match="backup failed"):
+            _publish(targets)
+        assert [p.read_text() for p in targets] == ["old"] * 3
+        assert _hidden(tmp_path) == []
+
+    @pytest.mark.parametrize(
+        "name", [".study.txt", "p" * 246 + ".txt", "界" * 83 + ".npy"]
+    )
+    def test_recovery_recognises_long_and_hidden_targets(
+        self, tmp_path: Path, name: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        target = tmp_path / name
+        target.write_text("previous")
+        original = Path.unlink
+
+        def interrupt_cleanup(path, *args, **kwargs):
+            if path.is_file() and path.read_text() == "previous":
+                raise KeyboardInterrupt
+            original(path, *args, **kwargs)
+
+        with monkeypatch.context() as patch, pytest.raises(KeyboardInterrupt):
+            patch.setattr(Path, "unlink", interrupt_cleanup)
+            _publish([target])
+        (backup,) = (p for p in tmp_path.iterdir() if p != target)
+        staged = OutputBatch().stage(target)
+        nested = AtomicOutput(
+            staged, suffix=".npy" if target.suffix == ".npy" else ""
+        ).temp_path
+        for path in (staged, nested):
+            assert len(os.fsencode(path.name)) <= 255
+            path.write_text("abandoned")
+        with _captured_warnings() as messages:
+            _publish([target])
+        assert len(messages) == 1
+        assert all(p.name in messages[0] for p in (backup, staged, nested))
+        assert backup.read_text() == "previous"
+        assert staged.read_text() == nested.read_text() == "abandoned"
+
+    @pytest.mark.parametrize("race", [True, False])
+    def test_scan_ignores_lookalikes_and_names_surviving_backup(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, race: bool
+    ) -> None:
+        target = tmp_path / "out.txt"
+        backup = publish_temp_path(target)
+        vanished = publish_temp_path(target, suffix=target.suffix)
+        other = [
+            tmp_path / ".out.tmp.99.aaaaaaaa.txt.gz",
+            tmp_path / ".out.txt.tmp.notes",
+            tmp_path / "..out.tmp.99.bbbbbbbb.txt",
+        ]
+        for path in [backup, *other]:
+            path.write_text("keep")
+        if race:
+            vanished.write_text("active")
+        lstat = Path.lstat
+
+        def concurrent_cleanup(path):
+            if path == vanished:
+                path.unlink(missing_ok=True)
+            return lstat(path)
+
+        monkeypatch.setattr(Path, "lstat", concurrent_cleanup)
+        with _captured_warnings() as messages:
+            _publish([target])
+        assert len(messages) == 1
+        assert backup.name in messages[0]
+        assert all(p.name not in messages[0] for p in [vanished, *other])
+        assert all(p.read_text() == "keep" for p in [backup, *other])
+
+    def test_missing_backup_is_reported_and_rollback_continues(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        targets = _family(tmp_path, existing=True)
+        original = Path.replace
+
+        def replace(source, target):
+            if target == targets[2] and _is_staged(source):
+                (lost,) = tmp_path.glob(".t1.txt.tmp.*")
+                lost.unlink()
+                raise OSError("third publish fails")
+            return original(source, target)
+
+        monkeypatch.setattr(Path, "replace", replace)
+        with pytest.raises(OSError, match="third publish fails") as caught:
+            _publish(targets)
+        assert targets[0].read_text() == targets[2].read_text() == "old"
+        assert any(str(targets[1]) in n for n in getattr(caught.value, "__notes__", []))
+
+    def test_unpublished_target_created_elsewhere_is_not_removed(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        targets = _family(tmp_path, existing=False)
+        original = Path.replace
+
+        def replace(source, target):
+            if target == targets[1]:
+                target.write_text("another writer")
+                raise KeyboardInterrupt
+            return original(source, target)
+
+        monkeypatch.setattr(Path, "replace", replace)
+        with pytest.raises(KeyboardInterrupt):
+            _publish(targets)
+        assert list(tmp_path.iterdir()) == [targets[1]]
+        assert targets[1].read_text() == "another writer"

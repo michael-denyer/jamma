@@ -16,6 +16,8 @@ must fsync themselves.
 from __future__ import annotations
 
 import contextlib
+import errno
+import hashlib
 import os
 import re
 import uuid
@@ -26,6 +28,18 @@ from types import TracebackType
 from loguru import logger
 
 _NAME_MAX = 255
+_TEMP_OVERHEAD = len("..tmp.4294967295.01234567")
+_TEMP_ID = r"\.tmp\.[0-9]+\.[0-9a-f]{8}"
+_LINK_UNAVAILABLE = {
+    errno.EPERM,
+    errno.EACCES,
+    errno.EMLINK,
+    errno.ENOSYS,
+    errno.ENOTSUP,
+    errno.EOPNOTSUPP,
+    errno.EXDEV,
+    errno.EINVAL,
+}
 
 
 class AtomicOutput:
@@ -128,17 +142,41 @@ def unlink_quietly(path: str | Path) -> None:
             logger.warning(f"Failed to clean up temp file {path}: {e}")
 
 
+def _family_base(path: Path) -> Path:
+    """Reserve room for both the stage and its writer before adding either ID.
+
+    Truncating a nested name can cut off the first ID and the suffix. A
+    stable digest keeps even two long names with identical prefixes distinct
+    and lets the next run identify all three kinds of recovery file.
+    """
+    name = os.fsencode(path.name)
+    limit = _NAME_MAX - 2 * _TEMP_OVERHEAD
+    if len(name) <= limit:
+        return path
+    short = "jamma-" + hashlib.blake2s(name, digest_size=12).hexdigest()
+    if len(os.fsencode(short + path.suffix)) <= limit:
+        short += path.suffix
+    return path.with_name(short)
+
+
+def _entry_exists(path: Path) -> bool:
+    """Include dangling symlinks and propagate errors other than absence."""
+    try:
+        os.lstat(path)
+    except FileNotFoundError:
+        return False
+    return True
+
+
 class OutputBatch:
-    """Stage a file family and publish it whole or not at all.
+    """Stage a file family and roll back handled publication failures.
 
     Each rename is atomic, but a concurrent reader can still observe different
-    generations across fixed filenames until the commit finishes. After any
-    exception during publication, interrupts included, each target that
-    existed before is restored or kept as a hidden backup beside it. A backup
-    is a hard link; where the filesystem has none, the previous file is
-    renamed aside just before its replacement, so its name is briefly absent
-    but nothing is copied. A failed restoration names its backup in the
-    exception, and an interrupt that leaves backups behind logs each one.
+    generations across fixed filenames until the commit finishes. A handled
+    exception during replacement triggers rollback. A backup is a hard link
+    where supported. Otherwise moving the original aside briefly removes its
+    name. Failed restorations identify the affected paths. Once replacement
+    finishes, an interrupt during cleanup leaves the new family published.
     """
 
     def __init__(self) -> None:
@@ -154,8 +192,9 @@ class OutputBatch:
         path.parent.mkdir(parents=True, exist_ok=True)
         if path.is_dir():
             raise IsADirectoryError(path)
-        temp = publish_temp_path(path, suffix=path.suffix)
-        _warn_about_leftovers(path)
+        base = _family_base(path)
+        temp = publish_temp_path(base, suffix=base.suffix)
+        _warn_about_leftovers(path, base)
         self._staged[path] = temp
         return temp
 
@@ -168,106 +207,135 @@ class OutputBatch:
                 unlink_quietly(temp)
 
     def _commit(self) -> None:
+        """Register each original before either rename can be interrupted.
+
+        Only a completed commit discards backups wholesale. Rollback consumes
+        each backup as it restores it. Interrupts in either path leave the
+        outstanding entries available for recovery diagnostics.
+        """
         for target, temp in self._staged.items():
             if not temp.is_file():
                 raise FileNotFoundError(temp)
             if target.is_dir():
                 raise IsADirectoryError(target)
-        backups: dict[Path, Path] = {}
-        changed: list[Path] = []
-        settled = False
+        undo: dict[Path, Path | None] = {}
         try:
             for target, temp in self._staged.items():
-                existed = os.path.lexists(target)
-                if existed:
-                    backups[target] = publish_temp_path(target)
-                changed.append(target)
-                if existed:
-                    _set_aside(target, backups[target])
+                _save_original(target, undo)
                 temp.replace(target)
-            settled = True
         except BaseException as error:
-            for target in reversed(changed):
-                saved = backups.get(target)
+            for target in reversed(undo):
+                saved = undo[target]
                 try:
-                    _restore(target, saved)
+                    _restore(target, saved, self._staged[target])
                 except OSError as failure:
-                    error.add_note(
-                        f"Rollback failed for {target}, backup {saved}: {failure}"
-                    )
-                    backups.pop(target, None)
-            settled = True
+                    action = f"restore from {saved}" if saved else "remove new file"
+                    note = f"Rollback failed for {target} ({action}): {failure}"
+                    error.add_note(note)
+                    logger.warning(note)
+            undo.clear()
             raise
+        else:
+            for backup in reversed(undo.values()):
+                if backup is not None:
+                    unlink_quietly(backup)
+            undo.clear()
         finally:
-            try:
-                while settled and backups:
-                    target = next(reversed(backups))
-                    unlink_quietly(backups[target])
-                    del backups[target]
-            finally:
-                kept = [str(b) for b in backups.values() if os.path.lexists(b)]
-                if kept:
-                    logger.warning(
-                        "Publication interrupted; previous outputs kept at: "
-                        + ", ".join(kept)
-                    )
+            _warn_kept_backups(undo)
 
 
-def _warn_about_leftovers(path: Path) -> None:
+def _warn_kept_backups(undo: dict[Path, Path | None]) -> None:
+    """Name survivors even when an interrupt prevents attaching error notes."""
+    for target, backup in undo.items():
+        if backup is None:
+            continue
+        try:
+            if _entry_exists(backup):
+                logger.warning(f"Previous output for {target} kept at {backup}")
+        except OSError as failure:
+            logger.warning(f"Check backup {backup} for {target}: {failure}")
+
+
+def _warn_about_leftovers(path: Path, base: Path) -> None:
     """Name the hidden files an interrupted or concurrent run left beside ``path``.
 
     They are never deleted: a killed run leaves staged output, but an
     interrupted rollback can leave the only copy of a previous output. A
-    concurrent run can remove them during the scan, so a failed scan is
-    skipped rather than allowed to abort this run.
+    concurrent run can remove a file during the scan. Skip only that file.
     """
+    stem, suffix = re.escape(base.stem), re.escape(base.suffix)
+    stage = f"{stem}{_TEMP_ID}{suffix}"
+    backup = f"{re.escape(base.name)}{_TEMP_ID}"
+    binary = f"{stem}{_TEMP_ID}{_TEMP_ID}{suffix}"
+    matches = re.compile(
+        rf"\.(?:{stage}|{backup}|\.{stage}{_TEMP_ID}|\.{binary})"
+    ).fullmatch
+    leftovers = []
+    size = 0
     try:
-        leftovers = sorted(
-            p for p in path.parent.iterdir() if _left_beside(path, p.name)
-        )
-        size_gb = sum(p.lstat().st_size for p in leftovers) / 1e9
+        for candidate in path.parent.iterdir():
+            if matches(candidate.name):
+                try:
+                    size += candidate.lstat().st_size
+                except OSError:
+                    continue
+                leftovers.append(candidate.name)
     except OSError:
         return
     if not leftovers:
         return
     logger.warning(
         f"{len(leftovers)} hidden file(s) beside {path.name} "
-        f"({size_gb:.1f} GB) are left from an interrupted or concurrent run: "
-        + ", ".join(p.name for p in leftovers)
-        + f". JAMMA never reads them. One may hold an earlier {path.name}; "
-        "delete them once they are not needed."
+        f"({size / 1e9:.1f} GB) are left from an interrupted or concurrent run: "
+        + ", ".join(sorted(leftovers))
+        + f". One may hold an earlier {path.name}. Check before removing any files."
     )
 
 
-def _left_beside(path: Path, name: str) -> bool:
-    """Whether ``name`` is a staged temp, writer temp or backup of ``path``."""
-    bare = name.lstrip(".")
-    if bare == name:
-        return False
-    temp = r"\.tmp\.\d+\.[0-9a-f]{8}"
-    staged = rf"{re.escape(path.stem)}{temp}(?:{temp})?{re.escape(path.suffix)}"
-    return re.match(staged, bare) is not None or bare.startswith(f"{path.name}.tmp.")
-
-
-def _set_aside(target: Path, backup: Path) -> None:
-    """Keep ``target`` reachable at ``backup`` without copying its bytes."""
+def _save_original(target: Path, undo: dict[Path, Path | None]) -> None:
+    """Preserve an existing entry without copying or claiming a foreign file."""
+    if not _entry_exists(target):
+        undo[target] = None
+        return
+    backup = publish_temp_path(_family_base(target))
+    undo[target] = backup
     try:
         os.link(target, backup, follow_symlinks=False)
-    except (OSError, NotImplementedError):
-        target.replace(backup)
+        return
+    except FileExistsError:
+        del undo[target]
+        raise
+    except NotImplementedError:
+        pass
+    except OSError as failure:
+        if failure.errno not in _LINK_UNAVAILABLE:
+            raise
+    if _entry_exists(backup):
+        del undo[target]
+        raise FileExistsError(backup)
+    target.replace(backup)
 
 
-def _restore(target: Path, backup: Path | None) -> None:
-    """Undo one target's publication; a backup that was never made is a no-op.
+def _restore(target: Path, backup: Path | None, stage: Path) -> None:
+    """Undo one publication, including an interruption during backup creation.
 
+    For a new output, a remaining stage means this writer never published
+    the target. If both original and stage are still in place, a backup may never
+    have been made. Once either moved, a missing backup is a recovery error.
     Renaming a hard link onto the same file succeeds without removing the
     source name, so the backup name is unlinked afterwards.
     """
     if backup is None:
-        target.unlink(missing_ok=True)
-    elif os.path.lexists(backup):
+        if not _entry_exists(stage):
+            target.unlink(missing_ok=True)
+        return
+    try:
         backup.replace(target)
-        unlink_quietly(backup)
+    except FileNotFoundError:
+        if _entry_exists(stage) and _entry_exists(target):
+            return
+        raise
+    unlink_quietly(backup)
 
 
 @contextlib.contextmanager

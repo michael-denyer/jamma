@@ -206,3 +206,152 @@ def test_short_disk_is_reported_before_a_loco_family_is_staged(
     shortfalls = [m for m in messages if "Low disk space for LOCO kinship" in m]
     assert len(shortfalls) == 1
     assert "3 matrices" in shortfalls[0]
+
+
+def test_cli_names_the_only_copy_after_failed_kinship_restore(tmp_path, monkeypatch):
+    from click.testing import CliRunner
+
+    from jamma.cli import main
+
+    require_fixture(LOCO.bed, LOCO.bim, LOCO.fam)
+    first, second = [tmp_path / f"result.loco.cXX.chr{i}.npy" for i in (1, 2)]
+    first.write_bytes(b"previous")
+    replace = Path.replace
+
+    def fail(source, target):
+        if target == second:
+            raise OSError("second publication failed")
+        if target == first and source.suffix != ".npy":
+            raise OSError("first restore failed")
+        return replace(source, target)
+
+    monkeypatch.setattr(Path, "replace", fail)
+    result = CliRunner().invoke(
+        main, ["-gk", "1", "-loco", "-bfile", str(LOCO.bfile), "-outdir", str(tmp_path)]
+    )
+    assert result.exit_code == 1
+    assert "second publication failed" in result.stderr
+    (backup,) = tmp_path.glob(".result.loco.cXX.chr1.npy.tmp.*")
+    assert backup.read_bytes() == b"previous"
+    assert str(backup) in result.stderr
+    assert "first restore failed" in result.stderr
+
+
+def test_loco_reports_results_only_after_the_association_file_is_published(
+    tmp_path, monkeypatch
+):
+    from jamma.genotype.dataset import GenotypeDataset
+    from jamma.lmm.loco import run_lmm_loco
+    from jamma.lmm.schema import LmmConfig
+
+    require_fixture(LOCO.bed, LOCO.bim, LOCO.fam)
+    output = tmp_path / "result.assoc.txt"
+    output.write_text("old")
+    replace = Path.replace
+
+    def fail(source, target):
+        if target == output:
+            raise OSError("association rename failed")
+        return replace(source, target)
+
+    monkeypatch.setattr(Path, "replace", fail)
+    messages: list[str] = []
+    sink = logger.add(messages.append, level="INFO", format="{message}")
+    try:
+        with pytest.raises(OSError, match="association rename failed"):
+            run_lmm_loco(
+                GenotypeDataset.open_plink(LOCO.bfile),
+                read_fam_phenotypes(LOCO.fam),
+                config=LmmConfig(check_memory=False, show_progress=True),
+                output_path=output,
+            )
+    finally:
+        logger.remove(sink)
+    assert output.read_text() == "old"
+    assert not any("results to " in m or "Association completed" in m for m in messages)
+
+
+@pytest.mark.parametrize("unreadable", [False, True])
+def test_loco_preflight_interrupt_keeps_previous_partial(
+    tmp_path, monkeypatch, unreadable
+):
+    import shutil
+
+    from jamma.genotype.dataset import GenotypeDataset
+    from jamma.lmm.loco import LocoConfig, run_lmm_loco
+    from jamma.lmm.schema import LmmConfig
+
+    require_fixture(LOCO.bed, LOCO.bim, LOCO.fam)
+    output = tmp_path / "result.assoc.txt"
+    partial = tmp_path / "result.assoc.txt.partial"
+    partial.write_text("recovered rows")
+
+    def interrupt(path):
+        raise KeyboardInterrupt
+
+    stat = Path.stat
+
+    def fail_partial_stat(path, **kwargs):
+        if path == partial:
+            raise PermissionError("cannot check partial")
+        return stat(path, **kwargs)
+
+    if unreadable:
+        monkeypatch.setattr(Path, "stat", fail_partial_stat)
+    monkeypatch.setattr(shutil, "disk_usage", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        run_lmm_loco(
+            GenotypeDataset.open_plink(LOCO.bfile),
+            read_fam_phenotypes(LOCO.fam),
+            config=LmmConfig(check_memory=False, show_progress=False),
+            loco=LocoConfig(kinship_output_dir=tmp_path),
+            output_path=output,
+        )
+    assert partial.read_text() == "recovered rows"
+    assert list(tmp_path.iterdir()) == [partial]
+
+
+@pytest.mark.parametrize("short", [False, True])
+def test_loco_disk_warning_counts_binary_headers(tmp_path, monkeypatch, short):
+    import shutil
+
+    from jamma.kinship.io import warn_if_loco_family_exceeds_disk
+    from tests.assoc_writer_helpers import _captured_warnings
+
+    np.save(tmp_path / "sample.npy", np.eye(4))
+    needed = (tmp_path / "sample.npy").stat().st_size * 3
+    usage = shutil.disk_usage(tmp_path)
+
+    def disk_usage(path):
+        if path != tmp_path:
+            raise FileNotFoundError(path)
+        return usage._replace(free=needed - int(short))
+
+    monkeypatch.setattr(shutil, "disk_usage", disk_usage)
+    with _captured_warnings() as messages:
+        warn_if_loco_family_exceeds_disk(
+            tmp_path / "new" / "run", n_samples=4, n_chromosomes=3, legacy_text=False
+        )
+    assert any("Low disk space for LOCO" in m for m in messages) == short
+
+
+def test_inaccessible_disk_probe_only_warns(tmp_path, monkeypatch):
+    import shutil
+
+    from jamma.kinship.io import warn_if_loco_family_exceeds_disk
+    from tests.assoc_writer_helpers import _captured_warnings
+
+    original = Path.stat
+
+    def inaccessible(path, **kwargs):
+        if path == tmp_path:
+            raise PermissionError("stat denied")
+        return original(path, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", inaccessible)
+    monkeypatch.setattr(shutil, "disk_usage", inaccessible)
+    with _captured_warnings() as messages:
+        warn_if_loco_family_exceeds_disk(
+            tmp_path, n_samples=4, n_chromosomes=3, legacy_text=False
+        )
+    assert any("Could not check disk space" in m for m in messages)

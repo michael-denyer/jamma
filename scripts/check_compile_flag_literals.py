@@ -1,51 +1,22 @@
 #!/usr/bin/env python3
-"""Ban bare compile-flag literals outside jamma._build_support.
+"""Keep compiler flags in jamma._build_support.build_models.
 
-Single source of truth for compiler flags is
-`src/jamma/_build_support/build_models.py`.
-Any flag literal in the four compile entry points means someone duplicated a
-flag again — that's exactly the footgun this lint prevents.
+Check the four build entry points and runtime loader without executing them.
+Python parses adjacent literals as one string. Fold literal additions and
+match interpolated options against the known flag set when the option stem
+is explicit, as in ``f"-O{level}"``. Names and function calls remain opaque.
 
-Scope: this is a drift-catcher for honest copy-paste, NOT defense-in-depth.
-Known bypasses (documented as xfail tests in
-tests/test_check_compile_flag_literals.py): explicit string concat
-(``"-O" + "3"``), f-string interpolation (``f"-O{level}"``), implicit
-adjacent-string concat (``"-O" "3"``). Anyone deliberately evading the lint
-wanted to; that's a code-review problem, not a regex problem.
-
-Deliberate exception: a line ending with ``# allow-compile-flag-literal``
-(plus optional rationale) is skipped. No entry point uses it today —
-``-march=native`` lives in ``LMM_ACCEL_SPEC.dev_extra_cflags`` in
-``_build_support/build_models.py``, applied only on the dev rebuild path
-and never on the wheel path, so wheels stay portable without any entry point
-needing its own escape hatch. The hatch remains for a future case where
-divergence between entry points is genuinely intentional.
-
-Target files:
-  - hatch_build.py
-  - src/jamma/jlinalg/_compile_jlinalg.py
-  - src/jamma/lmm/_compile_accel.py
-  - src/jamma/_native.py  (runtime module must stay clean)
-
-Flag set (the ones we've actually seen duplicated, plus portability
-footguns like ``-march=native`` that MUST stay dev-only per
-AGENTS.md):
-  -O0 / -O1 / -O2 / -O3 / -ftree-vectorize / -fno-fast-math /
-  -fno-math-errno / -fno-trapping-math / -fno-finite-math-only /
-  -funroll-loops / -fopenmp / -march=native / -mtune=native /
-  -std=c99 / -std=c11 / -std=c17 / -shared / -pthread /
-  -fsanitize=address / -fsanitize=undefined /
-  -fsanitize=address,undefined / -fno-omit-frame-pointer / -shared-libasan
-
-Usage:
-  python3 scripts/check_compile_flag_literals.py
-  # exits 0 if clean, exits 1 with violations printed to stderr
+A comment containing ``allow-compile-flag-literal`` can exempt an expression
+on that line or on the line immediately below a standalone comment.
 """
 
 from __future__ import annotations
 
-import re
+import ast
 import sys
+from collections.abc import Iterator
+from fnmatch import fnmatchcase
+from glob import escape
 from pathlib import Path
 
 from _lint_common import (
@@ -92,29 +63,42 @@ TARGETS: list[str] = [
     "src/jamma/io/_compile_matrix_text.py",
 ]
 
-# Match a flag literal inside single or double quotes: '-O3' or "-O3".
-# Covers compile-style flags starting with -O, -f, -W, -m (march/mtune),
-# -s (shared, std), or -p (pthread). The FLAGS allowlist below is the
-# real filter — this pattern is just a cheap pre-filter to skip
-# obviously-not-a-flag strings. The leading `-` immediately after the
-# opening quote keeps paths like "/usr/lib/-O3-test/foo" from matching.
-# Comma is in the body class so the combined sanitizer form
-# "-fsanitize=address,undefined" matches as a single flag.
-FLAG_PATTERN = re.compile(r"""["'](-[OfWmsp][A-Za-z0-9_=,-]*)["']""")
-
 ALLOW_MARKER = "allow-compile-flag-literal"
 
 
-def scan_line(line: str) -> list[str]:
-    """Return the banned flag literals quoted on one line of source.
+def _string_pattern(node: ast.expr) -> str | None:
+    """Treat only interpolated fields as wildcards. Escape all literal text."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return escape(node.value)
+    if isinstance(node, ast.JoinedStr):
+        return "".join(
+            escape(part.value)
+            if isinstance(part, ast.Constant) and isinstance(part.value, str)
+            else "*"
+            for part in node.values
+        )
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left = _string_pattern(node.left)
+        right = _string_pattern(node.right)
+        if left is not None and right is not None:
+            return left + right
+    return None
 
-    Pure-comment lines are exempt: documentation and rationale mention
-    ``-O3`` constantly. An inline comment after a literal is not, because
-    the literal on that line is still real.
-    """
-    if line.lstrip().startswith("#"):
-        return []
-    return [m.group(1) for m in FLAG_PATTERN.finditer(line) if m.group(1) in FLAGS]
+
+def _flag_expressions(node: ast.AST) -> Iterator[ast.expr]:
+    """Match each complete string once, including multi-line compositions."""
+    if isinstance(node, ast.expr):
+        pattern = _string_pattern(node)
+        if pattern is not None:
+            if (
+                pattern.startswith("-")
+                and not pattern.startswith("-*")
+                and any(fnmatchcase(flag, pattern) for flag in FLAGS)
+            ):
+                yield node
+            return
+    for child in ast.iter_child_nodes(node):
+        yield from _flag_expressions(child)
 
 
 def main() -> int:
@@ -137,16 +121,20 @@ def main() -> int:
     lines_by_path, unreadable = read_batch(present, root=root)
     for path, lines in lines_by_path.items():
         target = display_path(path, root)
-        for i, line in enumerate(lines):
+        try:
+            tree = ast.parse("\n".join(lines), filename=target)
+        except SyntaxError as error:
+            violations.append(f"{target}:{error.lineno}: {error.msg}")
+            continue
+        for expression in _flag_expressions(tree):
+            i = expression.lineno - 1
             above_is_comment = i > 0 and lines[i - 1].lstrip().startswith("#")
             if allowed(lines, i, ALLOW_MARKER, window=1 if above_is_comment else 0):
                 continue
-            for flag in scan_line(line):
-                violations.append(
-                    f"{target}:{i + 1}: bare compile-flag literal {flag!r} — "
-                    f"add flags to src/jamma/_build_support/"
-                    f"build_models.py instead"
-                )
+            violations.append(
+                f"{target}:{expression.lineno}: compile flag {ast.unparse(expression)} "
+                "belongs in src/jamma/_build_support/build_models.py"
+            )
 
     skipped = report_unreadable(unreadable)
     found = report(

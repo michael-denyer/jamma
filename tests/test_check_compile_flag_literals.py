@@ -1,16 +1,4 @@
-"""Tests for scripts/check_compile_flag_literals.py.
-
-The script's job is to block bare compile-flag literals (``"-O3"``,
-``"-fopenmp"``, etc.) outside jamma._build_support. These tests exercise the
-script against synthetic target trees to cover:
-
-  (a) Expected positive cases — it must flag obvious drift.
-  (b) Known false-negatives — documented so nobody assumes the lint is
-      defense-in-depth. If these start passing in the future, that's a
-      good thing and the xfail can be flipped.
-
-The lint is a drift-catcher for honest copy-paste, not a sandbox escape.
-"""
+"""Exercise compile-flag policy against synthetic Python entry points."""
 
 from __future__ import annotations
 
@@ -112,6 +100,7 @@ def test_inline_comment_with_literal_on_code_line_still_flags(tmp_path):
         "-march=native",
         "-mtune=native",
         "-std=c11",
+        "-std=c++17",
         "-shared",
         "-pthread",
         "-fsanitize=address",
@@ -186,8 +175,7 @@ def test_allow_marker_only_applies_to_next_line(tmp_path):
 
 
 def test_path_like_string_is_not_a_false_positive(tmp_path):
-    """A string like "/usr/lib/-O3-foo" must NOT trip the lint — the
-    regex requires `-` immediately after the opening quote."""
+    """A path containing the text of an option is still a path."""
     files = dict(_STUB_EMPTY_TARGETS)
     files["hatch_build.py"] = 'path = "/usr/lib/-O3-test/foo"\n'
     result = _run_with_targets(tmp_path, files)
@@ -204,34 +192,41 @@ def test_missing_target_file_is_reported(tmp_path):
     assert "_native.py" in result.stderr
 
 
-@pytest.mark.xfail(
-    reason="Known false-negative: explicit string concat bypasses regex",
-    strict=True,
+@pytest.mark.parametrize(
+    "source",
+    [
+        'flag = "-O" + "3"',
+        'level = 3\nflag = f"-O{level}"',
+        'flag = "-O" "3"',
+        'flag = ("-std=" + "c++"\n        + "17")',
+        'flag = f"-std={language}"',
+    ],
 )
-def test_explicit_string_concat_bypass(tmp_path):
-    files = dict(_STUB_EMPTY_TARGETS)
-    files["hatch_build.py"] = 'flag = "-O" + "3"\n'
+def test_composed_options_are_detected(tmp_path, source):
+    files = {**_STUB_EMPTY_TARGETS, "hatch_build.py": source}
     result = _run_with_targets(tmp_path, files)
     assert result.returncode == 1
+    assert "hatch_build.py:" in result.stderr
+    assert "build_models.py" in result.stderr
 
 
-@pytest.mark.xfail(
-    reason="Known false-negative: f-string interpolation bypasses regex",
-    strict=True,
-)
-def test_fstring_interpolation_bypass(tmp_path):
+def test_non_flag_text_is_ignored(tmp_path):
     files = dict(_STUB_EMPTY_TARGETS)
-    files["hatch_build.py"] = 'level = 3\nflag = f"-O{level}"\n'
+    files["hatch_build.py"] = (
+        'name = "unit"  # do not use "-O3"\n'
+        'message = f"{name}"\n'
+        'label = f"-{name}"\n'
+        'examples = ["-O?", "-std=*"]\n'
+        'path = f"-O{level}/result"\n'
+        'banner = "example: " + "-O3"\n'
+    )
+    result = _run_with_targets(tmp_path, files)
+    assert result.returncode == 0, result.stderr
+
+
+def test_unparsable_entry_point_fails_with_location(tmp_path):
+    files = {**_STUB_EMPTY_TARGETS, "hatch_build.py": "cflags = ["}
     result = _run_with_targets(tmp_path, files)
     assert result.returncode == 1
-
-
-@pytest.mark.xfail(
-    reason="Known false-negative: implicit adjacent-string concat bypasses regex",
-    strict=True,
-)
-def test_implicit_adjacent_string_concat_bypass(tmp_path):
-    files = dict(_STUB_EMPTY_TARGETS)
-    files["hatch_build.py"] = 'flag = "-O" "3"\n'
-    result = _run_with_targets(tmp_path, files)
-    assert result.returncode == 1
+    assert "hatch_build.py:1:" in result.stderr
+    assert "Traceback" not in result.stderr

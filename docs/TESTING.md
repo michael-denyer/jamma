@@ -183,7 +183,7 @@ computation.
 | `ci.yml` → `lint` | push/PR | `prek run --all-files` |
 | `ci.yml` → `test` (Linux 3.11/3.12/3.13/3.14, ARM Mac 3.12, Linux MKL ILP64) | push/PR | `pytest -m "not tier2 and not slow and not benchmark" -v -n 3` |
 | `ci.yml` → `coverage` | push/PR | `slipcover --fail-under 80 -m pytest ... -n0` plus per-subsystem floors via `scripts/check_subsystem_coverage.py` (lmm 80%, jlinalg 18%, kinship 50%, io 80%) |
-| `ci.yml` → `package-smoke` | push/PR | `uv build`, then assert sdist and wheel both ship `_build_support/` and the wheel imports in a clean venv |
+| `ci.yml` → `package-smoke` | push/PR | Verify the sdist and wheel contents, compare installed native libraries with the wheel, check which libraries load, exercise the CLI, and test runtime repair on a disposable copy |
 | `ci.yml` → `link-check` | push/PR | lychee `--offline` over every `.md`, sharing `lychee.toml` with the pre-commit hook |
 | `ci.yml` → `numpy-fallback-parity` | push/PR | `JAMMA_FORCE_NUMPY_FALLBACK=1 pytest -m tier1 tests/ -x -n 3`. GEMMA parity had never once run under the forced fallback; this job closes that gap for the tier1 selection. Not yet a required context — it waits for a week of green on master before joining the branch protection ruleset by name |
 | `test-slow.yml` | push to master | `pytest -m "tier2 or slow" -v -o 'addopts=' --no-cov` |

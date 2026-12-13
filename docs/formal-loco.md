@@ -1,8 +1,7 @@
 # LOCO worker protocol verification
 
-The model checks the caller protocol of `solve_eigen_pairs` in
-`src/jamma/lmm/loco_workers.py:94-171`, including its closing wrapper in
-`src/jamma/lmm/loco_eigen.py:402-419`. The target was selected by inspecting
+The model checks the caller protocol of [`solve_eigen_pairs`](../src/jamma/lmm/loco_workers.py#L95),
+including the `closing` wrapper in [`_computed_eigen_pairs`](../src/jamma/lmm/loco_eigen.py#L505). The target was selected by inspecting
 worker waits, pending Futures, shutdown and BLAS ownership before modelling.
 
 | Target | Threads and shared state | Waits and wakeups | Terminal states and resources | Verdict |
@@ -51,8 +50,7 @@ contaminate subsequent tests.
 
 The fix enters BLAS before any worker starts, starts workers inside the
 existing `try/finally`, and joins only threads with an assigned thread identity.
-The current source locations are scope entry at line 145, startup at
-lines 147-148 and guarded join at lines 172-174. Normal cleanup therefore
+Normal cleanup therefore
 covers partial startup, while failure entering BLAS creates no live workers.
 
 ## Checked properties and assumptions
@@ -94,7 +92,7 @@ creation, queue submission or a failure exit. Out-of-memory failures inside
 library bookkeeping are outside this model.
 
 Ownership is logical pool ownership, not a claim that Python maintains only
-one reference. Worker deletion of its settled Future and input at line 137
+one reference. Worker deletion of its settled Future and input
 is represented in settlement. The brief reference-release interval, exception
 traceback retention and caller-held output arrays are omitted; existing weak
 reference tests check the actual idle-worker release behavior. Intentional

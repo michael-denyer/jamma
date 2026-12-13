@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- Python 3.11 -- 3.13. CI tests 3.11 and 3.12, and `build-wheels.yml` ships CPython 3.11, 3.12, and 3.13
+- CPython 3.11–3.14. CI tests all four versions on Linux, and release wheels cover all four.
 - [uv](https://docs.astral.sh/uv/) (package manager)
 - [prek](https://prek.j178.dev) (pre-commit hooks; v0.3.8+)
 - A C compiler with OpenMP support (gcc, clang)

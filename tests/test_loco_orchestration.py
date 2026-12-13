@@ -197,6 +197,12 @@ def test_loco_does_not_round_a_fractional_snp_index():
         LocoConfig(snps_indices=np.array([1.5]))
 
 
+def test_out_of_range_snp_index_names_the_snps_option():
+    require_fixture(LOCO.bed, LOCO.bim, LOCO.fam)
+    with pytest.raises(ValueError, match=r"-snps index 10000 out of range"):
+        _loco_run(snps_indices=np.array([10_000]))
+
+
 def test_restricted_loco_saves_every_kinship_matrix(tmp_path):
     require_fixture(LOCO.bed, LOCO.bim, LOCO.fam)
     result, _ = _loco_run(snps_indices=np.array([350]), kinship_output_dir=tmp_path)

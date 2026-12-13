@@ -28,9 +28,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Memory preflight accounts for statistics and SNP selection arrays that
   coexist. Explicit batch runs can keep a narrower chunk when that lets
   them reuse kinship statistics within budget.
-- Multi-phenotype results and LOCO kinship files are staged together within
-  each family. If publication fails, JAMMA attempts to restore the previous
-  files and reports any backup that needs manual recovery.
+- Multi-phenotype results and LOCO kinship files are published as a family,
+  all or nothing. A failure or interrupt during publication restores the
+  previous files, and any backup that cannot be restored is reported. Where
+  hard links are unavailable, previous files are moved aside, not copied.
+  The next run names hidden files left by a killed run, and LOCO runs that
+  save kinship warn up front when the disk cannot hold the family.
 - In-memory and file outputs now enforce the same per-mode field lengths.
   Validation distinguishes absent fields from numerical NaNs. Use
   `jamma.validation.load_assoc` to read repeated SNP IDs in file order.

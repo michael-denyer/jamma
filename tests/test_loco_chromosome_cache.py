@@ -210,7 +210,7 @@ def test_changed_inputs_invalidate_even_a_single_cached_chromosome(tmp_path, cha
     assert manifest.read_bytes() != original
 
 
-def test_read_only_mixed_run_and_explicit_kinship_output(tmp_path):
+def test_read_only_mixed_run_and_explicit_kinship_output(tmp_path, monkeypatch):
     require_fixture(LOCO.bed, LOCO.bim, LOCO.fam)
     dataset = GenotypeDataset.open_plink(LOCO.bfile)
     phenotypes = read_fam_phenotypes(LOCO.fam)
@@ -222,6 +222,13 @@ def test_read_only_mixed_run_and_explicit_kinship_output(tmp_path):
     mixed = run_lmm_loco(dataset, phenotypes, loco=read_only)
     assert [r.rs for r in mixed.associations] == ["rs0003", "rs0350"]
     assert set(cache.iterdir()) == before
+    usage = shutil.disk_usage(tmp_path)
+    free = 2 * dataset.n_samples**2 * 8
+    monkeypatch.setattr(
+        shutil,
+        "disk_usage",
+        lambda path: type(usage)(usage.total, usage.total - free, free),
+    )
     messages: list[str] = []
     sink = logger.add(messages.append, format="{message}")
     try:
@@ -233,6 +240,7 @@ def test_read_only_mixed_run_and_explicit_kinship_output(tmp_path):
     finally:
         logger.remove(sink)
     assert any("LOCO workers: 0" in msg for msg in messages)
+    assert any("stage 3 matrices" in msg for msg in messages)
     assert saved.associations == mixed.associations[:1]
     assert set(cache.iterdir()) == before
     assert len(list(tmp_path.glob("*.cXX.chr*.npy"))) == 3

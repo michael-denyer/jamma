@@ -272,6 +272,12 @@ def run_association(
         if staged is None:
             paths = [r.destination for r in runs if isinstance(r.destination, Path)]
             staged = stack.enter_context(staged_outputs(paths))
+        fits = ()
+        if genotypes.n_filtered:
+            fits = tuple(
+                fit_null(basis, run.phenotypes, config, compute_pve=spec.compute_pve)
+                for run in runs
+            )
         sinks = tuple(
             _chunk_sink(run.destination, stack, mode, genotypes, staged) for run in runs
         )
@@ -280,10 +286,6 @@ def run_association(
                 tuple(LmmRunResult(associations=[], n_tested=0) for _ in runs),
                 rotation_s=0.0,
             )
-        fits = tuple(
-            fit_null(basis, run.phenotypes, config, compute_pve=spec.compute_pve)
-            for run in runs
-        )
         jobs = tuple(starmap(PhenotypeChunkJob, zip(fits, sinks, strict=True)))
         grouped = run_lmm_chunk_source_numpy_group(
             genotypes=genotypes,

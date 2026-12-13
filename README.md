@@ -143,7 +143,7 @@ included in the repository; installing the package alone does not provide it.
 | Covariates, including categorical columns | `-c`, `-cat` |
 | Multiple phenotypes with eigendecomposition reuse | `-n "1 2 3"` |
 | SNP subsets and quality filters | `-snps`, `-ksnps`, `-maf`, `-miss`, `-hwe`, `-info` |
-| Saved eigendecomposition and LOCO caches | `-eigen`, `-d`, `-u`, `--eigen-dir` |
+| Saved eigendecomposition and LOCO caches | `-eigen`, `-d`, `-u`, `--eigen-dir`, `--cache-eigen` |
 
 For example, run all tests with covariates, or compute a separate kinship for
 each chromosome's LOCO analysis:

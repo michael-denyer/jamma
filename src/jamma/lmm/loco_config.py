@@ -44,7 +44,8 @@ class LocoConfig:
             uses all.
         col_chunk_size: Widest SNP chunk for association. Kinship and SNP
             statistics use their own chunk width.
-        write_eigen: Write per-chromosome eigenvalues and eigenvectors.
+        write_eigen: Rebuild the complete eigen cache.
+        cache_eigen: Reuse and fill individual chromosomes under eigen_dir.
         eigen_dir: Directory for eigen files. Required when write_eigen is set.
         legacy_text: Write kinship and eigen files as GEMMA text rather than
             .npy.
@@ -61,6 +62,7 @@ class LocoConfig:
     eigen_dir: Path | None = None
     legacy_text: bool = False
     info_threshold: float = 0.0
+    cache_eigen: bool = False
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -75,6 +77,10 @@ class LocoConfig:
                 self.ksnps_indices, None, "ksnps_indices", kinship=True
             ),
         )
+        if self.cache_eigen and self.write_eigen:
+            raise ValueError("cache_eigen and write_eigen are mutually exclusive")
+        if self.cache_eigen and self.eigen_dir is None:
+            raise ValueError("cache_eigen=True requires eigen_dir to be set")
         if self.write_eigen and self.eigen_dir is None:
             raise ValueError(
                 "write_eigen=True requires eigen_dir to be set. "

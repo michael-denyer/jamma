@@ -348,7 +348,7 @@ WHOLE_GENOME = None
 Partition = str | None
 
 
-def _validate_path_token(value: str, label: str) -> str:
+def validate_path_token(value: str, label: str) -> str:
     """Reject path separators, parent traversal, and NUL bytes in filename tokens."""
     if (
         not value
@@ -378,7 +378,7 @@ class EigenGeneration:
     generation: str = field(default_factory=lambda: uuid.uuid4().hex)
 
     def __post_init__(self) -> None:
-        _validate_path_token(self.generation, "eigen generation")
+        validate_path_token(self.generation, "eigen generation")
 
     @classmethod
     def committed(
@@ -396,10 +396,10 @@ class EigenGeneration:
 
     def member_paths(self, partition: Partition, suffix: str) -> tuple[Path, Path]:
         """``(eigenD, eigenU)`` paths of one partition's member pair."""
-        _validate_path_token(self.generation, "eigen generation")
+        validate_path_token(self.generation, "eigen generation")
         stem = f"{self.prefix}{_GENERATION_MARK}{self.generation}"
         if partition is not WHOLE_GENOME:
-            _validate_path_token(partition, "eigen partition")
+            validate_path_token(partition, "eigen partition")
             stem = f"{stem}.loco.chr{partition}"
         if suffix and (
             "/" in suffix or "\\" in suffix or "\x00" in suffix or ".." in suffix

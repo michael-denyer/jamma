@@ -5,7 +5,7 @@ import threading
 from collections import deque
 from collections.abc import Callable, Generator, Iterable
 from concurrent.futures import Future
-from typing import NamedTuple
+from typing import NamedTuple, TypeVar
 
 import numpy as np
 
@@ -15,7 +15,7 @@ from jamma.kinship.loco import LocoRetainedSet
 from jamma.lmm.eigen_plan import EigenDriverPlan
 
 EigenResult = tuple[str, np.ndarray, np.ndarray]
-EigenSolver = Callable[[np.ndarray], tuple[np.ndarray, np.ndarray]]
+_Input = TypeVar("_Input")
 
 
 class LocoWorkerPlan(NamedTuple):
@@ -93,8 +93,8 @@ def _unwinds_keyboard_interrupt(exc: BaseException) -> bool:
 
 
 def solve_eigen_pairs(
-    inputs: Iterable[tuple[str, np.ndarray]],
-    solve: EigenSolver,
+    inputs: Iterable[tuple[str, _Input]],
+    solve: Callable[[_Input], tuple[np.ndarray, np.ndarray]],
     *,
     workers: int,
     n_threads: int,
@@ -116,10 +116,10 @@ def solve_eigen_pairs(
     body too, where it arrives as a close. Every other exit joins the workers.
     """
 
-    def solve_named(name: str, K: np.ndarray) -> EigenResult:
+    def solve_named(name: str, K: _Input) -> EigenResult:
         return name, *solve(K)
 
-    work: queue.SimpleQueue[tuple[Future[EigenResult], str, np.ndarray] | None] = (
+    work: queue.SimpleQueue[tuple[Future[EigenResult], str, _Input] | None] = (
         queue.SimpleQueue()
     )
 

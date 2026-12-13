@@ -87,6 +87,7 @@ def resolve_analysis_plan(
                 snps_indices=snps_indices,
                 ksnps_indices=ksnps_indices,
                 write_eigen=config.write_eigen,
+                cache_eigen=config.cache_eigen,
                 eigen_dir=source.eigen_dir,
                 legacy_text=config.legacy_text,
                 info_threshold=config.info_threshold,

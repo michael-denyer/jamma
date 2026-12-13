@@ -156,6 +156,16 @@ def test_cached_loco_quotes_statistics_before_loading_eigenvectors() -> None:
     )
     assert cached.association_gb == plan.price(eigen=None).association_gb
     assert cached.total_peak_gb == max(cached.statistics_gb, cached.association_gb)
+    panel = replace(plan, stats_panel_size=4, largest_partition=500)
+    warm = panel.price(eigen="loco-cache")
+    assert warm.statistics_gb == pytest.approx((1000 * 4 * 26 + 4 * 40) / 1e9)
+    assert (
+        warm.selection_gb
+        < replace(panel, stats_panel_size=None).price(eigen="loco-cache").selection_gb
+    )
+    assert panel.price(eigen=None) == replace(panel, stats_panel_size=None).price(
+        eigen=None
+    )
 
 
 def test_tightening_empty_plan_keeps_positive_width() -> None:

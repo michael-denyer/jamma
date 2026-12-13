@@ -35,6 +35,7 @@ pytestmark = pytest.mark.tier0
         "-miss",
         "-loco",
         "-eigen",
+        "--cache-eigen",
         "-n",
         "-d",
         "-u",
@@ -310,6 +311,7 @@ def test_gk_warns_once_naming_every_lmm_only_option_set(tmp_path: Path) -> None:
             str(missing / "u.eigenU.txt"),
             "--eigen-dir",
             str(missing),
+            "--cache-eigen",
             "-hwe",
             "0.01",
             "-lmin",
@@ -332,6 +334,7 @@ def test_gk_warns_once_naming_every_lmm_only_option_set(tmp_path: Path) -> None:
             "-d",
             "-u",
             "--eigen-dir",
+            "--cache-eigen",
             "-hwe",
             "-lmin",
             "-lmax",
@@ -746,6 +749,15 @@ def test_cli_backend_numpy_streaming_wires_to_pipeline(
 
     assert len(factory.runners) == 1
     assert factory.last_config.backend == "numpy-streaming"
+
+
+@pytest.mark.parametrize("extra", [[], ["-loco", "-eigen"]])
+def test_cli_rejects_incompatible_incremental_cache(extra):
+    result = runner.invoke(
+        main, ["-lmm", "1", "-bfile", str(LOCO.bfile), "--cache-eigen", *extra]
+    )
+    assert result.exit_code != 0
+    assert "--cache-eigen" in result.output
 
 
 def test_cli_eigen_dir_without_loco_errors():

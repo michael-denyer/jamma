@@ -175,6 +175,8 @@ class PipelineConfig:
             or None. Must be paired with eigenvalue_file (-u flag).
         write_eigen: If True, write eigendecomposition files as side effect
             (-eigen flag).
+        cache_eigen: In LOCO mode reuse valid eigenpairs and save only the
+            missing requested chromosomes. Defaults to the output directory.
         eigen_dir: Directory for LOCO per-chromosome eigen cache. When set
             with loco mode, looks for cached eigen files to skip eigendecomp.
             Combined with write_eigen, writes per-chromosome files here.
@@ -250,6 +252,7 @@ class PipelineConfig:
     bgi: Path | None = None
     phenotype_file: Path | None = None
     info_threshold: float = 0.0
+    cache_eigen: bool = False
 
     def __post_init__(self) -> None:
         if self.cat_columns is not None:
@@ -342,7 +345,15 @@ class PipelineConfig:
                 "(-n with multiple columns). "
                 "Run each phenotype separately."
             )
-        if self.loco and self.write_eigen and self.eigen_dir is None:
+        if self.cache_eigen and not self.loco:
+            raise ValueError("--cache-eigen requires -loco")
+        if self.cache_eigen and self.write_eigen:
+            raise ValueError("--cache-eigen and -eigen are mutually exclusive")
+        if (
+            self.loco
+            and (self.write_eigen or self.cache_eigen)
+            and self.eigen_dir is None
+        ):
             object.__setattr__(self, "eigen_dir", self.output_dir)
         self.source()
 

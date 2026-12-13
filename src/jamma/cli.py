@@ -30,6 +30,7 @@ _LMM_ONLY_OPTIONS: dict[str, str] = {
     "d": "eigenvalue_file",
     "u": "eigenvector_file",
     "eigen_dir": "eigen_dir",
+    "cache_eigen": "cache_eigen",
     "hwe": "hwe_threshold",
     "lmin": "l_min",
     "lmax": "l_max",
@@ -162,6 +163,12 @@ def print_version(ctx: click.Context, param: click.Parameter, value: bool) -> No
     "-eigen", is_flag=True, default=False, help="Write eigendecomposition files"
 )
 @click.option(
+    "--cache-eigen",
+    is_flag=True,
+    help="Reuse LOCO eigenpairs and save missing requested chromosomes in "
+    "--eigen-dir (default: -outdir). Incompatible with -eigen.",
+)
+@click.option(
     "--eigen-dir",
     type=click.Path(path_type=Path),
     default=None,
@@ -283,6 +290,7 @@ def main(
     info,
     loco,
     eigen,
+    cache_eigen,
     eigen_dir,
     n,
     d,
@@ -341,6 +349,7 @@ def main(
         "eigenvalue_file": d,
         "eigenvector_file": u,
         "write_eigen": eigen,
+        "cache_eigen": cache_eigen,
         "eigen_dir": eigen_dir,
         "phenotype_columns": phenotype_columns,
         "snps_file": snps,

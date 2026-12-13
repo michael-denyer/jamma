@@ -389,8 +389,29 @@ Use `-snps` (`snps_file` in Python) to limit association tests. For example,
 if the list contains one SNP on chromosome 5, JAMMA builds just one LOCO
 matrix. It excludes **all** eligible SNPs on chromosome 5 and keeps those
 on every other chromosome. Use `-ksnps` to restrict the kinship panel
-independently. When computing and saving kinship matrices or writing an
-eigen cache, JAMMA still produces a complete set for every chromosome.
+independently. Saving kinship matrices or explicitly rebuilding the cache
+with `-eigen` still produces a complete set for every chromosome.
+
+To reuse work across scans, keep the same output prefix and cache directory.
+For example, run the following command with different SNP lists.
+
+```bash
+jamma -lmm 1 -bfile data/my_study -loco -snps panel.txt \
+    --cache-eigen --eigen-dir cache -o study -outdir output
+```
+
+In Python, pass `loco=True, cache_eigen=True, eigen_dir="cache"` to
+`jamma.gwas`. Each missing chromosome gets its own saved eigenpair. Adding
+another SNP from a cached chromosome can reuse the pair. Adding a chromosome
+requires a genome-wide kinship pass and a solve for the new chromosome.
+When all requested pairs are cached, JAMMA reads statistics only for the
+selected variants, then reads dosages for those passing the filters.
+
+Use `--eigen-dir` alone to reuse pairs without saving new ones. With
+`--cache-eigen` or `-eigen`, omitting the directory uses the output
+directory. At 100,000 analysed samples, allow **80 GB per chromosome**
+for binary eigenvectors, plus space for any older generations.
+See [cache validation and file names](CONFIGURATION.md#eigen-files).
 
 If you call the lower-level Python API, pass zero-based column positions in
 `LocoConfig.snps_indices` and `LocoConfig.ksnps_indices`. To select columns

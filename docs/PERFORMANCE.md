@@ -1,5 +1,47 @@
 # Performance Summary
 
+## Standard Wald scan at 100,000 samples, 8.2.6 against 8.3.1
+
+The 8.3.1 release tested all 100,000 SNPs on **100,000 samples × 100,000
+variants** in **4,351.35 s**, **21.9% less wall time** than the 8.2.6 scan
+of 5,573.65 s. Kinship accounted for 828 s of the 1,222 s saved. Peak RSS
+stayed at 241 GB, and the association file matched the second 8.2.6 scan
+byte for byte.
+
+| Stage | 8.2.6, 10 Dec | 8.2.6, 11 Dec | 8.3.1, 12 Dec |
+|---|---:|---:|---:|
+| Kinship (s) | 1,237.25 | 1,354.30 | 409.67 |
+| DSYEVD (s) | 3,387.33 | 3,750.30 | 3,131.47 |
+| Association (s) | 913.57 | 952.60 | 777.74 |
+| Rotation, within association (s) | 564.60 | 611.40 | 548.01 |
+| Wall time (s) | 5,573.65 | 6,116.67 | 4,351.35 |
+| Peak RSS (GB) | 241.12 | 241.11 | 241.15 |
+
+Each scan ran once on its own single-node Azure Databricks
+`Standard_E96ds_v6` with 48 physical cores, MKL-ILP64 and 48 threads, using
+the batch path with 49,997 SNPs per full chunk. The 8.2.6 scans ran
+`d00fbcf5`, which adds the ty type checker, the analytic se(pve) and
+dependency updates to the release. 8.3.1 ran the published wheel. All
+three used seed 42, five covariates plus an intercept and a 0.2% missing
+call rate. Wall time covers the `jamma.gwas` call including output. Stage
+times come from the kinship and eigendecomposition log lines and the
+association timer.
+
+The two 8.2.6 scans ran identical code and differed by 9.7% in wall time,
+so one scan per build cannot attribute every second to code. The kinship
+drop is far outside that spread. 8.3.1 writes each kinship accumulator
+before its first update, so the kernel can back it with 2 MB pages, and
+mirrors each matrix once instead of after every update. DSYEVD took 7.6%
+less than in the first 8.2.6 scan, which is within the spread between
+nodes.
+
+The 8.3.1 chromosome 1 LOCO scan from the same job is the archived 8.3.1
+column in [Restricted LOCO at scale](#restricted-loco-at-scale). The
+rotation change in the next section was measured on a 32-core
+`Standard_E64ds_v6` and has not been timed on this node type.
+
+[Run settings, input and output hashes and stage timings](benchmarks/2026-12-12-standard-100k.json)
+
 ## Standard Wald rotation at 100,000 samples and 100,000 variants
 
 Copying consecutive genotype columns directly into a writable float64

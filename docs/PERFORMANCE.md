@@ -1,5 +1,64 @@
 # Performance Summary
 
+## Standard Wald rotation at 100,000 samples and 100,000 variants
+
+Copying consecutive genotype columns directly into a writable float64
+block reduced mean read time from **69.98 s to 21.09 s**. The two scans
+using the same cached eigenpair finished **14.1% and 10.0% faster** than
+their paired baselines. Mean peak RSS fell by **15.0 GB**.
+
+| Change | Reads (s) | DGEMM (s) | Compute and write (s) | Association (s) | Wall ± SD (s) | Peak RSS (GB) |
+|---|---:|---:|---:|---:|---:|---:|
+| A. Baseline | 69.98 | 635.42 | 427.20 | 1,182.19 | 1,196.08 ± 18.43 | 220.57 |
+| B. Balanced widths | 69.77 | 625.18 | 379.49 | 1,124.04 | 1,137.82 ± 71.79 | 187.24 |
+| C. Fewer copies | 21.09 | 623.08 | 342.37 | 1,037.95 | 1,051.75 ± 18.22 | 205.58 |
+| D. Both | 20.73 | 623.86 | 447.20 | 1,140.65 | 1,154.12 ± 45.19 | 177.24 |
+
+**Keep the existing widths.** A and C processed 49,997 + 49,997 + 6
+variants. With five float64 Wald outputs, 50,000 variants would cost
+40,002,000,000 bytes against the 40 GB automatic chunk limit. The six
+remaining variants took just 1.69 s of DGEMM in each cached baseline.
+B and D used 33,334 + 33,334 + 33,332. Balancing saved another 28.3 GB
+over C but increased wall time by 8.0% and 11.4% in those pairs.
+
+One Databricks `Standard_E64ds_v6` ran A, B, C, D, D, C, B, A in fresh
+processes using MKL-ILP64 and all 32 physical cores for each sequential
+stage. The table shows means and sample standard deviations for wall
+time, with two observations per change. Each `jamma.gwas` call includes
+loading the eigenpair, testing and publishing results. Setup, synthetic
+input generation and external checks are excluded. The separate cold
+baseline took 5,835.29 s including kinship, DSYEVD and saving the eigenpair.
+Its peak was 241.02 GB. There was no cold candidate run.
+
+The DGEMM column times the actual rotation calls. The runner's
+`rotation_s` also includes reads, imputation and foreground waits.
+The mean DGEMM difference between A and C was 1.9%. Compute and write
+varied by more than 100 s across scans, so the 12.1% mean wall-time
+gain cannot all be attributed to rotation.
+
+The experiment overlaid changes through `646f42bd` on the 8.3.2 Linux
+wheel and rebuilt the LMM accelerator. All nine association files
+matched byte for byte. PVE and its standard error matched exactly.
+Against the archived 8.3.1 run, one printed beta differed by 1e-13.
+All 100,000 rows passed comparison.
+
+The initial 1,410- and 5,000-sample MKL controls had faster reads but
+slower scans. A second E64 compared integrated master `1446182d` and
+`ece0178e` in six alternating ACCA and CAAC blocks per shape. Median
+paired wall time rose 1.45% at 1,410 samples (range −12.61% to +10.13%)
+and fell 10.52% at 5,000. At 12,000 samples it fell 9.73% with automatic
+sizing and 4.78% with a 1,997-variant cap. The smallest case is inconclusive.
+
+On an 18-core M5 Pro, paired CLI runs of `1446182d` and `91c28cad`
+produced identical files within each operation. Median changes ranged
+from −0.42% to +0.30% across batch, streaming, full GWAS and LOCO.
+On a separate 12,000 × 4,000 Accelerate control capped at 1,997 SNPs,
+combining the layout and balancing changes was slower than A in all
+four pairs. OpenBLAS and NumPy fallback keep row-major dosages because
+changing the BLAS transpose convention can change output bytes.
+
+[Individual timings, workloads, hashes and smaller paired controls](benchmarks/2026-12-13-rotation-100k.json)
+
 ## Restricted LOCO at scale
 
 Testing chromosome 1 on **100,000 samples × 100,000 variants** took
@@ -112,27 +171,28 @@ statistics arrays matched exactly.
 ## Aligned process benchmarks, 2026-12-13
 
 The [README table](../README.md#performance) reports the fastest of three
-fresh processes for each operation and backend at `04be9870`. The two
+fresh processes for each operation and backend at `91c28cad`. The two
 benchmark scripts ran sequentially on mouse_hs1940. All 78 standard
 workflows and nine LOCO runs passed output comparison. Each LOCO run
 tested 10,768 SNPs exactly once. JAMMA used one LOCO worker.
 
 These ranges in seconds include process startup, reads and writes. The
-three repetitions measure run-to-run variation on this host. The paired
-measurements above separately assess chromosome selection at `4be05cf6`.
+three repetitions measure run-to-run variation on this host. Use the paired
+measurements above to assess the effect of changing the rotation.
 
 | Operation | NumPy+C (s) | NumPy+C streaming (s) |
 |---|---:|---:|
-| Kinship, text | 0.606–0.708 | — |
-| Kinship, binary | 0.569–0.610 | — |
-| Wald | 0.555–0.588 | 0.590–0.603 |
-| All tests | 0.638–0.761 | 0.624–0.673 |
-| Full GWAS Wald | 0.604–0.710 | 0.627–0.718 |
-| Wald with four covariates | 1.166–1.307 | 1.120–1.231 |
-| LOCO Wald | 3.207–3.365 | — |
+| Kinship, text | 0.358–0.363 | — |
+| Kinship, binary | 0.347–0.353 | — |
+| Wald | 0.479–0.494 | 0.500–0.509 |
+| All tests | 0.539–0.543 | 0.534–0.662 |
+| Full GWAS Wald | 0.521–0.528 | 0.540–0.547 |
+| Wald with four covariates | 1.012–1.024 | 1.014–1.021 |
+| LOCO Wald | 3.041–3.055 | — |
 
-[Raw repetitions, environment and commands](benchmarks/2026-12-13-loco-cache-backends.json).
-Earlier runs at [8b0b7b90](benchmarks/2026-12-13-review.json),
+[Raw repetitions, environment and commands](benchmarks/2026-12-13-rotation-mouse.json).
+Earlier runs at [04be9870](benchmarks/2026-12-13-loco-cache-backends.json),
+[8b0b7b90](benchmarks/2026-12-13-review.json),
 [4be05cf6](benchmarks/2026-12-13-aligned.json) and
 [e0b4e88d](benchmarks/2026-12-12-aligned.json) used the same protocol.
 

@@ -85,7 +85,7 @@ def _production_results(data, backend) -> dict[int, dict[str, np.ndarray | None]
     invariant = compute_uab_invariant_soa(data.UtW, data.Uty, data.n_cvt)
     results = {}
     for mode in (1, 2, 4):
-        optional = {"logl_H0": logl_h0} if mode == 2 else {}
+        optional: accel.NullModelInputs = {"logl_H0": logl_h0} if mode == 2 else {}
         if mode == 4:
             optional = {"logl_H0": logl_h0, "hi_eval_null": hi_null}
         workspace = module.create_workspace_c(

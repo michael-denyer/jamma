@@ -27,8 +27,6 @@ from jamma.lmm.stats import (
 )
 from jamma.lmm.uab import batch_compute_iab_numpy
 
-MAX_C_N_CVT = 100
-
 
 def compute_wald_numpy(
     n_cvt: int,
@@ -184,10 +182,8 @@ def compute_lmm_chunk_numpy(
 ) -> dict[str, np.ndarray]:
     """Compute LMM statistics for a chunk of SNPs (NumPy backend).
 
-    Runs the mode's tests in the order Score, Wald, LRT, so in mode 4 Wald's
-    REML beta and se replace Score's, and LRT's MLE likelihood replaces
-    Wald's REML one: GEMMA writes the alternative-model MLE likelihood into
-    ``logl_H1`` whenever LRT runs.
+    Mode 4 takes the effect and its uncertainty from Wald, the alternative
+    likelihood from LRT, and one p-value per test. Each output has one producer.
 
     Args:
         lmm_mode: Test type: 1=Wald, 2=LRT, 3=Score, 4=All.
@@ -209,33 +205,28 @@ def compute_lmm_chunk_numpy(
     tests = get_spec(lmm_mode).tests
     result: dict[str, np.ndarray] = {}
     if LmmTest.SCORE in tests:
-        result.update(
-            compute_score_numpy(n_cvt, eigenvalues, Hi_eval_null, Uab_batch, n_samples)
+        score = compute_score_numpy(
+            n_cvt, eigenvalues, Hi_eval_null, Uab_batch, n_samples
         )
+        if tests == LmmTest.SCORE:
+            return score
+        result["p_scores"] = score["p_scores"]
+        del score
     if LmmTest.WALD in tests:
-        result.update(
-            compute_wald_numpy(
-                n_cvt,
-                eigenvalues,
-                Uab_batch,
-                n_samples,
-                l_min,
-                l_max,
-                n_grid,
-                n_refine,
-            )
+        wald = compute_wald_numpy(
+            n_cvt, eigenvalues, Uab_batch, n_samples, l_min, l_max, n_grid, n_refine
         )
+        if tests == LmmTest.WALD:
+            return wald
+        for key in ("lambdas", "betas", "ses", "pwalds"):
+            result[key] = wald[key]
+        del wald
     if LmmTest.LRT in tests:
-        result.update(
-            compute_lrt_numpy(
-                n_cvt,
-                eigenvalues,
-                Uab_batch,
-                l_min,
-                l_max,
-                n_grid,
-                n_refine,
-                logl_H0,
-            )
+        lrt = compute_lrt_numpy(
+            n_cvt, eigenvalues, Uab_batch, l_min, l_max, n_grid, n_refine, logl_H0
         )
+        if tests == LmmTest.LRT:
+            return lrt
+        for key in ("logls", "lambdas_mle", "p_lrts"):
+            result[key] = lrt[key]
     return result

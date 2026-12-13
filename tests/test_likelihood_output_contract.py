@@ -38,6 +38,11 @@ def _compute(data, mode: LmmMode, backend: str):
     if not accel.available():
         pytest.skip("C accelerator is unavailable")
     invariant = compute_uab_invariant_soa(data.UtW, data.Uty, n_cvt=data.n_cvt)
+    inputs: accel.NullModelInputs = {}
+    if mode in (2, 4):
+        inputs["logl_H0"] = logl_H0
+    if mode in (3, 4):
+        inputs["hi_eval_null"] = hi_eval_null
     workspace = accel.require().create_workspace_c(
         data.eigenvalues,
         invariant,
@@ -51,11 +56,7 @@ def _compute(data, mode: LmmMode, backend: str):
         1,
         data.n_cvt,
         lmm_mode=mode,
-        **(
-            {"hi_eval_null": hi_eval_null, "logl_H0": logl_H0}
-            if mode == 4
-            else ({"logl_H0": logl_H0} if mode == 2 else {})
-        ),
+        **inputs,
     )
     return accel.require().compute_lmm_chunk_c(
         workspace, np.ascontiguousarray(data.UtG.T), 1

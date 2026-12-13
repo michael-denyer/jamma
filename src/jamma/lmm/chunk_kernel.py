@@ -176,7 +176,8 @@ def _fused_kernel(inv: RunInvariants, n_threads: int) -> Kernel:
     The workspace packs the lambda grid, the null-model block the mode needs
     and per-thread scratch for *n_threads*; each chunk hands in utg_t.
     """
-    workspace = accel.require().create_workspace_c(
+    native = accel.require()
+    workspace = native.create_workspace_c(
         inv.eigenvalues,
         inv.require_invariant_soa(),
         inv.UtW,
@@ -191,7 +192,7 @@ def _fused_kernel(inv: RunInvariants, n_threads: int) -> Kernel:
         lmm_mode=inv.lmm_mode,
         **_null_model_kwargs(inv),
     )
-    compute = accel.require().compute_lmm_chunk_c
+    compute = native.compute_lmm_chunk_c
     return Kernel(
         label=f"Fused -lmm {inv.lmm_mode} dispatch",
         n_filtered=inv.n_filtered,
@@ -227,13 +228,13 @@ def _numpy_kernel(inv: RunInvariants, max_threads: int) -> Kernel:
     )
 
 
-def _null_model_kwargs(inv: RunInvariants) -> dict[str, np.ndarray | float]:
+def _null_model_kwargs(inv: RunInvariants) -> accel.NullModelInputs:
     """The null-model inputs a C workspace creator takes for this mode.
 
     Score needs ``hi_eval_null`` and LRT needs ``logl_H0``. The creator
     rejects an input its mode does not use.
     """
-    kwargs: dict[str, np.ndarray | float] = {}
+    kwargs: accel.NullModelInputs = {}
     if LmmTest.SCORE in inv.mode.tests:
         kwargs["hi_eval_null"] = inv.Hi_eval_null
     if LmmTest.LRT in inv.mode.tests:

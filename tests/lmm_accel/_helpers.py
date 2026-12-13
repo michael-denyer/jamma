@@ -1,14 +1,20 @@
 """Non-fixture helpers shared across the _lmm_accel test modules."""
 
+from __future__ import annotations
+
 import functools
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
 import numpy as np
 
 from jamma.lmm import accel
+
+if TYPE_CHECKING:
+    from jamma.lmm._lmm_accel import Workspace
+
 from jamma.lmm.compute_numpy import compute_wald_numpy
 from jamma.lmm.likelihood_numpy import golden_section_optimize_lambda_mle_numpy
 from jamma.lmm.pab import build_index_table
@@ -163,7 +169,7 @@ class GeneralCase:
         return self._null_model[1]
 
 
-def _fused_general_workspace(case: GeneralCase, n_threads: int = 1) -> object:
+def _fused_general_workspace(case: GeneralCase, n_threads: int = 1) -> Workspace:
     """Build the live fused-general Wald workspace for *case*.
 
     This is what ``DispatchPath.FUSED`` reaches for n_cvt>=2 in mode 1.
@@ -184,7 +190,7 @@ def _fused_general_workspace(case: GeneralCase, n_threads: int = 1) -> object:
     )
 
 
-def _fused_general_mode4_workspace(case: GeneralCase, n_threads: int = 1) -> object:
+def _fused_general_mode4_workspace(case: GeneralCase, n_threads: int = 1) -> Workspace:
     """Build the live fused-general mode-4 workspace for *case*."""
     return accel.require().create_workspace_c(
         case.inputs.eigenvalues,

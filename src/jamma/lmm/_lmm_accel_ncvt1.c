@@ -517,7 +517,8 @@ static PyObject *ncvt1_test_loop(
             );
 
             out_lambdas[snp] = lambda_reml;
-            out_logls[snp]   = logl_reml;
+            if (!tests.lrt)
+                out_logls[snp] = logl_reml;
             out_betas[snp]   = wald_beta;
             out_ses[snp]     = wald_se;
             out_pwalds[snp]  = f_to_pvalue(
@@ -532,8 +533,6 @@ static PyObject *ncvt1_test_loop(
             );
 
             out_lambdas_mle[snp] = lambda_mle;
-            /* GEMMA modes 2 and 4 report the LRT alternative-model MLE
-             * likelihood in logl_H1, overwriting mode 4's REML logl. */
             out_logls[snp] = logl_H1;
 
             double lrt_stat = 2.0 * (logl_H1 - ws->lrt->logl_H0);

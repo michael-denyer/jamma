@@ -636,15 +636,16 @@ int general_compute_chunk(PyObject *capsule, PyObject *utg_t_obj,
         }
 
         if (tests.reml) {
+            double logl_reml;
             out_lambdas[snp] = general_reml_block(
                 ws, scratch, my_row0, my_pab, my_dpab,
-                &out_logls[snp], &out_betas[snp], &out_ses[snp],
+                &logl_reml, &out_betas[snp], &out_ses[snp],
                 &out_pwalds[snp]);
+            if (!tests.lrt)
+                out_logls[snp] = logl_reml;
         }
 
         if (tests.lrt) {
-            /* GEMMA modes 2 and 4 report the LRT alternative-model MLE
-             * likelihood in logl_H1, overwriting mode 4's REML logl. */
             out_lambdas_mle[snp] = general_lrt_block(
                 ws, scratch, my_row0, my_pab, my_dpab,
                 &out_logls[snp], &out_p_lrts[snp]);

@@ -107,6 +107,7 @@ def run_lmm_loco(
             LocoConfig are constructed.
     """
     samples = AnalysedPhenotype.from_inputs(phenotypes, covariates)
+    validate_snp_indices(loco.snps_indices, dataset.n_variants)
     execution = plan_association(
         samples.n_samples,
         dataset.n_variants,

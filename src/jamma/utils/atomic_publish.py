@@ -24,6 +24,8 @@ from types import TracebackType
 
 from loguru import logger
 
+_NAME_MAX = 255
+
 
 class AtomicOutput:
     """Own a sibling temp until publication, discard, or explicit retention.
@@ -95,10 +97,16 @@ def publish_temp_path(path: Path, *, suffix: str = "") -> Path:
             pass it explicitly and the stem is used in its place.
 
     Returns:
-        A path beside ``path`` that no concurrent writer will pick.
+        A path beside ``path`` that no concurrent writer will pick. The stem
+        is shortened when needed so that a temp nested inside a staged temp
+        still fits the 255-byte filename limit.
     """
     stem = path.stem if suffix else path.name
-    return path.parent / f".{stem}.tmp.{os.getpid()}.{uuid.uuid4().hex[:8]}{suffix}"
+    tail = f".tmp.{os.getpid()}.{uuid.uuid4().hex[:8]}{suffix}"
+    room = _NAME_MAX - len(os.fsencode(f".{tail}"))
+    while len(os.fsencode(stem)) > room:
+        stem = stem[:-1]
+    return path.parent / f".{stem}{tail}"
 
 
 def unlink_quietly(path: str | Path) -> None:

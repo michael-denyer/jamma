@@ -138,10 +138,12 @@ def run_phenotype_loop(
                         pve_se=run_result.pve_se,
                     )
                 )
-                logger.info(
-                    f"Phenotype {col}: {run_result.n_tested} SNPs tested -> {col_path}"
-                )
 
+    for result in phenotype_results:
+        logger.info(
+            f"Phenotype {result.column}: {result.n_snps_tested} SNPs tested -> "
+            f"{result.assoc_path}"
+        )
     return phenotype_results, shared_rotation_s
 
 

@@ -4,6 +4,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from loguru import logger
 
 from jamma.gwas import gwas
 from jamma.io import read_fam_phenotypes
@@ -138,19 +139,25 @@ def test_later_group_failure_preserves_earlier_output(tmp_path, monkeypatch):
         return original(source, target)
 
     monkeypatch.setattr(Path, "replace", fail_second)
-    with pytest.raises(OSError, match="later group"):
-        run_phenotype_loop(
-            config,
-            analysis,
-            samples,
-            np.linspace(0.1, 1.0, n),
-            np.eye(n),
-            tmp_path / "unused.txt",
-            ds,
-        )
+    messages: list[str] = []
+    sink = logger.add(messages.append, level="INFO", format="{message}")
+    try:
+        with pytest.raises(OSError, match="later group"):
+            run_phenotype_loop(
+                config,
+                analysis,
+                samples,
+                np.linspace(0.1, 1.0, n),
+                np.eye(n),
+                tmp_path / "unused.txt",
+                ds,
+            )
+    finally:
+        logger.remove(sink)
     for path in _paths(tmp_path):
         assert path.read_bytes() == b"original"
     assert not list(tmp_path.glob(".*tmp*"))
+    assert not [m for m in messages if "SNPs tested ->" in m]
 
 
 @pytest.mark.parametrize("entry", ["gk-loco", "lmm-loco"])

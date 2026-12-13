@@ -50,6 +50,16 @@ class TestPublishTempPath:
         target = Path("/data/run/result.cXX.txt")
         assert f".{os.getpid()}." in publish_temp_path(target).name
 
+    def test_nested_temp_names_fit_the_filename_limit(self) -> None:
+        """A writer's own temp inside a staged temp must still be a legal name."""
+        target = Path("/data/run") / ("p" * 238 + ".assoc.txt")
+        staged = publish_temp_path(target, suffix=".txt")
+        nested = publish_temp_path(staged)
+        assert len(os.fsencode(staged.name)) <= 255
+        assert len(os.fsencode(nested.name)) <= 255
+        assert staged.suffix == ".txt"
+        assert staged.parent == target.parent
+
     def test_temp_is_hidden(self) -> None:
         """A dotted name keeps an in-flight publish out of a casual listing."""
         assert publish_temp_path(Path("/data/run/result.txt")).name.startswith(".")

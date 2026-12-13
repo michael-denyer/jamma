@@ -389,3 +389,25 @@ class TestOutputBatch:
         with OutputBatch() as batch:
             batch.stage(target).write_bytes(b"new")
         assert target.read_bytes() == b"new"
+
+    @pytest.mark.parametrize(
+        ("name", "writer_suffix"),
+        [
+            ("result.pheno1.assoc.txt", ""),
+            ("result.loco.cXX.chr1.txt", ""),
+            ("result.loco.cXX.chr1.npy", ".npy"),
+        ],
+    )
+    def test_staging_names_every_temp_a_killed_writer_leaves(
+        self, tmp_path: Path, name: str, writer_suffix: str
+    ) -> None:
+        target = tmp_path / name
+        staged = publish_temp_path(target, suffix=target.suffix)
+        nested = publish_temp_path(staged, suffix=writer_suffix)
+        backup = publish_temp_path(target)
+        for path in (staged, nested, backup):
+            path.write_bytes(b"x")
+        with _captured_warnings() as messages, OutputBatch() as batch:
+            batch.stage(target).write_bytes(b"new")
+        assert len(messages) == 1
+        assert all(p.name in messages[0] for p in (staged, nested, backup))

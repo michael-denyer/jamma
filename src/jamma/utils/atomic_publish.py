@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import re
 import uuid
 from collections.abc import Generator, Sequence
 from pathlib import Path
@@ -243,8 +244,9 @@ def _left_beside(path: Path, name: str) -> bool:
     bare = name.lstrip(".")
     if bare == name:
         return False
-    staged = bare.startswith(f"{path.stem}.tmp.") and bare.endswith(path.suffix)
-    return staged or bare.startswith(f"{path.name}.tmp.")
+    temp = r"\.tmp\.\d+\.[0-9a-f]{8}"
+    staged = rf"{re.escape(path.stem)}{temp}(?:{temp})?{re.escape(path.suffix)}"
+    return re.match(staged, bare) is not None or bare.startswith(f"{path.name}.tmp.")
 
 
 def _set_aside(target: Path, backup: Path) -> None:

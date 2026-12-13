@@ -12,6 +12,7 @@ from jamma.validation.compare import (
     compare_arrays,
     compare_assoc_results,
     compare_kinship_matrices,
+    load_assoc,
     load_gemma_assoc,
     load_gemma_kinship,
 )
@@ -26,6 +27,7 @@ __all__ = [
     "compare_arrays",
     "compare_assoc_results",
     "compare_kinship_matrices",
+    "load_assoc",
     "load_gemma_assoc",
     "load_gemma_kinship",
 ]

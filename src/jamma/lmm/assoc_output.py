@@ -66,6 +66,38 @@ class AssocResult:
     p_lrt: float | None = None
 
 
+def _validate_batch(
+    mode: ModeSpec,
+    snp_indices: np.ndarray,
+    afs: np.ndarray,
+    miss_counts: np.ndarray,
+    arrays: dict[str, np.ndarray],
+) -> None:
+    """Validate one complete row per position for either association sink."""
+    if snp_indices.ndim != 1:
+        raise ValueError("snp_indices must be one-dimensional")
+    n = len(snp_indices)
+    expected = {c.array_key for c in mode.stat_columns}
+    if n or arrays:
+        if missing := expected - arrays.keys():
+            raise ValueError(f"Missing arrays for mode {mode.test_type!r}: {missing}")
+        if extra := arrays.keys() - expected:
+            raise ValueError(f"Unexpected arrays for mode {mode.test_type!r}: {extra}")
+
+    def check(name: str, data: np.ndarray) -> None:
+        if data.ndim != 1:
+            raise ValueError(f"{name} must be one-dimensional")
+        if len(data) != n:
+            raise ValueError(
+                f"{name} has length {len(data)}, expected {n} (matching snp_indices)"
+            )
+
+    check("afs", afs)
+    check("miss_counts", miss_counts)
+    for key, array in arrays.items():
+        check(f"stat array {key!r}", array)
+
+
 class IncrementalAssocWriter:
     """Write association results incrementally to disk.
 
@@ -228,33 +260,11 @@ class IncrementalAssocWriter:
             ) from self._failure
         if self._file is None:
             raise RuntimeError("Writer not opened. Use as context manager.")
+        spec = self.mode
+        _validate_batch(spec, snp_indices, afs, miss_counts, arrays)
         n = len(snp_indices)
         if n == 0:
             return
-
-        spec = self.mode
-        expected_keys = {c.array_key for c in spec.stat_columns}
-        missing_keys = expected_keys - set(arrays.keys())
-        if missing_keys:
-            raise ValueError(
-                f"write_arrays_batch: missing arrays for mode {spec.test_type!r}: "
-                f"{missing_keys}. Expected: {expected_keys}, got: {set(arrays.keys())}"
-            )
-
-        for name, arr in (("afs", afs), ("miss_counts", miss_counts)):
-            if len(arr) != n:
-                raise ValueError(
-                    f"write_arrays_batch: {name} has length {len(arr)}, "
-                    f"expected {n} (matching snp_indices)"
-                )
-
-        for col in spec.stat_columns:
-            arr = arrays[col.array_key]
-            if len(arr) != n:
-                raise ValueError(
-                    f"write_arrays_batch: stat array {col.array_key!r} has length "
-                    f"{len(arr)}, expected {n} (matching snp_indices)"
-                )
 
         self._batch_start = None
         count_before = self._count
@@ -377,13 +387,10 @@ def build_results(
     Returns:
         List of AssocResult objects.
     """
+    _validate_batch(mode, snp_indices, filtered_afs, filtered_miss, arrays)
+    if not len(snp_indices):
+        return []
     field_map = {c.array_key: c.field_name for c in mode.stat_columns}
-    missing_keys = set(field_map.keys()) - set(arrays.keys())
-    if missing_keys:
-        raise ValueError(
-            f"Missing arrays for mode {mode.test_type!r}: {missing_keys}. "
-            f"Expected keys: {set(field_map.keys())}, got: {set(arrays.keys())}"
-        )
     # Convert stat arrays to Python lists in one C call each
     # (avoids per-element float() conversion overhead)
     stat_lists = {

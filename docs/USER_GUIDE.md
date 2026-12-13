@@ -344,8 +344,14 @@ Tab-separated file. The first 7 columns are always present; stat columns depend 
 
 Following GEMMA, `logl_H1` is the REML likelihood calculated by the Wald test
 in mode 1 and the alternative-model MLE likelihood calculated by the LRT in
-modes 2 and 4. The validation reader also accepts mode-2 files without
-this diagnostic column.
+modes 2 and 4. The reference reader accepts legacy GEMMA layouts that
+omit this diagnostic column.
+
+Use `jamma.validation.load_assoc(path)` to read JAMMA results in file order,
+including every position when several variants share an rs label.
+`load_gemma_assoc(path)` enforces unique IDs for reference comparisons.
+Both accept `mode=` to check the input mode and `require_logl=True` to
+require the likelihood in modes 1, 2 and 4.
 
 ### Kinship Matrix
 
@@ -378,6 +384,23 @@ processing one chromosome at a time for memory efficiency.
 # LOCO association (kinship computed internally per chromosome)
 jamma -lmm 1 -bfile data/my_study -loco -o loco_results -outdir output
 ```
+
+Use `-snps` (`snps_file` in Python) to limit association tests. For example,
+if the list contains one SNP on chromosome 5, JAMMA builds just one LOCO
+matrix. It excludes **all** eligible SNPs on chromosome 5 and keeps those
+on every other chromosome. Use `-ksnps` to restrict the kinship panel
+independently. When computing and saving kinship matrices or writing an
+eigen cache, JAMMA still produces a complete set for every chromosome.
+
+If you call the lower-level Python API, pass zero-based column positions in
+`LocoConfig.snps_indices` and `LocoConfig.ksnps_indices`. To select columns
+from a Boolean mask, first convert it with `np.flatnonzero(mask)`. Keep
+association positions in strictly increasing order. Kinship uses the set
+of positions, so duplicates and input order have no effect.
+
+Older cache entries for kinship panels `[0]`, `[1]` and `[0, 1]` can also
+describe Boolean masks. JAMMA recomputes those panels when it encounters
+an old entry. Other valid integer panels retain their existing cache keys.
 
 **Key constraints:**
 
@@ -500,6 +523,27 @@ phenotypes. Each phenotype produces a separate output file with `.phenoN.` suffi
 (e.g., `result.pheno1.assoc.txt`, `result.pheno2.assoc.txt`). Single-phenotype runs
 produce output without the suffix (e.g., `result.assoc.txt`).
 
+JAMMA stages the association files for all requested phenotypes before
+replacing their final names. It also stages LOCO kinship matrices as a family.
+Publication is all or nothing. If any phenotype or chromosome fails, or the
+run is interrupted, JAMMA keeps the previous files and discards the new ones,
+because a later run cannot resume from them. If restoration fails or is
+itself interrupted, the error or a warning names the retained backup. An
+interrupt or memory error can leave a writer's completed rows in `.partial`.
+
+Allow disk space for the new files alongside the previous set. A LOCO run
+that saves kinship warns before computing when the output directory has less
+free space than the family needs. Where the filesystem has no hard links,
+JAMMA moves each previous file aside just before its replacement instead of
+copying it. A run that is killed outright, for example by the out-of-memory
+killer, leaves hidden `.tmp` files beside its outputs. The next run into the
+same directory names them in a warning. JAMMA never reads or deletes them.
+
+Each replacement is atomic. A concurrent reader or a crash during the
+sequence of replacements can expose a mixture of generations. Wait for a
+successful run before reading the family, and use separate output prefixes
+for concurrent runs.
+
 Samples with missing values (NA/-9) in any selected phenotype column are excluded from
 the analysis. The sample mask is the intersection across all phenotype columns,
 ensuring consistent results.
@@ -582,7 +626,7 @@ For multiple phenotypes, `result.phenotype_results` retains each column's output
 path, tested count, PVE, PVE standard error, and timing. The top-level PVE fields
 are `None`; the top-level timing sums the work across phenotypes. Genotype
 filtering and covariate preparation are shared across the common sample mask.
-Genotype chunks are still rotated separately for each phenotype.
+Each group of phenotypes shares genotype chunk rotations.
 
 ### Low-level API
 

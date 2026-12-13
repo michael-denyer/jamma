@@ -1,0 +1,545 @@
+{
+ "date": "2026-12-12 to 2026-12-13",
+ "revision": "4be05cf6",
+ "machine": "Apple M5 Pro, 18 physical cores, macOS 27.0.1",
+ "python": "3.12.13",
+ "numpy": "2.5.1",
+ "blas": "Accelerate-ILP64 (18 threads)",
+ "gemma": "0.98.5",
+ "loco_workers": 1,
+ "load_average_1min": {
+  "start": 3.45,
+  "after_backends": 14.98,
+  "after_loco": 47.01
+ },
+ "commands": [
+  "python scripts/bench_all_backends.py --runs 3 --json <path>",
+  "python scripts/bench_loco.py --runs 3 --json <path>"
+ ],
+ "backends": [
+  {
+   "operation": "kinship",
+   "backend": "gemma",
+   "repetition": 1,
+   "seconds": 1.12582862470299
+  },
+  {
+   "operation": "kinship",
+   "backend": "gemma_accel",
+   "repetition": 1,
+   "seconds": 1.2141589997336268
+  },
+  {
+   "operation": "kinship",
+   "backend": "numpy_pure",
+   "repetition": 1,
+   "seconds": 0.9024100825190544
+  },
+  {
+   "operation": "kinship",
+   "backend": "numpy",
+   "repetition": 1,
+   "seconds": 0.40598100051283836
+  },
+  {
+   "operation": "kinship",
+   "backend": "gemma_accel",
+   "repetition": 2,
+   "seconds": 1.2361315404996276
+  },
+  {
+   "operation": "kinship",
+   "backend": "numpy_pure",
+   "repetition": 2,
+   "seconds": 0.8183633331209421
+  },
+  {
+   "operation": "kinship",
+   "backend": "numpy",
+   "repetition": 2,
+   "seconds": 0.37874574959278107
+  },
+  {
+   "operation": "kinship",
+   "backend": "gemma",
+   "repetition": 2,
+   "seconds": 1.144468916580081
+  },
+  {
+   "operation": "kinship",
+   "backend": "numpy_pure",
+   "repetition": 3,
+   "seconds": 0.8634352926164865
+  },
+  {
+   "operation": "kinship",
+   "backend": "numpy",
+   "repetition": 3,
+   "seconds": 0.4194662095978856
+  },
+  {
+   "operation": "kinship",
+   "backend": "gemma",
+   "repetition": 3,
+   "seconds": 1.1372949574142694
+  },
+  {
+   "operation": "kinship",
+   "backend": "gemma_accel",
+   "repetition": 3,
+   "seconds": 1.2063687080517411
+  },
+  {
+   "operation": "kinship_npy",
+   "backend": "numpy_pure",
+   "repetition": 1,
+   "seconds": 0.5043673748150468
+  },
+  {
+   "operation": "kinship_npy",
+   "backend": "numpy",
+   "repetition": 1,
+   "seconds": 0.3756412919610739
+  },
+  {
+   "operation": "kinship_npy",
+   "backend": "numpy_pure",
+   "repetition": 2,
+   "seconds": 0.4997879173606634
+  },
+  {
+   "operation": "kinship_npy",
+   "backend": "numpy",
+   "repetition": 2,
+   "seconds": 0.3749060006812215
+  },
+  {
+   "operation": "kinship_npy",
+   "backend": "numpy_pure",
+   "repetition": 3,
+   "seconds": 0.4879505839198828
+  },
+  {
+   "operation": "kinship_npy",
+   "backend": "numpy",
+   "repetition": 3,
+   "seconds": 0.4461476244032383
+  },
+  {
+   "operation": "lmm_wald",
+   "backend": "gemma",
+   "repetition": 1,
+   "seconds": 7.94367141649127
+  },
+  {
+   "operation": "lmm_wald",
+   "backend": "gemma_accel",
+   "repetition": 1,
+   "seconds": 4.226394332945347
+  },
+  {
+   "operation": "lmm_wald",
+   "backend": "numpy_pure",
+   "repetition": 1,
+   "seconds": 6.750905875116587
+  },
+  {
+   "operation": "lmm_wald",
+   "backend": "numpy",
+   "repetition": 1,
+   "seconds": 0.5784907089546323
+  },
+  {
+   "operation": "lmm_wald",
+   "backend": "numpy_streaming",
+   "repetition": 1,
+   "seconds": 0.5664015421643853
+  },
+  {
+   "operation": "lmm_wald",
+   "backend": "gemma_accel",
+   "repetition": 2,
+   "seconds": 4.168876209296286
+  },
+  {
+   "operation": "lmm_wald",
+   "backend": "numpy_pure",
+   "repetition": 2,
+   "seconds": 6.93746295850724
+  },
+  {
+   "operation": "lmm_wald",
+   "backend": "numpy",
+   "repetition": 2,
+   "seconds": 0.5908962087705731
+  },
+  {
+   "operation": "lmm_wald",
+   "backend": "numpy_streaming",
+   "repetition": 2,
+   "seconds": 0.5801391247659922
+  },
+  {
+   "operation": "lmm_wald",
+   "backend": "gemma",
+   "repetition": 2,
+   "seconds": 7.63510812446475
+  },
+  {
+   "operation": "lmm_wald",
+   "backend": "numpy_pure",
+   "repetition": 3,
+   "seconds": 6.73084579128772
+  },
+  {
+   "operation": "lmm_wald",
+   "backend": "numpy",
+   "repetition": 3,
+   "seconds": 0.5224137492477894
+  },
+  {
+   "operation": "lmm_wald",
+   "backend": "numpy_streaming",
+   "repetition": 3,
+   "seconds": 0.562715208157897
+  },
+  {
+   "operation": "lmm_wald",
+   "backend": "gemma",
+   "repetition": 3,
+   "seconds": 8.463213625364006
+  },
+  {
+   "operation": "lmm_wald",
+   "backend": "gemma_accel",
+   "repetition": 3,
+   "seconds": 4.216583374887705
+  },
+  {
+   "operation": "lmm_all",
+   "backend": "gemma",
+   "repetition": 1,
+   "seconds": 14.192039624787867
+  },
+  {
+   "operation": "lmm_all",
+   "backend": "gemma_accel",
+   "repetition": 1,
+   "seconds": 7.696885875426233
+  },
+  {
+   "operation": "lmm_all",
+   "backend": "numpy_pure",
+   "repetition": 1,
+   "seconds": 13.129156958311796
+  },
+  {
+   "operation": "lmm_all",
+   "backend": "numpy",
+   "repetition": 1,
+   "seconds": 0.7183813750743866
+  },
+  {
+   "operation": "lmm_all",
+   "backend": "numpy_streaming",
+   "repetition": 1,
+   "seconds": 0.7820616662502289
+  },
+  {
+   "operation": "lmm_all",
+   "backend": "gemma_accel",
+   "repetition": 2,
+   "seconds": 7.844399665482342
+  },
+  {
+   "operation": "lmm_all",
+   "backend": "numpy_pure",
+   "repetition": 2,
+   "seconds": 14.09999395813793
+  },
+  {
+   "operation": "lmm_all",
+   "backend": "numpy",
+   "repetition": 2,
+   "seconds": 0.6606280002743006
+  },
+  {
+   "operation": "lmm_all",
+   "backend": "numpy_streaming",
+   "repetition": 2,
+   "seconds": 0.6438606670126319
+  },
+  {
+   "operation": "lmm_all",
+   "backend": "gemma",
+   "repetition": 2,
+   "seconds": 15.830935750156641
+  },
+  {
+   "operation": "lmm_all",
+   "backend": "numpy_pure",
+   "repetition": 3,
+   "seconds": 14.132687750272453
+  },
+  {
+   "operation": "lmm_all",
+   "backend": "numpy",
+   "repetition": 3,
+   "seconds": 0.6252101249992847
+  },
+  {
+   "operation": "lmm_all",
+   "backend": "numpy_streaming",
+   "repetition": 3,
+   "seconds": 0.6572770830243826
+  },
+  {
+   "operation": "lmm_all",
+   "backend": "gemma",
+   "repetition": 3,
+   "seconds": 15.036950083449483
+  },
+  {
+   "operation": "lmm_all",
+   "backend": "gemma_accel",
+   "repetition": 3,
+   "seconds": 7.360621457919478
+  },
+  {
+   "operation": "gwas_wald",
+   "backend": "gemma",
+   "repetition": 1,
+   "seconds": 10.29772474989295
+  },
+  {
+   "operation": "gwas_wald",
+   "backend": "gemma_accel",
+   "repetition": 1,
+   "seconds": 5.365227582864463
+  },
+  {
+   "operation": "gwas_wald",
+   "backend": "numpy_pure",
+   "repetition": 1,
+   "seconds": 7.450799584388733
+  },
+  {
+   "operation": "gwas_wald",
+   "backend": "numpy",
+   "repetition": 1,
+   "seconds": 0.6169673344120383
+  },
+  {
+   "operation": "gwas_wald",
+   "backend": "numpy_streaming",
+   "repetition": 1,
+   "seconds": 0.6791188744828105
+  },
+  {
+   "operation": "gwas_wald",
+   "backend": "gemma_accel",
+   "repetition": 2,
+   "seconds": 5.501578249968588
+  },
+  {
+   "operation": "gwas_wald",
+   "backend": "numpy_pure",
+   "repetition": 2,
+   "seconds": 7.627889624796808
+  },
+  {
+   "operation": "gwas_wald",
+   "backend": "numpy",
+   "repetition": 2,
+   "seconds": 0.6221317499876022
+  },
+  {
+   "operation": "gwas_wald",
+   "backend": "numpy_streaming",
+   "repetition": 2,
+   "seconds": 0.6542947925627232
+  },
+  {
+   "operation": "gwas_wald",
+   "backend": "gemma",
+   "repetition": 2,
+   "seconds": 9.574291500262916
+  },
+  {
+   "operation": "gwas_wald",
+   "backend": "numpy_pure",
+   "repetition": 3,
+   "seconds": 7.595424625091255
+  },
+  {
+   "operation": "gwas_wald",
+   "backend": "numpy",
+   "repetition": 3,
+   "seconds": 0.6546330004930496
+  },
+  {
+   "operation": "gwas_wald",
+   "backend": "numpy_streaming",
+   "repetition": 3,
+   "seconds": 0.686915916390717
+  },
+  {
+   "operation": "gwas_wald",
+   "backend": "gemma",
+   "repetition": 3,
+   "seconds": 9.676335791125894
+  },
+  {
+   "operation": "gwas_wald",
+   "backend": "gemma_accel",
+   "repetition": 3,
+   "seconds": 8.696721082553267
+  },
+  {
+   "operation": "lmm_wald_c4",
+   "backend": "gemma",
+   "repetition": 1,
+   "seconds": 39.87625558394939
+  },
+  {
+   "operation": "lmm_wald_c4",
+   "backend": "gemma_accel",
+   "repetition": 1,
+   "seconds": 12.64250358287245
+  },
+  {
+   "operation": "lmm_wald_c4",
+   "backend": "numpy_pure",
+   "repetition": 1,
+   "seconds": 21.95117220748216
+  },
+  {
+   "operation": "lmm_wald_c4",
+   "backend": "numpy",
+   "repetition": 1,
+   "seconds": 1.2456262921914458
+  },
+  {
+   "operation": "lmm_wald_c4",
+   "backend": "numpy_streaming",
+   "repetition": 1,
+   "seconds": 1.3012708751484752
+  },
+  {
+   "operation": "lmm_wald_c4",
+   "backend": "gemma_accel",
+   "repetition": 2,
+   "seconds": 13.244680208154023
+  },
+  {
+   "operation": "lmm_wald_c4",
+   "backend": "numpy_pure",
+   "repetition": 2,
+   "seconds": 26.231588582508266
+  },
+  {
+   "operation": "lmm_wald_c4",
+   "backend": "numpy",
+   "repetition": 2,
+   "seconds": 2.288188667036593
+  },
+  {
+   "operation": "lmm_wald_c4",
+   "backend": "numpy_streaming",
+   "repetition": 2,
+   "seconds": 2.317475334741175
+  },
+  {
+   "operation": "lmm_wald_c4",
+   "backend": "gemma",
+   "repetition": 2,
+   "seconds": 43.58511033374816
+  },
+  {
+   "operation": "lmm_wald_c4",
+   "backend": "numpy_pure",
+   "repetition": 3,
+   "seconds": 22.531515874899924
+  },
+  {
+   "operation": "lmm_wald_c4",
+   "backend": "numpy",
+   "repetition": 3,
+   "seconds": 3.2626205002889037
+  },
+  {
+   "operation": "lmm_wald_c4",
+   "backend": "numpy_streaming",
+   "repetition": 3,
+   "seconds": 3.2232685005292296
+  },
+  {
+   "operation": "lmm_wald_c4",
+   "backend": "gemma",
+   "repetition": 3,
+   "seconds": 39.819890833459795
+  },
+  {
+   "operation": "lmm_wald_c4",
+   "backend": "gemma_accel",
+   "repetition": 3,
+   "seconds": 13.85443516727537
+  }
+ ],
+ "loco": [
+  {
+   "backend": "GEMMA (OpenBLAS)",
+   "repetition": 1,
+   "seconds": 117.59270966704935,
+   "snps": 10768
+  },
+  {
+   "backend": "GEMMA (Accelerate)",
+   "repetition": 1,
+   "seconds": 43.3154108338058,
+   "snps": 10768
+  },
+  {
+   "backend": "JAMMA NumPy+C",
+   "repetition": 1,
+   "seconds": 6.356994292698801,
+   "snps": 10768
+  },
+  {
+   "backend": "GEMMA (Accelerate)",
+   "repetition": 2,
+   "seconds": 55.262790207751095,
+   "snps": 10768
+  },
+  {
+   "backend": "JAMMA NumPy+C",
+   "repetition": 2,
+   "seconds": 3.997884500771761,
+   "snps": 10768
+  },
+  {
+   "backend": "GEMMA (OpenBLAS)",
+   "repetition": 2,
+   "seconds": 114.66189591679722,
+   "snps": 10768
+  },
+  {
+   "backend": "JAMMA NumPy+C",
+   "repetition": 3,
+   "seconds": 4.13922124914825,
+   "snps": 10768
+  },
+  {
+   "backend": "GEMMA (OpenBLAS)",
+   "repetition": 3,
+   "seconds": 175.6530314590782,
+   "snps": 10768
+  },
+  {
+   "backend": "GEMMA (Accelerate)",
+   "repetition": 3,
+   "seconds": 74.95796179026365,
+   "snps": 10768
+  }
+ ]
+}

@@ -75,9 +75,14 @@ def test_empty_files_keep_their_modes(tmp_path, actual_type, expected_type):
     [
         make_assoc(),
         make_assoc(
-            beta=float("nan"), se=float("nan"), p_wald=None, p_lrt=0.02, l_mle=0.8
+            beta=float("nan"),
+            se=float("nan"),
+            p_wald=None,
+            p_lrt=0.02,
+            l_mle=0.8,
+            l_remle=None,
         ),
-        make_assoc(p_wald=None, p_score=0.05),
+        make_assoc(p_wald=None, p_score=0.05, logl_H1=None, l_remle=None),
         make_assoc(p_lrt=0.02, p_score=0.05, l_mle=0.8),
     ],
 )
@@ -144,7 +149,7 @@ def test_comparison_still_compares_mutated_numeric_values(loaded_wald_pair):
 
 
 def test_lrt_rows_with_finite_beta_are_rejected():
-    row = make_assoc(p_wald=None, p_lrt=0.02, l_mle=0.8)
+    row = make_assoc(p_wald=None, p_lrt=0.02, l_mle=0.8, l_remle=None)
     with pytest.raises(ValueError, match="Mode 2 rows carry beta or se"):
         compare_assoc_results([row], [row])
 
@@ -194,3 +199,40 @@ def test_loader_rejects_duplicate_snp_ids(tmp_path):
     _write_assoc(path, "wald", ["rs1", "rs1"])
     with pytest.raises(ValueError, match="Duplicate SNP IDs"):
         load_gemma_assoc(path)
+
+
+@pytest.mark.parametrize(
+    "field,value", [("l_mle", 9.0), ("l_remle", None), ("logl_H1", None)]
+)
+@pytest.mark.parametrize("both", [False, True])
+def test_full_layout_validated_even_when_p_columns_match(
+    loaded_wald_pair, field, value, both
+):
+    actual, expected = loaded_wald_pair
+    for row in expected:
+        row.l_remle = float("nan")
+    for dataset in [actual, expected] if both else [actual]:
+        for row in dataset:
+            setattr(row, field, value)
+    with pytest.raises(ValueError, match="schema"):
+        compare_assoc_results(actual, expected)
+
+
+def test_ordered_reader_retains_repeated_labels(tmp_path):
+    from jamma.validation import load_assoc
+
+    path = tmp_path / "repeated.assoc.txt"
+    _write_assoc(path, "wald", ["dup", "rs2", "dup"])
+    path.write_text(path.read_text().replace("dup\t1", "dup\t2", 1))
+    rows = load_assoc(path)
+    assert [(r.rs, r.ps) for r in rows] == [("dup", 2), ("rs2", 1), ("dup", 1)]
+    assert rows.mode == 1
+
+
+@pytest.mark.parametrize("field", ["beta", "se"])
+def test_required_effect_cannot_be_absent_on_both_sides(loaded_wald_pair, field):
+    for data in loaded_wald_pair:
+        for row in data:
+            setattr(row, field, None)
+    with pytest.raises(ValueError, match="schema"):
+        compare_assoc_results(*loaded_wald_pair)

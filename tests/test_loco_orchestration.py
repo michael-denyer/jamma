@@ -197,6 +197,39 @@ def test_loco_does_not_round_a_fractional_snp_index():
         LocoConfig(snps_indices=np.array([1.5]))
 
 
+def test_out_of_range_snp_index_names_the_snps_option():
+    require_fixture(LOCO.bed, LOCO.bim, LOCO.fam)
+    with pytest.raises(ValueError, match=r"-snps index 10000 out of range"):
+        _loco_run(snps_indices=np.array([10_000]))
+
+
+def test_restricted_loco_saves_every_kinship_matrix(tmp_path):
+    require_fixture(LOCO.bed, LOCO.bim, LOCO.fam)
+    result, _ = _loco_run(snps_indices=np.array([350]), kinship_output_dir=tmp_path)
+    assert [row.rs for row in result.associations] == ["rs0350"]
+    reference = compute_loco_kinship_streaming(
+        GenotypeDataset.open_plink(LOCO.bfile), show_progress=False, consumer_gb=0.0
+    )
+    for chrom, matrix in reference:
+        saved = np.load(tmp_path / f"result.loco.cXX.chr{chrom}.npy")
+        np.testing.assert_array_equal(saved, matrix)
+
+
+def test_restricted_loco_writes_a_complete_eigen_cache(tmp_path):
+    from jamma.lmm.eigen_cache import read_eigen_cache_manifest, resolve_eigen_cache
+
+    require_fixture(LOCO.bed, LOCO.bim, LOCO.fam)
+    result, _ = _loco_run(
+        snps_indices=np.array([350]), write_eigen=True, eigen_dir=tmp_path
+    )
+    assert [row.rs for row in result.associations] == ["rs0350"]
+    manifest = read_eigen_cache_manifest(tmp_path, "result")
+    assert manifest is not None
+    assert (
+        resolve_eigen_cache(manifest, tmp_path, "result", ["1", "2", "3"]) is not None
+    )
+
+
 class TestChromosomeWithoutKinshipSnps:
     @pytest.mark.parametrize(
         "max_batch_chrs", [None, 1], ids=["single-pass", "multi-pass"]

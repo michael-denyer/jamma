@@ -26,6 +26,7 @@ from jamma.core.memory import array_gb
 from jamma.core.progress import progress_iterator
 from jamma.core.threading import get_physical_core_count
 from jamma.genotype.info import info_from_quantised, info_from_sums
+from jamma.genotype.snp_filter import validate_snp_indices
 from jamma.genotype.snp_stats import SnpStats, collect_snp_stats_from_chunks
 from jamma.genotype.variants import SnpMeta
 from jamma.io.bgen import ProbabilityBlock, bgen_read_workspace_bytes, open_bgen_reader
@@ -532,6 +533,14 @@ class GenotypeDataset:
             parts[str(chromosomes[i])] = indices
         return MappingProxyType(parts)
 
+    def largest_partition_size(self, columns: np.ndarray | None) -> int:
+        """Bound filtering by the largest chromosome processed by association."""
+        if columns is None:
+            return max(map(len, self.partitions.values()), default=0)
+        positions = self._resolve_columns(columns, max(self.n_variants, 1))
+        requested = set(self.variants.chr[positions])
+        return max((len(self.partitions[c]) for c in requested), default=0)
+
     def fingerprint(self) -> dict[str, str]:
         """Cache-key components that change when the genotype content can.
 
@@ -553,16 +562,8 @@ class GenotypeDataset:
             raise ValueError(f"block_size must be >= 1, got {block_size}")
         if columns is None:
             return np.arange(self.n_variants, dtype=np.intp)
-        cols = np.asarray(columns, dtype=np.intp)
-        if cols.ndim != 1:
-            raise ValueError(f"columns must be 1-D, got ndim={cols.ndim}")
-        if len(cols) > 1 and np.any(np.diff(cols) <= 0):
-            raise ValueError("columns must be sorted in strictly ascending order")
-        if len(cols) > 0 and (cols[0] < 0 or cols[-1] >= self.n_variants):
-            raise ValueError(
-                f"columns out of bounds: range [{cols[0]}, {cols[-1]}], "
-                f"dataset has {self.n_variants} variants"
-            )
+        cols = validate_snp_indices(columns, self.n_variants, "columns")
+        assert cols is not None
         return cols
 
     def _blocks(
@@ -612,6 +613,33 @@ class GenotypeDataset:
             start = end
         if start != n_cols:
             raise ValueError("reader yielded too few blocks")
+
+    def replay_blocks(
+        self, column_blocks: Iterable[np.ndarray], block_size: int
+    ) -> Iterator[GenotypeBlock]:
+        """Replay sparse BED groups in one pass, preserving update boundaries."""
+        if not isinstance(self._reader, PlinkReader):
+            raise ValueError("only BED supports column block replay")
+
+        def validated() -> Iterator[np.ndarray]:
+            previous = -1
+            for raw in column_blocks:
+                cols = self._resolve_columns(raw, block_size)
+                if not len(cols):
+                    continue
+                if len(cols) > block_size or cols[0] <= previous:
+                    raise ValueError(
+                        "replay requires ascending blocks within block_size"
+                    )
+                previous = int(cols[-1])
+                yield cols
+
+        start = 0
+        for cols, values in self._reader.read_blocks(validated(), block_size):
+            end = start + len(cols)
+            yield GenotypeBlock(cols, start, end, values, self.encoding)
+            del values
+            start = end
 
     def blocks(
         self,

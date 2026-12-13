@@ -43,7 +43,9 @@ def _variant(rng: np.random.Generator, bits: int) -> bytes:
     return _pack(q11, q12, ploidy, bits)
 
 
-def _outputs(k: int):
+def _outputs(
+    k: int,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     return (
         np.zeros((N, k), dtype=np.float64, order="F"),
         np.zeros((N, k), dtype=np.uint16, order="F"),
@@ -249,13 +251,12 @@ def test_decode_handles_list_mutating_buffer_provider_safely():
 
     rng = np.random.default_rng(31)
     v = _variant(rng, 8)
-    bufs: list[object] = []
 
     class MutatingBuffer:
         def __buffer__(self, flags: int) -> memoryview:
             bufs.clear()
             return memoryview(v)
 
-    bufs[:] = [MutatingBuffer(), v]
+    bufs = [MutatingBuffer(), v]
     res = accel.require().decode_bgen_probabilities_c(bufs, None, N, *_outputs(2), 1)
     assert res is None

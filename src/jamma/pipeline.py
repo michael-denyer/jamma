@@ -389,6 +389,12 @@ class PipelineRunner:
             n_input_samples=n_samples,
             genotype_encoding=dataset.encoding,
             n_phenotypes=len(pheno_columns),
+            largest_partition=dataset.largest_partition_size(
+                None if self.config.write_eigen else snps_indices
+            )
+            if self.config.loco
+            else None,
+            defer_sizing=self.config.check_memory and not self.config.loco,
             stats_panel_size=len(snps_indices)
             if snps_indices is not None and dataset.guarantees_hard_calls
             else None,

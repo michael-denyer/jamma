@@ -81,7 +81,7 @@ def test_filter_snp_stats_restricts_subset_by_global_indices():
     )
 
     np.testing.assert_array_equal(selection.indices, [12, 18])
-    np.testing.assert_array_equal(selection.local_indices, [1, 3])
+    np.testing.assert_array_equal(selection.filtered_means, stats.col_means[[1, 3]])
 
 
 def test_filter_snp_stats_applies_hwe_counts():
@@ -123,3 +123,24 @@ def test_filter_snp_stats_hwe_threshold_requires_hwe_counts():
             stats,
             SnpFilterSpec(maf_threshold=0.0, miss_threshold=1.0, hwe_threshold=0.001),
         )
+
+
+@pytest.mark.parametrize(
+    "partition", [np.array([-1]), np.array([0, 0]), np.array([False, True])]
+)
+def test_chromosome_positions_cannot_alias_other_statistics(partition):
+    stats = SnpStats(np.ones(2), np.zeros(2, dtype=np.intp), np.ones(2), 10)
+    with pytest.raises(ValueError, match="partition"):
+        filter_snp_stats(stats, SnpFilterSpec(0.0, 1.0, partition=partition))
+
+
+def test_positional_info_threshold_is_preserved():
+    stats = SnpStats(
+        np.ones(2),
+        np.zeros(2, dtype=np.intp),
+        np.ones(2),
+        10,
+        info=np.array([0.3, 0.8]),
+    )
+    selected = filter_snp_stats(stats, SnpFilterSpec(0.0, 1.0, None, 0.0, "test", 0.5))
+    np.testing.assert_array_equal(selected.indices, [1])

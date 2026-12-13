@@ -717,11 +717,15 @@ class TestCompareAssocResults:
     @pytest.mark.parametrize("field", ["l_remle", "l_mle"])
     def test_lambda_class_and_numeric_failures_are_both_reported(self, field):
         actual = [
-            _make_assoc(rs=f"rs{i}", p_lrt=0.2, p_score=0.3, **{field: value})
+            _make_assoc(
+                rs=f"rs{i}", p_lrt=0.2, p_score=0.3, **{"l_mle": 0.8, field: value}
+            )
             for i, value in enumerate((1e-5, 10.0, 1e-5))
         ]
         expected = [
-            _make_assoc(rs=f"rs{i}", p_lrt=0.2, p_score=0.3, **{field: value})
+            _make_assoc(
+                rs=f"rs{i}", p_lrt=0.2, p_score=0.3, **{"l_mle": 0.8, field: value}
+            )
             for i, value in enumerate((1.0, 1.0, 1e-5 * (1 + 1e-5)))
         ]
         comparison = compare_assoc_results(actual, expected)

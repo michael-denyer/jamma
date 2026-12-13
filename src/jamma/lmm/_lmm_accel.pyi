@@ -1,7 +1,7 @@
 """Type stubs for the _lmm_accel C extension."""
 
 from collections.abc import Sequence
-from typing import NewType
+from typing import NewType, Protocol
 
 import numpy as np
 import numpy.typing as npt
@@ -40,8 +40,12 @@ def compute_lmm_chunk_c(
     utg_t: npt.NDArray[np.float64],
     n_threads: int,
 ) -> dict[str, npt.NDArray[np.float64]]: ...
+
+class _BufferProvider(Protocol):
+    def __buffer__(self, flags: int, /) -> memoryview: ...
+
 def decode_bgen_probabilities_c(
-    buffers: Sequence[bytes | bytearray | memoryview],
+    buffers: Sequence[bytes | bytearray | memoryview | _BufferProvider],
     uncompressed_lengths: npt.NDArray[np.int64] | None,
     n_samples: int,
     dosages: npt.NDArray[np.float64],

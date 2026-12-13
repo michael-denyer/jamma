@@ -233,26 +233,15 @@ def load_gemma_kinship(path: Path) -> np.ndarray:
     return np.loadtxt(path)
 
 
-def _assoc_header_layouts() -> frozenset[tuple[str, ...]]:
-    """Build the accepted .assoc.txt header layouts from the output schema.
-
-    The four canonical layouts are the ``ModeSpec.header`` of each LMM mode. Three
-    extra layouts are GEMMA-version quirks the schema does not model: they differ
-    only by an optional ``logl_H1`` column that some runs omit.
-    """
-    cols = {s.test_type: tuple(s.header.split("\t")) for s in MODE_SPECS.values()}
-    wald, lrt, all_tests = cols["wald"], cols["lrt"], cols["all"]
-    return frozenset(
-        {
-            wald,
-            tuple(c for c in wald if c != "logl_H1"),
-            cols["score"],
-            lrt,
-            tuple(c for c in lrt if c != "logl_H1"),
-            all_tests,
-            tuple(c for c in all_tests if c != "logl_H1"),
-        }
-    )
+def _assoc_header_layouts() -> dict[tuple[str, ...], LmmMode]:
+    """GEMMA can omit the likelihood. All other fields come from ModeSpec."""
+    layouts = {}
+    for mode, spec in MODE_SPECS.items():
+        header = tuple(spec.header.split("\t"))
+        layouts[header] = mode
+        if "logl_H1" in header:
+            layouts[tuple(c for c in header if c != "logl_H1")] = mode
+    return layouts
 
 
 _ASSOC_HEADER_LAYOUTS = _assoc_header_layouts()
@@ -282,6 +271,7 @@ class AssocDataset(Sequence[AssocResult]):
 
     mode: LmmMode
     rows: tuple[AssocResult, ...]
+    has_logl: bool | None = None
 
     def __post_init__(self) -> None:
         _mode_from_rows(self)
@@ -300,14 +290,24 @@ class AssocDataset(Sequence[AssocResult]):
 
     def __getitem__(self, index: int | slice) -> AssocResult | AssocDataset:
         if isinstance(index, slice):
-            return AssocDataset(self.mode, self.rows[index])
+            return AssocDataset(self.mode, self.rows[index], self.has_logl)
         return self.rows[index]
 
 
 def load_gemma_assoc(
     path: Path, *, mode: LmmMode | None = None, require_logl: bool = False
 ) -> AssocDataset:
-    """Load GEMMA association results from .assoc.txt format.
+    """Read a reference file and enforce unique SNP IDs for strict validation."""
+    result = load_assoc(path, mode=mode, require_logl=require_logl)
+    if len({row.rs for row in result}) != len(result):
+        raise ValueError(f"Duplicate SNP IDs in {path}")
+    return result
+
+
+def load_assoc(
+    path: Path, *, mode: LmmMode | None = None, require_logl: bool = False
+) -> AssocDataset:
+    """Read .assoc.txt in file order, retaining all rows with repeated rs IDs.
 
     Parses the tab-separated .assoc.txt format produced by GEMMA's LMM modes:
     - Wald test (-lmm 1): Has logl_H1, l_remle, p_wald columns
@@ -331,11 +331,10 @@ def load_gemma_assoc(
     Raises:
         FileNotFoundError: If the file does not exist.
         ValueError: If the header is not an accepted layout, declares a mode
-            other than ``mode``, omits a required ``logl_H1``, or if two rows
-            share an rs ID.
+            other than ``mode`` or omits a required ``logl_H1``.
 
     Example:
-        >>> results = load_gemma_assoc(Path("output/result.assoc.txt"))
+        >>> results = load_assoc(Path("output/result.assoc.txt"))
         >>> len(results)
         12226
     """
@@ -373,15 +372,13 @@ def load_gemma_assoc(
                     p_lrt=_opt_float(row, "p_lrt"),
                 )
             )
-    header_mode = _MODE_BY_P_VALUE_FIELDS[frozenset(cols) & _P_VALUE_FIELDS]
+    header_mode = _ASSOC_HEADER_LAYOUTS[cols]
     if mode is not None and header_mode != mode:
         raise ValueError(f"Expected a mode {mode} header, got mode {header_mode}")
     carried = {c.field_name for c in MODE_SPECS[header_mode].stat_columns}
     if require_logl and "logl_H1" in carried - set(cols):
         raise ValueError(f"Mode {header_mode} header omits logl_H1: {list(cols)}")
-    if len({row.rs for row in results}) != len(results):
-        raise ValueError(f"Duplicate SNP IDs in {path}")
-    return AssocDataset(header_mode, tuple(results))
+    return AssocDataset(header_mode, tuple(results), "logl_H1" in cols)
 
 
 @dataclass(frozen=True)
@@ -415,14 +412,15 @@ class AssocComparisonResult:
         return self.columns[column]
 
 
-_P_VALUE_FIELDS = frozenset({"p_wald", "p_lrt", "p_score"})
-_OPTIONAL_FIELDS = _P_VALUE_FIELDS | {"logl_H1", "l_remle", "l_mle"}
-
-_MODE_BY_P_VALUE_FIELDS: dict[frozenset[str], LmmMode] = {
-    frozenset(
-        c.field_name for c in spec.stat_columns if c.field_name in _P_VALUE_FIELDS
-    ): mode
-    for mode, spec in MODE_SPECS.items()
+_OPTIONAL_FIELDS = frozenset(
+    c.field_name
+    for spec in MODE_SPECS.values()
+    for c in spec.stat_columns
+    if c.field_name not in {"beta", "se"}
+)
+_MODE_BY_FIELDS = {
+    frozenset(header) & _OPTIONAL_FIELDS: mode
+    for header, mode in _ASSOC_HEADER_LAYOUTS.items()
 }
 
 
@@ -441,6 +439,8 @@ def _present_fields(rows: Sequence[AssocResult]) -> frozenset[str]:
 
     first = present(rows[0])
     for index, row in enumerate(rows):
+        if row.beta is None or row.se is None:
+            raise ValueError(f"Missing beta or se in association schema at row {index}")
         if present(row) != first:
             raise ValueError(f"Inconsistent association schema at row {index}")
     return first
@@ -452,16 +452,20 @@ def _mode_from_rows(rows: Sequence[AssocResult]) -> LmmMode | None:
         row_mode = _mode_from_rows(rows.rows)
         if row_mode is not None and row_mode != rows.mode:
             raise ValueError(f"Rows carry mode {row_mode}, expected mode {rows.mode}")
+        if (
+            rows.rows
+            and rows.has_logl is not None
+            and (rows.rows[0].logl_H1 is not None) != rows.has_logl
+        ):
+            raise ValueError("Association schema differs from the likelihood header")
         return rows.mode
     if not rows:
         return None
-    p_fields = _present_fields(rows) & _P_VALUE_FIELDS
+    fields = _present_fields(rows)
     try:
-        mode = _MODE_BY_P_VALUE_FIELDS[p_fields]
+        mode = _MODE_BY_FIELDS[fields]
     except KeyError:
-        raise ValueError(
-            f"Association schema has no recognized p-value columns: {sorted(p_fields)}"
-        ) from None
+        raise ValueError(f"Invalid association schema: {sorted(fields)}") from None
     if mode not in _BETA_MODES and not all(
         np.isnan(row.beta) and np.isnan(row.se) for row in rows
     ):
@@ -484,10 +488,8 @@ def _failed_result(
 
 
 def _column(field: str, rows: Sequence[AssocResult]) -> np.ndarray:
-    """Extract one AssocResult field across rows, with NaN for None."""
-    return np.array(
-        [np.nan if getattr(r, field) is None else getattr(r, field) for r in rows]
-    )
+    """Read a numeric column after layout validation."""
+    return np.array([getattr(r, field) for r in rows], dtype=np.float64)
 
 
 def _classify_lambdas(values: np.ndarray, policy: LambdaBoundaryPolicy) -> np.ndarray:

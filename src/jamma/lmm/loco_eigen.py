@@ -28,6 +28,7 @@ from jamma.core.threading import (
 )
 from jamma.genotype.snp_stats import SnpStats
 from jamma.kinship import compute_loco_kinship_streaming, write_kinship_matrix
+from jamma.kinship.io import warn_if_loco_family_exceeds_disk
 from jamma.kinship.loco import LocoRetainedSet, loco_retained_set
 from jamma.lmm.association_plan import DEFAULT_STATS_CHUNK, ExecutableAssociationPlan
 from jamma.lmm.eigen import (
@@ -49,6 +50,7 @@ from jamma.lmm.eigen_plan import EigenDriverPlan
 from jamma.lmm.loco_config import LocoConfig, LocoRun
 from jamma.lmm.loco_workers import plan_loco_workers, solve_eigen_pairs
 from jamma.lmm.schema import LmmConfig
+from jamma.utils.atomic_publish import OutputBatch
 
 EigenPairs = Generator[tuple[str, np.ndarray, np.ndarray], None, None]
 """``(chr_name, eigenvalues, U)`` per chromosome, in the run's chromosome order."""
@@ -116,6 +118,7 @@ def loco_retained_set_for(execution: ExecutableAssociationPlan) -> LocoRetainedS
         execution.resolved_kinship.n_samples,
         execution.n_input_samples,
         min(DEFAULT_STATS_CHUNK, execution.n_snps_before_filter),
+        n_snps=execution.n_snps_before_filter,
     )
 
 
@@ -128,8 +131,9 @@ def eigen_pairs_for(
     unless ``loco.write_eigen`` asks for a rewrite. Otherwise each chromosome's
     kinship is streamed and eigendecomposed; with ``write_eigen`` the pairs
     and, once every chromosome has been consumed, the manifest are written.
-    A SNP list narrows solves and reads only. Kinship still uses all eligible
-    variants, and cache creation and validation cover every chromosome.
+    A SNP list narrows solves and per-chromosome accumulation. The full
+    kinship still uses all eligible variants. Saving kinship or writing an
+    eigen cache requires matrices for every chromosome.
 
     Args:
         run: The resolved run.
@@ -141,6 +145,7 @@ def eigen_pairs_for(
     all_samples_valid = len(rows) == run.dataset.n_samples
 
     all_chromosomes = list(chromosomes)
+    requested = None
     if loco.snps_indices is not None and not loco.write_eigen:
         requested = set(run.dataset.variants.chr[loco.snps_indices])
         chromosomes = {c: cols for c, cols in chromosomes.items() if c in requested}
@@ -170,6 +175,7 @@ def eigen_pairs_for(
     available_gb = memory.available_ram_gb()
     eigen_plan = run.eigen_plan or plan_loco_eigen_driver(execution, available_gb)
     retained = loco_retained_set_for(execution)
+    quote = execution.price(eigen=None)
     workers = plan_loco_workers(
         get_loco_worker_count(),
         n_chr=len(chromosomes),
@@ -178,7 +184,8 @@ def eigen_pairs_for(
         eigen_plan=eigen_plan,
         available_gb=available_gb,
         budget_gb=config.mem_budget,
-        association_gb=execution.price(eigen=None).association_gb,
+        association_gb=max(quote.selection_gb, quote.association_gb)
+        - retained.statistics_gb,
     )
     if config.check_memory:
         minimum = retained.while_consuming_gb + workers.consumer_gb
@@ -189,6 +196,13 @@ def eigen_pairs_for(
         )
     logger.info(workers.describe())
     kinship_is_analysed = run.execution.resolved_kinship.n_samples == len(rows)
+    if loco.kinship_output_dir is not None:
+        warn_if_loco_family_exceeds_disk(
+            loco.kinship_output_dir,
+            n_samples=execution.resolved_kinship.n_samples,
+            n_chromosomes=len(all_chromosomes),
+            legacy_text=loco.legacy_text,
+        )
     stream = compute_loco_kinship_streaming(
         run.dataset,
         chunk_size=DEFAULT_STATS_CHUNK,
@@ -199,6 +213,7 @@ def eigen_pairs_for(
         ksnps_indices=loco.ksnps_indices,
         valid_indices=None if all_samples_valid or not kinship_is_analysed else rows,
         filter_sample_indices=None if all_samples_valid else rows,
+        output_chromosomes=None if loco.kinship_output_dir is not None else requested,
         mem_budget=config.mem_budget,
         consumer_gb=workers.consumer_gb,
         info_threshold=loco.info_threshold,
@@ -303,12 +318,13 @@ def _save_loco_kinship(
     *,
     loco: LocoConfig,
     show_progress: bool,
+    outputs: OutputBatch,
 ) -> None:
     """Write one chromosome's LOCO kinship before it is discarded."""
     kinship_path = loco.kinship_path(chr_name)
     try:
-        actual_path = write_kinship_matrix(
-            K_loco, kinship_path, legacy_text=loco.legacy_text
+        write_kinship_matrix(
+            K_loco, outputs.stage(kinship_path), legacy_text=loco.legacy_text
         )
     except OSError as e:
         raise OSError(
@@ -316,7 +332,7 @@ def _save_loco_kinship(
             f"to {kinship_path}: {e}"
         ) from e
     if show_progress:
-        logger.info(f"  Saved LOCO kinship to {actual_path}")
+        logger.info(f"  Staged LOCO kinship for {kinship_path}")
 
 
 def _write_loco_eigen(
@@ -445,7 +461,11 @@ def _computed_eigen_pairs(
         for chr_name, K_loco in loco_iter:
             if loco.kinship_output_dir is not None:
                 _save_loco_kinship(
-                    K_loco, chr_name, loco=loco, show_progress=show_progress
+                    K_loco,
+                    chr_name,
+                    loco=loco,
+                    show_progress=show_progress,
+                    outputs=outputs,
                 )
             if chr_name not in chromosomes:
                 continue
@@ -461,9 +481,12 @@ def _computed_eigen_pairs(
             )
             del K_loco
 
-    with closing(
-        solve_eigen_pairs(inputs(), decompose, workers=workers, n_threads=n_threads)
-    ) as pairs:
+    with (
+        OutputBatch() as outputs,
+        closing(
+            solve_eigen_pairs(inputs(), decompose, workers=workers, n_threads=n_threads)
+        ) as pairs,
+    ):
         for chr_name, eigenvalues, U in pairs:
             if cache_write is not None:
                 members[chr_name] = _write_loco_eigen(

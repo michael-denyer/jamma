@@ -293,7 +293,7 @@ class TestCheckMemory:
         assert result.required_gb == pytest.approx(0.000248832)
         quote = plan.price(eigen=None)
         assert quote.statistics_gb == pytest.approx(0.00138 + 500 * 40 / 1e9)
-        assert quote.total_peak_gb == pytest.approx(0.013741536)
+        assert quote.total_peak_gb == pytest.approx(0.013741536 + 4 * 500 * 8 / 1e9)
 
 
 @pytest.mark.tier0

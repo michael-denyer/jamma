@@ -97,7 +97,7 @@ class TestLmmIOErrorPaths:
         miss_counts = np.array([0])
 
         with IncrementalAssocWriter(tmp_path / "out.txt", MODE_SPECS[1]) as writer:
-            with pytest.raises(ValueError, match="missing arrays"):
+            with pytest.raises(ValueError, match="Missing arrays"):
                 writer.write_arrays_batch(
                     snp_indices=snp_indices,
                     snp_info=snp_info,

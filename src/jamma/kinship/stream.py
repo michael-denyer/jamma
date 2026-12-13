@@ -468,7 +468,7 @@ def compute_kinship_streaming(
         validate_valid_indices(valid_indices, n_samples)
     if filter_sample_indices is not None:
         validate_valid_indices(filter_sample_indices, n_samples)
-    validate_snp_indices(ksnps_indices, n_snps, "-ksnps")
+    ksnps_indices = validate_snp_indices(ksnps_indices, n_snps, "-ksnps", kinship=True)
 
     n_out = len(valid_indices) if valid_indices is not None else n_samples
 

@@ -478,6 +478,9 @@ class BgenReader:
         index: BgenIndex,
         n_threads: int,
     ) -> None:
+        from jamma.lmm import accel
+
+        self._decode = accel.require().decode_bgen_probabilities_c
         self._bgen = bgen
         self._sample = sample
         self._header = header
@@ -506,9 +509,6 @@ class BgenReader:
                 or its probability data cannot be decoded; the message names
                 the variant.
         """
-        from jamma.lmm import accel
-
-        decode = accel.require().decode_bgen_probabilities_c
         n = self._header.n_samples
         keep = None
         if info_rows is not None:
@@ -520,14 +520,13 @@ class BgenReader:
         try:
             for start in range(0, len(columns), block_size):
                 block = columns[start : start + block_size]
-                yield self._read_block(fd, decode, block, keep, info_rows)
+                yield self._read_block(fd, block, keep, info_rows)
         finally:
             os.close(fd)
 
     def _read_block(
         self,
         fd: int,
-        decode: Callable[..., tuple[int, str] | None],
         columns: np.ndarray,
         keep: np.ndarray | None,
         info_rows: np.ndarray | None,
@@ -544,13 +543,12 @@ class BgenReader:
         )
         for lo in range(0, k, _DECODE_BATCH):
             hi = min(lo + _DECODE_BATCH, k)
-            self._decode_batch(fd, decode, columns[lo:hi], out, lo, hi, keep)
+            self._decode_batch(fd, columns[lo:hi], out, lo, hi, keep)
         return out
 
     def _decode_batch(
         self,
         fd: int,
-        decode: Callable[..., tuple[int, str] | None],
         columns: np.ndarray,
         out: ProbabilityBlock,
         lo: int,
@@ -581,7 +579,7 @@ class BgenReader:
                     )
                 inflated_payloads.append(decompressed)
             payloads = inflated_payloads
-        failure = decode(
+        failure = self._decode(
             payloads,
             np.array(lengths, dtype=np.int64)
             if self._header.compression == 1

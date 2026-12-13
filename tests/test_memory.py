@@ -132,6 +132,7 @@ class TestAssociationQuote:
             array_gb(n_samples, n_samples)
             + array_gb(n_samples, n_snps)
             + array_gb(n_samples, n_snps)
+            + array_gb(4, n_snps)
             + array_gb(n_samples, batch)
             + _fallback_uab_iab_gb(n_samples, batch)
         )
@@ -149,7 +150,7 @@ class TestAssociationQuote:
         )
 
     @pytest.mark.parametrize("mode", ["streaming", "loco"])
-    def test_chunked_quote_is_independent_of_n_snps(self, mode):
+    def test_chunked_quote_scales_only_with_retained_vectors(self, mode):
         """Streaming and LOCO hold one genotype chunk, never the whole matrix."""
         few, many = (
             association_price_plan(
@@ -159,7 +160,8 @@ class TestAssociationQuote:
             .association_gb
             for n_snps in (10_000, 10_000_000)
         )
-        assert few == many
+        vectors = 9 if mode == "loco" else 4
+        assert many - few == pytest.approx(array_gb(vectors, 10_000_000 - 10_000))
 
 
 class TestMemoryEstimateVsActualAllocation:
@@ -213,7 +215,7 @@ class TestKinshipDtypeAccounting:
             n_samples, n_snps // 2
         )
 
-        expected_gb = n_samples * (n_snps // 2) * 8 / 1e9
+        expected_gb = (n_samples + 4) * (n_snps // 2) * 8 / 1e9
         assert growth == pytest.approx(expected_gb)
 
     def test_batch_quote_grows_with_n_cvt(self):

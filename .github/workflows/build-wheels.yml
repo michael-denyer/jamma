@@ -64,10 +64,12 @@ jobs:
           CIBW_REPAIR_WHEEL_COMMAND_LINUX: "auditwheel repair -w {dest_dir} {wheel}"
           # Smoke test: import + numerical sanity (catches ABI mismatches)
           CIBW_TEST_COMMAND: >-
+            python {project}/scripts/verify_distribution.py --installed &&
             python {project}/scripts/smoke_test_c_extension.py &&
             python {project}/scripts/smoke_test_eigen_extension.py &&
             python {project}/scripts/smoke_test_jlinalg.py &&
-            python {project}/scripts/smoke_test_matrix_text.py
+            python {project}/scripts/smoke_test_matrix_text.py &&
+            python {project}/scripts/verify_distribution.py --loaded
           # Install test deps (numpy required for import)
           CIBW_TEST_REQUIRES: "numpy"
 
@@ -83,6 +85,7 @@ jobs:
             exit 1
           fi
           for whl in "${wheels[@]}"; do
+            python3 scripts/verify_distribution.py "$whl"
             echo "OK: $(basename "$whl")"
           done
           (cd wheelhouse && LC_ALL=C sha256sum -- *.whl > SHA256SUMS.linux)
@@ -121,10 +124,12 @@ jobs:
           CIBW_REPAIR_WHEEL_COMMAND_MACOS: "delocate-wheel --require-archs {delocate_archs} -w {dest_dir} -v {wheel}"
           # Smoke test: import + numerical sanity (catches ABI mismatches)
           CIBW_TEST_COMMAND: >-
+            python {project}/scripts/verify_distribution.py --installed &&
             python {project}/scripts/smoke_test_c_extension.py &&
             python {project}/scripts/smoke_test_eigen_extension.py &&
             python {project}/scripts/smoke_test_jlinalg.py &&
-            python {project}/scripts/smoke_test_matrix_text.py
+            python {project}/scripts/smoke_test_matrix_text.py &&
+            python {project}/scripts/verify_distribution.py --loaded
           # Install test deps (numpy required for import)
           CIBW_TEST_REQUIRES: "numpy"
 
@@ -140,6 +145,7 @@ jobs:
             exit 1
           fi
           for whl in "${wheels[@]}"; do
+            python3 scripts/verify_distribution.py "$whl"
             echo "OK: $(basename "$whl")"
           done
           (cd wheelhouse && LC_ALL=C shasum -a 256 -- *.whl > SHA256SUMS.macos)
@@ -177,10 +183,12 @@ jobs:
           CIBW_REPAIR_WHEEL_COMMAND_LINUX: "auditwheel repair -w {dest_dir} {wheel}"
           # Same smoke tests as baseline wheels
           CIBW_TEST_COMMAND: >-
+            python {project}/scripts/verify_distribution.py --installed &&
             python {project}/scripts/smoke_test_c_extension.py &&
             python {project}/scripts/smoke_test_eigen_extension.py &&
             python {project}/scripts/smoke_test_jlinalg.py &&
-            python {project}/scripts/smoke_test_matrix_text.py
+            python {project}/scripts/smoke_test_matrix_text.py &&
+            python {project}/scripts/verify_distribution.py --loaded
           CIBW_TEST_REQUIRES: "numpy"
 
       - name: Verify AVX2 instructions in wheels and record checksums
@@ -195,6 +203,7 @@ jobs:
             exit 1
           fi
           for whl in "${wheels[@]}"; do
+            python3 scripts/verify_distribution.py "$whl"
             tmpdir=$(mktemp -d)
             unzip -q "$whl" -d "$tmpdir"
             so=$(find "$tmpdir" -name '_lmm_accel*.so' | head -1)
@@ -292,7 +301,9 @@ jobs:
           enable-cache: false
 
       - name: Build sdist
-        run: uv build --sdist
+        run: |
+          uv build --sdist
+          python3 scripts/verify_distribution.py dist/*.tar.gz
 
       - name: Record sdist checksum
         id: checksum

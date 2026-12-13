@@ -26,6 +26,7 @@ from jamma.lmm.eigen_io import (
 )
 from jamma.lmm.loco_config import LocoConfig
 from jamma.lmm.loco_eigen import _save_loco_kinship
+from jamma.utils.atomic_publish import OutputBatch
 from jamma.utils.npy_cache import (
     load_npy_cache,
     read_array_artifact,
@@ -112,7 +113,11 @@ def test_loco_config_kinship_path_rejects_escaping_prefix_and_symlink(
     loco = LocoConfig(kinship_output_dir=out_dir, legacy_text=False)
     with pytest.raises(ValueError, match="escapes output directory"):
         _save_loco_kinship(
-            np.eye(3, dtype=np.float64), "1", loco=loco, show_progress=False
+            np.eye(3, dtype=np.float64),
+            "1",
+            loco=loco,
+            show_progress=False,
+            outputs=OutputBatch(),
         )
     assert not outside.exists()
 

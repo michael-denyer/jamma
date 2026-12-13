@@ -244,7 +244,7 @@ def test_write_arrays_batch_missing_array_key_raises(tmp_path: Path) -> None:
 
     path = tmp_path / "missing.txt"
     with IncrementalAssocWriter(path, MODE_SPECS[1]) as w:
-        with pytest.raises(ValueError, match="missing arrays"):
+        with pytest.raises(ValueError, match="Missing arrays"):
             w.write_arrays_batch(
                 np.array([0]),
                 _make_snp_info(1),
@@ -382,3 +382,25 @@ class TestEnvFlag:
         for value in ("", "0", "1", "false", "off"):
             monkeypatch.setenv("JAMMA_NO_OPENMP", value)
             assert openmp_disabled_by_env() == env_flag("JAMMA_NO_OPENMP"), value
+
+
+@pytest.mark.parametrize("mode", [1, 2, 3, 4])
+@pytest.mark.parametrize("n", [0, 1])
+@pytest.mark.parametrize("bad", ["afs", "miss_counts", "stat", "rank"])
+def test_both_sinks_validate_the_same_shape(tmp_path, mode, n, bad):
+    spec = get_spec(mode)
+    arrays = _make_arrays(mode, n, np.random.default_rng(1))
+    key = spec.stat_columns[0].array_key
+    if bad == "stat":
+        arrays[key] = np.ones(n + 1)
+    if bad == "rank":
+        arrays[key] = np.ones((n, 1))
+    indices = np.arange(n)
+    afs = np.ones(n + int(bad == "afs"))
+    miss = np.zeros(n + int(bad == "miss_counts"), dtype=np.intp)
+    info = _make_snp_info(2)
+    with pytest.raises(ValueError, match=r"length|one-dimensional"):
+        build_results(spec, indices, afs, miss, info, arrays)
+    with IncrementalAssocWriter(tmp_path / "results.txt", spec) as writer:
+        with pytest.raises(ValueError, match=r"length|one-dimensional"):
+            writer.write_arrays_batch(indices, info, afs, miss, arrays)

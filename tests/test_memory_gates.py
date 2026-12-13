@@ -124,6 +124,7 @@ def _priced_uab_iab_gb(plan: ExecutableAssociationPlan) -> float:
     read_width = min(chunks.chunk_size, plan.n_snps_before_filter)
     return bare.price(eigen=None).association_gb - (
         array_gb(n, n)
+        + array_gb(4, plan.n_snps_before_filter)
         + array_gb(plan.n_input_samples, plan.n_snps_before_filter)
         + plan.genotype_encoding.block_overhead_gb(plan.n_input_samples, n, read_width)
         + chunks.n_buffers * array_gb(n, chunks.chunk_size)

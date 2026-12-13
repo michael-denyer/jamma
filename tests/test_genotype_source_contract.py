@@ -276,7 +276,7 @@ def test_plink_statistics_equal_one_float32_block() -> None:
 
     np.testing.assert_array_equal(
         prepared.selection.filtered_means,
-        expected.col_means[prepared.selection.local_indices],
+        expected.col_means[prepared.selection.indices],
         strict=True,
     )
 

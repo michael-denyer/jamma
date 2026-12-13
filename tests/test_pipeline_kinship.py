@@ -103,6 +103,8 @@ def test_gk_loco_reserves_no_eigen_peak(tmp_path: Path) -> None:
         ds.n_samples,
         ds.n_samples,
         min(10_000, ds.n_variants),
+        n_snps=ds.n_variants,
+        collect_stats=False,
     )
     budget_gb = retained.while_consuming_gb + dsyevr_peak_gb(ds.n_samples) / 2
 

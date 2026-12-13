@@ -185,7 +185,7 @@ def test_filter_spec_rejects_negative_threshold():
         SnpFilterSpec(0.0, 1.0, info_threshold=-0.1)
 
 
-def test_snp_stats_info_defaults_to_one_and_is_sliced_by_take():
+def test_snp_stats_info_defaults_to_one_and_filters_a_partition():
     stats = SnpStats(
         col_means=np.ones(3),
         miss_counts=np.zeros(3, dtype=np.intp),
@@ -193,8 +193,11 @@ def test_snp_stats_info_defaults_to_one_and_is_sliced_by_take():
         n_samples=5,
     )
     np.testing.assert_array_equal(stats.info, [1.0, 1.0, 1.0])
-    sliced = _stats_with_info([0.1, 0.2, 0.3]).take(np.array([2, 0]))
-    np.testing.assert_array_equal(sliced.info, [0.3, 0.1])
+    selected = filter_snp_stats(
+        _stats_with_info([0.1, 0.2, 0.3]),
+        SnpFilterSpec(0.0, 1.0, info_threshold=0.15, partition=np.array([0, 2])),
+    )
+    np.testing.assert_array_equal(selected.indices, [2])
 
 
 def test_snp_stats_rejects_info_of_wrong_length():

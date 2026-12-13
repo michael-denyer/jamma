@@ -2,13 +2,13 @@
 
 import pytest
 
-from jamma.lmm import accel, compute_numpy
+from jamma.lmm import accel, dispatch
 from tests.support import requires_c
 
 pytestmark = [pytest.mark.tier0, requires_c]
 
 
-@pytest.mark.parametrize("n_cvt", [0, compute_numpy.MAX_C_N_CVT + 1])
+@pytest.mark.parametrize("n_cvt", [0, dispatch.MAX_C_N_CVT + 1])
 def test_general_workspace_rejects_unsupported_covariate_count(
     n_cvt, synthetic_covariate_data_ncvt2
 ):

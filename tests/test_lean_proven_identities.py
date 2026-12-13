@@ -186,7 +186,7 @@ def _native_run(
 ) -> dict[str, np.ndarray]:
     utw = np.ascontiguousarray(case.rotate(case.W))
     uty = np.ascontiguousarray(case.rotate(case.y))
-    kwargs: dict[str, object] = {}
+    kwargs: accel.NullModelInputs = {}
     if hi_eval_null is not None:
         kwargs["hi_eval_null"] = hi_eval_null
     if lmm_mode == 2:

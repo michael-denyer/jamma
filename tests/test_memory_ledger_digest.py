@@ -16,6 +16,11 @@ tiles on the native path, and a larger figure that grows with ``n`` on the
 NumPy fallback. The table is always priced under the fallback so the digest
 is the same on every machine, whichever backend it built.
 
+The selection phase accounts for simultaneous statistics and outputs.
+At two million passing SNPs the nine live vectors alone hold 144 MB
+(test_selection_budget). LOCO now carries its five statistics vectors
+through the pass and worker calculations.
+
 Regenerate the digest with ``uv run python tests/test_memory_ledger_digest.py``.
 Name the rows a change moved by running ``uv run python
 scripts/dump_memory_ledger.py dump <file>`` at each commit and then ``diff``
@@ -125,7 +130,7 @@ from jamma.lmm.workspace import WorkspaceSpec
 
 pytestmark = pytest.mark.tier0
 
-EXPECTED_DIGEST = "553c428dab7a95a9c51041aca0c89ab94047d1a2423d404dfdb83942c1caff76"
+EXPECTED_DIGEST = "5b0ed31259783daa34b3855091aa877088d95c22c122503eee30a4dc2675689e"
 EXPECTED_ROWS = 5036
 
 N_SAMPLES = (30, 1_410, 5_000, 10_001, 50_000, 200_000)
@@ -233,6 +238,7 @@ def _price_rows() -> list[list]:
                     _f(quote.kinship_gb),
                     _f(quote.eigen_gb),
                     _f(quote.statistics_gb),
+                    _f(quote.selection_gb),
                     _f(quote.association_gb),
                     _f(quote.total_peak_gb),
                 ]
@@ -390,7 +396,7 @@ def _loco_rows() -> list[list]:
 
 def _loco_plan(n_mat, n_samples, n_chr, chunk, available, max_batch):
     return plan_loco_passes(
-        loco_retained_set(n_mat, n_samples, chunk),
+        loco_retained_set(n_mat, n_samples, chunk, n_snps=100_000),
         dsyevr_peak_gb(n_mat),
         n_chr,
         available,

@@ -23,6 +23,7 @@ from jamma.kinship import (
     write_kinship_matrix,
     write_loco_kinship_matrices,
 )
+from jamma.kinship.io import warn_if_loco_family_exceeds_disk
 from jamma.lmm.eigen import center_kinship, eigendecompose_kinship
 from jamma.lmm.eigen_io import write_eigen_files
 from jamma.pipeline_banner import log_dataset_banner
@@ -103,7 +104,14 @@ def compute_kinship(config: PipelineConfig, mode: Literal[1, 2]) -> KinshipResul
             filter_sample_indices=filter_samples,
             mem_budget=config.mem_budget,
             consumer_gb=0.0,
+            collect_stats=False,
             info_threshold=config.info_threshold,
+        )
+        warn_if_loco_family_exceeds_disk(
+            config.output_dir,
+            n_samples=n_samples,
+            n_chromosomes=len(dataset.partitions),
+            legacy_text=config.legacy_text,
         )
         written_paths = write_loco_kinship_matrices(
             loco_stream,

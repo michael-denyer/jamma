@@ -271,8 +271,6 @@ def test_grouped_runner_rejects_more_jobs_than_priced(monkeypatch, tmp_path) -> 
         snp_meta=SnpMeta(empty_str, empty_str, empty_int, empty_str, empty_str),
         selection=SnpSelection(
             empty_int,
-            empty_int,
-            np.array([], dtype=bool),
             empty_float,
             empty_int,
             empty_float,
@@ -438,7 +436,7 @@ def test_native_sizing_query_prices_the_layout_the_creator_allocates(
     invariant = rng.uniform(0.1, 1.0, (3 if n_cvt == 1 else n_inv, n_samples))
     utw = np.ascontiguousarray(rng.standard_normal((n_samples, n_cvt)))
     uty = rng.standard_normal(n_samples)
-    null_model: dict[str, object] = {}
+    null_model: accel.NullModelInputs = {}
     if lmm_mode in (3, 4):
         null_model["hi_eval_null"] = 1.0 / (eigenvalues + 1.0)
     if lmm_mode in (2, 4):

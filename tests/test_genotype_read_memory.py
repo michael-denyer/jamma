@@ -127,7 +127,7 @@ def test_statistics_quote_covers_the_read_and_the_kernel(files, kind, rows, kern
 @ENCODINGS
 def test_loco_quote_covers_the_kinship_pass(files, kind):
     dataset = _open(files, kind)
-    retained = loco_retained_set(N_INPUT, N_INPUT, N_VARIANTS)
+    retained = loco_retained_set(N_INPUT, N_INPUT, N_VARIANTS, n_snps=N_VARIANTS)
 
     def run():
         stream = compute_loco_kinship_streaming(

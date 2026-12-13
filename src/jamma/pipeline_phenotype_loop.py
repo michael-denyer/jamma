@@ -29,6 +29,7 @@ from jamma.lmm.schema import ChunkRunStats
 from jamma.pipeline_config import PhenotypeResult, PipelineConfig
 from jamma.pipeline_plan import StandardAnalysisPlan
 from jamma.pipeline_samples import AnalysedSamples
+from jamma.utils.atomic_publish import staged_outputs
 
 __all__ = ["run_phenotype_loop"]
 
@@ -95,51 +96,54 @@ def run_phenotype_loop(
 
     shared_rotation_s = 0.0
     group_size = analysis.execution.phenotype_group_size
-    for group_start in range(0, len(pheno_columns), group_size):
-        columns = pheno_columns[group_start : group_start + group_size]
-        group_specs = []
-        group_paths = []
-        for col in columns:
-            if is_multi:
-                logger.info(f"Starting LMM for phenotype column {col}")
-            phenotypes_col = samples.phenotypes[col][samples.valid_mask]
-            col_path = (
-                config.output_dir / f"{prefix}.pheno{col}.assoc.txt"
-                if is_multi
-                else assoc_path
-            )
-            group_specs.append(PhenotypeRun(phenotypes_col, col_path))
-            group_paths.append(col_path)
+    paths = [
+        config.output_dir / f"{prefix}.pheno{col}.assoc.txt" if is_multi else assoc_path
+        for col in pheno_columns
+    ]
+    with staged_outputs(paths) as staged:
+        for group_start in range(0, len(pheno_columns), group_size):
+            columns = pheno_columns[group_start : group_start + group_size]
+            group_specs = []
+            group_paths = paths[group_start : group_start + group_size]
+            for col, col_path in zip(columns, group_paths, strict=True):
+                if is_multi:
+                    logger.info(f"Starting LMM for phenotype column {col}")
+                phenotypes_col = samples.phenotypes[col][samples.valid_mask]
+                group_specs.append(PhenotypeRun(phenotypes_col, col_path))
 
-        grouped = run_association(genotypes, spec, basis, group_specs)
-        shared_rotation_s += grouped.rotation_s
-        rotation_shares = [grouped.rotation_s / len(grouped.results)] * len(
-            grouped.results
-        )
-        rotation_shares[-1] = grouped.rotation_s - sum(rotation_shares[:-1])
-        for col, col_path, run_result, rotation_share in zip(
-            columns, group_paths, grouped.results, rotation_shares, strict=True
-        ):
-            phenotype_results.append(
-                PhenotypeResult(
-                    column=col,
-                    associations=run_result.associations,
-                    n_snps_tested=run_result.n_tested,
-                    assoc_path=col_path,
-                    timing=ChunkRunStats(
-                        processed=run_result.timing.processed,
-                        rotation_s=rotation_share,
-                        compute_s=run_result.timing.compute_s,
-                        result_write_s=run_result.timing.result_write_s,
-                    ),
-                    pve_estimate=run_result.pve,
-                    pve_se=run_result.pve_se,
+            grouped = run_association(
+                genotypes, spec, basis, group_specs, staged=staged
+            )
+            shared_rotation_s += grouped.rotation_s
+            rotation_shares = [grouped.rotation_s / len(grouped.results)] * len(
+                grouped.results
+            )
+            rotation_shares[-1] = grouped.rotation_s - sum(rotation_shares[:-1])
+            for col, col_path, run_result, rotation_share in zip(
+                columns, group_paths, grouped.results, rotation_shares, strict=True
+            ):
+                phenotype_results.append(
+                    PhenotypeResult(
+                        column=col,
+                        associations=run_result.associations,
+                        n_snps_tested=run_result.n_tested,
+                        assoc_path=col_path,
+                        timing=ChunkRunStats(
+                            processed=run_result.timing.processed,
+                            rotation_s=rotation_share,
+                            compute_s=run_result.timing.compute_s,
+                            result_write_s=run_result.timing.result_write_s,
+                        ),
+                        pve_estimate=run_result.pve,
+                        pve_se=run_result.pve_se,
+                    )
                 )
-            )
-            logger.info(
-                f"Phenotype {col}: {run_result.n_tested} SNPs tested -> {col_path}"
-            )
 
+    for result in phenotype_results:
+        logger.info(
+            f"Phenotype {result.column}: {result.n_snps_tested} SNPs tested -> "
+            f"{result.assoc_path}"
+        )
     return phenotype_results, shared_rotation_s
 
 

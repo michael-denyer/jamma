@@ -9,13 +9,15 @@ Read behaviour: .npy paths load directly. .txt paths check for a .npy sibling
 text parsing and writes the sibling for the next read.
 """
 
+import shutil
 from collections.abc import Iterable
 from pathlib import Path
 
 import numpy as np
 from loguru import logger
 
-from jamma.io.matrix_writer import write_matrix_parallel
+from jamma.io.matrix_writer import _estimate_text_size, write_matrix_parallel
+from jamma.utils.atomic_publish import OutputBatch
 from jamma.utils.npy_cache import read_array_artifact, save_npy_atomic, sidecar_npy_path
 
 _SYMMETRY_RTOL = 1e-10
@@ -198,6 +200,35 @@ def loco_kinship_path(
     return candidate
 
 
+def warn_if_loco_family_exceeds_disk(
+    output_dir: Path, *, n_samples: int, n_chromosomes: int, legacy_text: bool
+) -> None:
+    """Warn before computing when the disk cannot hold every staged LOCO matrix.
+
+    Matrices stay staged until the family is complete, and the files they
+    replace stay until then, so free space must cover the whole new family.
+    """
+    per_matrix = (
+        _estimate_text_size(n_samples, n_samples)
+        if legacy_text
+        else n_samples * n_samples * 8
+    )
+    needed = n_chromosomes * per_matrix
+    existing = next(p for p in (output_dir, *output_dir.parents) if p.exists())
+    try:
+        free = shutil.disk_usage(existing).free
+    except OSError as error:
+        logger.warning(f"Could not check disk space for {output_dir}: {error}")
+        return
+    if free < needed:
+        logger.warning(
+            f"Low disk space for LOCO kinship in {output_dir}: "
+            f"{free / 1e9:.1f} GB free, about {needed / 1e9:.1f} GB needed to "
+            f"stage {n_chromosomes} matrices. Earlier files stay until the "
+            "family is published. The run may fail with ENOSPC."
+        )
+
+
 def write_loco_kinship_matrices(
     loco_kinships: Iterable[tuple[str, np.ndarray]],
     output_dir: Path,
@@ -241,13 +272,13 @@ def write_loco_kinship_matrices(
     output_dir.mkdir(parents=True, exist_ok=True)
     written: list[Path] = []
 
-    for chr_name, K in loco_kinships:
-        target = loco_kinship_path(
-            output_dir, prefix, chr_name, legacy_text=legacy_text
-        )
-        if not legacy_text:
-            K = np.ascontiguousarray(K)
-        kinship_path = write_kinship_matrix(K, target, legacy_text=legacy_text)
-        written.append(kinship_path)
-
+    with OutputBatch() as outputs:
+        for chr_name, K in loco_kinships:
+            target = loco_kinship_path(
+                output_dir, prefix, chr_name, legacy_text=legacy_text
+            )
+            if not legacy_text:
+                K = np.ascontiguousarray(K)
+            write_kinship_matrix(K, outputs.stage(target), legacy_text=legacy_text)
+            written.append(target)
     return written

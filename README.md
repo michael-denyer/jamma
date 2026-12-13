@@ -216,15 +216,18 @@ See [memory planning](docs/USER_GUIDE.md#memory-safety) before scaling up.
 
 ## Performance
 
-On [100,000 samples × 100,000 variants](docs/PERFORMANCE.md#restricted-loco-at-scale),
-restricted LOCO tested all 4,546 chromosome 1 variants in **1 h 02 min 48 s**
-with one kinship pass and 321.1 GB peak RSS. The archived 8.3.1 run took
-1 h 34 min 03 s and six passes. The association files matched byte for byte.
+On [100,000 samples × 100,000 variants](docs/PERFORMANCE.md#repeated-chromosome-1-scans-with-an-eigenpair-cache),
+a LOCO Wald scan of chromosome 1 took **59 min 21 s** to test 4,546 variants
+and save one 80 GB eigenpair with `--cache-eigen`. With the local cache warm,
+repeat scans averaged **58.47 s** and used zero eigensolves. Reading SNP
+statistics only for the selected variants cut warm scan time by **30.1%**.
+All five result files matched the
+[uncached run](docs/PERFORMANCE.md#restricted-loco-at-scale) byte for byte.
 
 JAMMA and GEMMA 0.98.5 ran on mouse_hs1940 (1,940 samples × 12,226 SNPs)
 on an 18-core Apple M5 Pro. Association retained 1,410 samples and 10,768 SNPs.
 JAMMA used Accelerate-ILP64. The table shows the best of three fresh processes per
-operation on 13 December 2026 at revision `8b0b7b90`, with backend order rotated.
+operation on 13 December 2026 at revision `567bce08`, with backend order rotated.
 Timings include reading PLINK input and writing results. The standalone LMM
 rows use the same precomputed kinship in both tools. The full GWAS row also
 includes computing kinship. See the
@@ -233,20 +236,20 @@ for comparisons against 8.3.2.
 
 | Operation | GEMMA (OpenBLAS) | GEMMA (Accelerate) | JAMMA NumPy | JAMMA NumPy+C | JAMMA NumPy+C (stream) | C speedup | vs GEMMA (OB) | vs GEMMA (Accel) |
 |-----------|-----------------|-------------------|-------------|--------------|------------------------|-----------|---------------|------------------|
-| Kinship (`-gk 1`) | 1.1s | 1.2s | 822ms | 389ms | — | 2.1x | 2.9x | 3.2x |
-| Kinship (`-gk 1`, default `.npy`) | — | — | 479ms | 356ms | — | 1.3x | — | — |
-| LMM Wald (`-lmm 1`) | 7.4s | 4.2s | 6.4s | 524ms | 526ms | 12.2x | 14.2x | 7.9x |
-| LMM All (`-lmm 4`) | 13.7s | 7.5s | 11.5s | 550ms | 563ms | 21.0x | 25.0x | 13.6x |
-| Full GWAS Wald (compute kinship + association) | 8.5s | 5.5s | 6.1s | 553ms | 558ms | 11.1x | 15.4x | 9.9x |
-| LMM Wald+4cov (`-lmm 1 -c`) | 28.3s | 12.4s | 17.3s | 1.1s | 1.1s | 16.0x | 26.1x | 11.4x |
+| Kinship (`-gk 1`) | 1.1s | 1.2s | 818ms | 375ms | — | 2.2x | 2.8x | 3.2x |
+| Kinship (`-gk 1`, default `.npy`) | — | — | 577ms | 402ms | — | 1.4x | — | — |
+| LMM Wald (`-lmm 1`) | 8.6s | 4.4s | 7.8s | 573ms | 608ms | 13.5x | 14.9x | 7.6x |
+| LMM All (`-lmm 4`) | 13.7s | 7.4s | 11.5s | 558ms | 555ms | 20.6x | 24.6x | 13.3x |
+| Full GWAS Wald (compute kinship + association) | 9.3s | 5.4s | 6.6s | 552ms | 588ms | 11.9x | 16.9x | 9.7x |
+| LMM Wald+4cov (`-lmm 1 -c`) | 27.5s | 11.9s | 16.6s | 1.1s | 1.0s | 15.7x | 26.9x | 11.6x |
 
 LOCO Wald ran separately on the same revision with one JAMMA worker.
 
 | Backend | LOCO Wald | vs fastest GEMMA |
 |---------|-----------|------------------|
-| GEMMA (OpenBLAS) | 38.7s | 0.9x |
-| GEMMA (Accelerate) | 34.2s | 1.0x |
-| JAMMA NumPy+C | 3.2s | 10.8x |
+| GEMMA (OpenBLAS) | 35.3s | 0.9x |
+| GEMMA (Accelerate) | 33.5s | 1.0x |
+| JAMMA NumPy+C | 3.1s | 10.8x |
 
 LOCO computes each chromosome's excluded kinship and tests each SNP once in both
 tools. Every repetition's output was checked against the first within the

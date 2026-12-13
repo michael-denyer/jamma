@@ -34,6 +34,45 @@ the change against 8.3.2 on smaller inputs.
 
 [Run settings, input and output hashes, timings and BED reads](benchmarks/2026-12-13-loco-100k.json)
 
+## Repeated chromosome 1 scans with an eigenpair cache
+
+On the same 100,000 × 100,000 workload, the first scan took **3,560.664 s**
+including **59.950 s** to write, sync and publish one 80 GB eigenpair.
+With that pair cached, a repeat averaged **58.47 s** and ran zero
+eigensolves. Reading only the 4,546 selected SNPs for statistics saved
+**25.15 s (30.1%)** relative to the warm control that read statistics for all SNPs.
+
+| Scan | Wall (s) | Peak RSS (GB) | Solves | Separate statistics columns | Dosage columns |
+|---|---:|---:|---:|---:|---:|
+| Cold build | 3,560.664 | 321.107 | 1 | 0 | 104,546 |
+| Warm, full statistics | 83.62 | 91.33 | 0 | 100,000 | 4,546 |
+| Warm, panel statistics | 58.47 | 91.24 | 0 | 4,546 | 4,546 |
+
+The cold run accumulated genome-wide kinship and statistics together,
+excluded the entire chromosome and spent 2,973.753 s in DSYEVD. The warm
+runs skipped kinship and read the same 4,546 association columns. Narrowing
+the statistics pass cut its mean time from 27.764 s to 1.358 s.
+All five association files matched the earlier uncached result byte for byte.
+PVE and its standard error matched exactly.
+
+Each scan timed one `jamma.gwas` call including output in a fresh process
+on one Azure Databricks `Standard_E96ds_v6` node with DBR 16.4 and MKL
+ILP64. Warm rows are means of two runs each, in full, panel, panel, full
+order. The control requested all columns from the same statistics method.
+The cache was on local disk with warm OS pages after an untimed checksum.
+Remote storage and cold page-cache costs can differ.
+
+The run used the 8.3.2 Linux wheel with the changed Python modules.
+Compared with the submitted code, `11f582d7` extracted the kinship stream
+setup, adjusted logging and handled explicit kinship output on cache hits.
+The benchmark left matrix saving off. A later update from the parent
+branch changed output handling, including when the writer opens. Local
+comparisons on the integrated version reproduced the submitted version's
+results and read counts. The earlier uncached scan used another node
+and spent 216.13 s longer in the solver alone.
+
+[Individual timings, BED reads, I/O counters and hashes](benchmarks/2026-12-13-loco-cache-100k.json)
+
 ## Paired LOCO checks, 2026-12-12
 
 Testing chromosome 1 on a 22-chromosome PLINK dataset took **one kinship
@@ -73,7 +112,7 @@ statistics arrays matched exactly.
 ## Aligned process benchmarks, 2026-12-13
 
 The [README table](../README.md#performance) reports the fastest of three
-fresh processes for each operation and backend at `8b0b7b90`. The two
+fresh processes for each operation and backend at `567bce08`. The two
 benchmark scripts ran sequentially on mouse_hs1940. All 78 standard
 workflows and nine LOCO runs passed output comparison. Each LOCO run
 tested 10,768 SNPs exactly once. JAMMA used one LOCO worker.
@@ -84,16 +123,17 @@ measurements above separately assess chromosome selection at `4be05cf6`.
 
 | Operation | NumPy+C (s) | NumPy+C streaming (s) |
 |---|---:|---:|
-| Kinship, text | 0.389–0.440 | — |
-| Kinship, binary | 0.356–0.368 | — |
-| Wald | 0.524–0.536 | 0.526–0.544 |
-| All tests | 0.550–0.563 | 0.563–0.566 |
-| Full GWAS Wald | 0.553–0.566 | 0.558–0.654 |
-| Wald with four covariates | 1.085–1.539 | 1.086–1.589 |
-| LOCO Wald | 3.178–3.312 | — |
+| Kinship, text | 0.375–0.452 | — |
+| Kinship, binary | 0.402–0.425 | — |
+| Wald | 0.573–0.995 | 0.608–1.019 |
+| All tests | 0.558–0.673 | 0.555–0.707 |
+| Full GWAS Wald | 0.552–0.792 | 0.588–0.839 |
+| Wald with four covariates | 1.054–1.173 | 1.025–1.157 |
+| LOCO Wald | 3.091–3.107 | — |
 
-[Raw repetitions, environment and commands](benchmarks/2026-12-13-review.json).
-Earlier runs at [4be05cf6](benchmarks/2026-12-13-aligned.json) and
+[Raw repetitions, environment and commands](benchmarks/2026-12-13-loco-cache-backends.json).
+Earlier runs at [8b0b7b90](benchmarks/2026-12-13-review.json),
+[4be05cf6](benchmarks/2026-12-13-aligned.json) and
 [e0b4e88d](benchmarks/2026-12-12-aligned.json) used the same protocol.
 
 ## Fewer genotype reads, 2026-12-12

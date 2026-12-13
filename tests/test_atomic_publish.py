@@ -60,6 +60,13 @@ class TestPublishTempPath:
         assert staged.suffix == ".txt"
         assert staged.parent == target.parent
 
+    def test_a_suffix_too_long_for_any_stem_still_returns(self) -> None:
+        """No stem can fit, so the name is left for the OS to reject."""
+        suffix = "." + "s" * 240
+        staged = publish_temp_path(Path("/data/run") / f"x{suffix}", suffix=suffix)
+        assert staged.parent == Path("/data/run")
+        assert staged.suffix == suffix
+
     def test_temp_is_hidden(self) -> None:
         """A dotted name keeps an in-flight publish out of a casual listing."""
         assert publish_temp_path(Path("/data/run/result.txt")).name.startswith(".")
@@ -208,6 +215,12 @@ def _original_survives(target: Path) -> bool:
     return any(p.is_file() and p.read_text() == "old" for p in candidates)
 
 
+def _kept_backups_are_named(folder: Path, report: str) -> bool:
+    """Every hidden file that still holds a previous output appears in ``report``."""
+    kept = [p for p in folder.iterdir() if p.name.startswith(".")]
+    return all(p.name in report for p in kept if p.read_text() == "old")
+
+
 def _is_staged(source: Path) -> bool:
     """Staged temps keep the target's suffix; backups end in their uuid."""
     return source.suffix == ".txt"
@@ -262,9 +275,50 @@ class TestOutputBatch:
             return original(source, target)
 
         monkeypatch.setattr(Path, "replace", replace)
-        with pytest.raises(KeyboardInterrupt):
+        with _captured_warnings() as messages, pytest.raises(KeyboardInterrupt):
             _publish(targets)
         assert all(_original_survives(target) for target in targets)
+        assert _kept_backups_are_named(tmp_path, "\n".join(messages))
+
+    def test_a_failed_restore_stays_named_when_its_note_is_interrupted(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        class NoteInterrupted(OSError):
+            def add_note(self, note: str) -> None:
+                raise KeyboardInterrupt
+
+        targets = _family(tmp_path, existing=True)
+        original = Path.replace
+
+        def replace(source: Path, target: Path) -> Path:
+            if _is_staged(source) and target == targets[2]:
+                raise NoteInterrupted("third publish fails")
+            if not _is_staged(source) and target == targets[1]:
+                raise OSError("restore fails")
+            return original(source, target)
+
+        monkeypatch.setattr(Path, "replace", replace)
+        with _captured_warnings() as messages, pytest.raises(KeyboardInterrupt):
+            _publish(targets)
+        assert all(_original_survives(target) for target in targets)
+        assert _kept_backups_are_named(tmp_path, "\n".join(messages))
+
+    def test_an_interrupt_while_discarding_backups_names_the_rest(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        targets = _family(tmp_path, existing=True)
+        original = Path.unlink
+
+        def unlink(path: Path, missing_ok: bool = False) -> None:
+            if path.name.startswith(".t1.txt.tmp."):
+                raise KeyboardInterrupt
+            original(path, missing_ok=missing_ok)
+
+        monkeypatch.setattr(Path, "unlink", unlink)
+        with _captured_warnings() as messages, pytest.raises(KeyboardInterrupt):
+            _publish(targets)
+        assert [target.read_text() for target in targets] == ["new"] * 3
+        assert _kept_backups_are_named(tmp_path, "\n".join(messages))
 
     @pytest.mark.parametrize("publish_fails", [False, True])
     def test_republishing_without_hard_links_needs_no_copies(
@@ -305,15 +359,18 @@ class TestOutputBatch:
             tmp_path / "..result.loco.cXX.chr1.tmp.11.aaaaaaaa.tmp.11.bbbbbbbb.npy",
             tmp_path / ".result.loco.cXX.chr1.npy.tmp.12.cccccccc",
         ]
-        unrelated = tmp_path / ".result.loco.cXX.chr10.tmp.11.dddddddd.npy"
-        for path in [*leftovers, unrelated]:
+        unrelated = [
+            tmp_path / ".result.loco.cXX.chr10.tmp.11.dddddddd.npy",
+            tmp_path / ".result.loco.cXX.chr1.tmp.11.eeeeeeee.txt",
+        ]
+        for path in [*leftovers, *unrelated]:
             path.write_bytes(b"x")
         with _captured_warnings() as messages, OutputBatch() as batch:
             batch.stage(target).write_bytes(b"new")
         assert len(messages) == 1
         assert all(path.name in messages[0] for path in leftovers)
-        assert unrelated.name not in messages[0]
-        assert all(path.exists() for path in [*leftovers, unrelated])
+        assert not any(path.name in messages[0] for path in unrelated)
+        assert all(path.exists() for path in [*leftovers, *unrelated])
         assert target.read_bytes() == b"new"
 
     def test_a_leftover_removed_during_the_scan_does_not_abort_staging(

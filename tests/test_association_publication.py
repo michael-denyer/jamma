@@ -160,9 +160,10 @@ def test_later_group_failure_preserves_earlier_output(tmp_path, monkeypatch):
     assert not [m for m in messages if "SNPs tested ->" in m]
 
 
+@pytest.mark.parametrize("legacy_text", [False, True])
 @pytest.mark.parametrize("entry", ["gk-loco", "lmm-loco"])
 def test_short_disk_is_reported_before_a_loco_family_is_staged(
-    tmp_path, monkeypatch, entry
+    tmp_path, monkeypatch, entry, legacy_text
 ):
     import shutil
 
@@ -187,6 +188,7 @@ def test_short_disk_is_reported_before_a_loco_family_is_staged(
                 bfile=LOCO.bfile,
                 output_dir=tmp_path,
                 loco=True,
+                legacy_text=legacy_text,
                 check_memory=False,
                 show_progress=False,
                 no_telemetry=True,
@@ -197,7 +199,7 @@ def test_short_disk_is_reported_before_a_loco_family_is_staged(
                 GenotypeDataset.open_plink(LOCO.bfile),
                 read_fam_phenotypes(LOCO.fam),
                 config=LmmConfig(check_memory=False, show_progress=False),
-                loco=LocoConfig(kinship_output_dir=tmp_path),
+                loco=LocoConfig(kinship_output_dir=tmp_path, legacy_text=legacy_text),
             )
     finally:
         logger.remove(sink)

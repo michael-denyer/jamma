@@ -1,0 +1,97 @@
+{
+  "dates": "2026-12-12 to 2026-12-13",
+  "workload": "jamma.gwas, LOCO Wald, chromosome 1 SNP list, genome-wide kinship, one worker",
+  "measurement": "One scan per build on separate single-node Azure Databricks clusters. Includes association file output. Excludes setup, generation and verification. Peak process RSS in decimal GB.",
+  "environment": {
+    "node_type": "Standard_E96ds_v6",
+    "dbr": "16.4.x-scala2.12",
+    "physical_cores": 48,
+    "logical_cores": 96,
+    "python": "3.12.3",
+    "numpy": "2.5.5",
+    "blas_backend": "MKL-ILP64",
+    "mkl": "2026.2.2",
+    "dsyevd_threads": 48
+  },
+  "synthetic_plink": {
+    "samples": 100000,
+    "snps": 100000,
+    "chromosomes": 22,
+    "missing_rate": 0.002,
+    "missing_fraction_written": 0.0019992797,
+    "h2": 0.5,
+    "covariate_columns": 6,
+    "seed": 42,
+    "bed_bytes": 2500000003
+  },
+  "input_sha256": {
+    ".bed": "19c277bcdf17fa4ef440203e82c9357a5eeeebc8e9ecc162bccfc4305f9462f0",
+    ".bim": "128df319a0ea6020b5c0f19a72a49d86c86257ad2a4a876f70ab66992bdec06e",
+    ".fam": "82dfc24fd74c4241e5157db740b8fb9618f4f380e21a708aa480c7a2ce201c45",
+    ".cov.txt": "f1f97852cfb0766390df3252e2c29f37f163b99341e744252d28a6490564103a"
+  },
+  "before": {
+    "wheel": "jamma-8.3.1-cp312-cp312-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl",
+    "wheel_sha256": "3a858cb75b55b7f053469a4e3c0c7e6e0ce6ac289d723da99b725343db7a0b56",
+    "wall_s": 5643.462,
+    "peak_rss_gb": 561.104,
+    "kinship_passes": 6,
+    "chromosome_matrices": 22,
+    "bed_columns_per_read": [
+      100000,
+      4546,
+      1816,
+      10000,
+      6368,
+      3632,
+      10000,
+      4550,
+      5450,
+      10000,
+      2730,
+      7270,
+      10000,
+      910,
+      9090
+    ],
+    "first_pass_s": 575.18,
+    "eigensolves": 1,
+    "dsyevd_s": 3418.87,
+    "rotation_s": 33.140708,
+    "wall_minus_dsyevd_s": 2224.592
+  },
+  "after": {
+    "wheel": "jamma-8.3.2-cp312-cp312-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl",
+    "wheel_sha256": "11fad721e439f36353d97322bf46d90d52bbe9e9c9e99ad58b23de1a3c6e5ba8",
+    "source_commit": "4be05cf69f02c6d47384e651eff78a8c72563836",
+    "module_sha256": {
+      "kinship/loco.py": "913fb83666786e104f32242ec332eeec1afa3fb40ef2e137f712aff6e94df6af",
+      "lmm/loco_eigen.py": "f31aba791f11a5f60ac23a71a6ac3c404ec55d2b3cee57b49a57be37f310c59e"
+    },
+    "note": "The two modules used for the run match the commit apart from comments.",
+    "wall_s": 3768.293,
+    "peak_rss_gb": 321.11,
+    "kinship_passes": 1,
+    "chromosome_matrices": 1,
+    "bed_columns_per_read": [
+      100000,
+      4546
+    ],
+    "first_pass_s": 461.29,
+    "eigensolves": 1,
+    "dsyevd_s": 3189.88,
+    "rotation_s": 30.4025,
+    "wall_minus_dsyevd_s": 578.413
+  },
+  "identical_output": {
+    "byte_identical": true,
+    "sha256": "9a3da5825036faf73ab8cf6fa0d17ae64759b61aa2616e5f38aa4a5b6be98902",
+    "bytes": 441077,
+    "rows": 4546,
+    "per_chr": {
+      "1": 4546
+    },
+    "pve": 0.45107263774281653,
+    "pve_se": 0.004534025781674563
+  }
+}

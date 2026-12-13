@@ -102,13 +102,11 @@ def solve_eigen_pairs(
 ) -> Generator[EigenResult, None, None]:
     """Yield eigenpairs in input order with at most ``workers`` solves in flight.
 
-    One process-wide BLAS scope, entered on the consumer's thread, wraps the
-    whole stream. ``solve`` never changes thread limits, so every limit change
-    happens on that one thread in nested order: association's own scope opens
-    and closes inside this one between pulls. While association runs, solves
-    still in flight inherit its limit, which is oversubscription on MKL and
-    OpenBLAS, not a stale restore. The scope closes, after the pool has
-    stopped, when the stream is drained or the generator is closed early.
+    The consumer owns process-wide BLAS settings for the whole stream.
+    Association's own scope nests inside this one between pulls. Solves
+    still in flight inherit changes to shared limits. Each solver thread
+    applies its own local MKL limit when supported. The consumer restores
+    shared settings once the workers stop on exhaustion or early close.
 
     Workers are daemon threads rather than a ``ThreadPoolExecutor``: a
     ``KeyboardInterrupt`` on the consumer's thread propagates without joining

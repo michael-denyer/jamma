@@ -18,13 +18,17 @@ from typing import TYPE_CHECKING, cast
 
 import numpy as np
 from loguru import logger
-from threadpoolctl import threadpool_info
 
 from jamma import jlinalg
 from jamma.core import memory
 from jamma.core.memory_snapshot import log_memory_snapshot
 from jamma.core.progress import timed_progress
-from jamma.core.threading import blas_thread_label, blas_threads, get_blas_thread_count
+from jamma.core.threading import (
+    blas_thread_label,
+    blas_threads,
+    eigen_worker_threads,
+    get_blas_thread_count,
+)
 from jamma.jlinalg._eigh_factored import MIN_SAMPLES as _FACTORED_MIN_SAMPLES
 from jamma.lmm.eigen_plan import (
     EigenDriverPlan,
@@ -238,7 +242,7 @@ def eigendecompose_kinship_in_scope(
     show_progress: bool = True,
     n_threads: int,
 ) -> tuple[np.ndarray, Eigenvectors]:
-    """Decompose within the caller's BLAS scope; never change thread limits.
+    """Decompose within the caller's process-wide BLAS scope.
 
     The eigenvectors come back as two factors only when ``eigen_plan`` is a
     factored plan. A plan made here is never factored.
@@ -304,17 +308,6 @@ def eigendecompose_kinship_in_scope(
             resident_gb=k_resident_gb,
         )
 
-    blas_libs = [lib for lib in threadpool_info() if lib.get("user_api") == "blas"]
-    if blas_libs:
-        active = jlinalg.blas_backend or "numpy-fallback"
-        detected = ", ".join(
-            f"{lib.get('internal_api')}({lib.get('num_threads')}t)" for lib in blas_libs
-        )
-        logger.debug(
-            f"BLAS active={active}, detected in process: {detected}, "
-            f"target={n_threads}t"
-        )
-
     from jamma.estimates import (
         estimate_eigendecomp_seconds,
         estimate_eigendecomp_time,
@@ -328,13 +321,14 @@ def eigendecompose_kinship_in_scope(
     start_time = time.perf_counter()
 
     def solve() -> tuple[np.ndarray, Eigenvectors, str]:
-        if plan.factored:
-            values, q_t, s_t = jlinalg.eigh_factored(K)
-            return values, FactoredEigenvectors(q_t, s_t), "dsyrdb+dstedc"
-        values, vectors, status = jlinalg.eigh(
-            K, inplace=plan.use_inplace, driver=eigh_driver
-        )
-        return values, vectors, status.driver_used
+        with eigen_worker_threads(n_threads, jlinalg.blas_backend):
+            if plan.factored:
+                values, q_t, s_t = jlinalg.eigh_factored(K)
+                return values, FactoredEigenvectors(q_t, s_t), "dsyrdb+dstedc"
+            values, vectors, status = jlinalg.eigh(
+                K, inplace=plan.use_inplace, driver=eigh_driver
+            )
+            return values, vectors, status.driver_used
 
     try:
         if show_progress:

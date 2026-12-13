@@ -15,11 +15,11 @@ from __future__ import annotations
 import functools
 import os
 from collections.abc import Generator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 
 import psutil
 from loguru import logger
-from threadpoolctl import threadpool_info, threadpool_limits
+from threadpoolctl import ThreadpoolController, threadpool_info, threadpool_limits
 
 from jamma.core.constants import Env
 
@@ -199,6 +199,33 @@ def blas_threads(n_threads: int | None = None) -> Generator[None, None, None]:
         return
 
     with threadpool_limits(limits=n_threads, user_api="blas"):
+        yield
+
+
+@contextmanager
+def eigen_worker_threads(n_threads: int, backend: str) -> Generator[None, None, None]:
+    """Apply thread-local MKL limits on the thread that calls LAPACK.
+
+    The caller owns all process-wide controls. Progress and LOCO workers
+    do not inherit the local setter used by newer threadpoolctl versions.
+    Select only those MKL controllers so that a worker never restores a
+    shared pool over an association running on the consumer thread.
+    """
+    blas = ThreadpoolController().select(user_api="blas")
+    mkl = blas.select(internal_api="mkl")
+    local = bool(mkl.lib_controllers) and all(
+        "MKL_Set_Num_Threads_Local" in getattr(lib, "check_symbols", ())
+        for lib in mkl.lib_controllers
+    )
+    with mkl.limit(limits=n_threads) if local else nullcontext():
+        if blas.lib_controllers:
+            detected = ", ".join(
+                f"{lib['internal_api']}({lib['num_threads']}t)" for lib in blas.info()
+            )
+            logger.debug(
+                f"BLAS active={backend}, detected in solver: {detected}, "
+                f"target={n_threads}t"
+            )
         yield
 
 

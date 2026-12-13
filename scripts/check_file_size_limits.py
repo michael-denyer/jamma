@@ -10,7 +10,7 @@ from pathlib import Path
 
 from _lint_common import read_batch, repo_root, report, report_unreadable, tracked_files
 
-CODE_PATHS: tuple[str, ...] = ("*.py", "*.pyi", "*.c", "*.h", "*.sh")
+CODE_PATHS: tuple[str, ...] = ("*.py", "*.pyi", "*.c", "*.cpp", "*.h", "*.sh")
 
 
 def _parser() -> argparse.ArgumentParser:

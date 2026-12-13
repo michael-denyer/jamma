@@ -227,3 +227,12 @@ def test_ordered_reader_retains_repeated_labels(tmp_path):
     rows = load_assoc(path)
     assert [(r.rs, r.ps) for r in rows] == [("dup", 2), ("rs2", 1), ("dup", 1)]
     assert rows.mode == 1
+
+
+@pytest.mark.parametrize("field", ["beta", "se"])
+def test_required_effect_cannot_be_absent_on_both_sides(loaded_wald_pair, field):
+    for data in loaded_wald_pair:
+        for row in data:
+            setattr(row, field, None)
+    with pytest.raises(ValueError, match="schema"):
+        compare_assoc_results(*loaded_wald_pair)

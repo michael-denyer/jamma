@@ -129,8 +129,8 @@ class SnpFilterSpec:
     restrict_indices: np.ndarray | None = None
     hwe_threshold: float = 0.0
     restrict_label: str = "SNP list"
-    partition: np.ndarray | None = None
     info_threshold: float = 0.0
+    partition: np.ndarray | None = None
 
     def __post_init__(self) -> None:
         if self.hwe_threshold < 0:
@@ -280,7 +280,8 @@ def filter_snp_stats(stats: SnpStats, spec: SnpFilterSpec) -> SnpSelection:
     info = stats.info
     assert global_indices is not None
     assert info is not None
-    population = slice(None) if spec.partition is None else spec.partition
+    partition = validate_snp_indices(spec.partition, stats.n_snps, "partition")
+    population = slice(None) if partition is None else partition
     snp_mask, allele_freqs, mafs = compute_snp_filter_mask(
         stats.col_means[population],
         stats.miss_counts[population],
@@ -313,7 +314,7 @@ def filter_snp_stats(stats: SnpStats, spec: SnpFilterSpec) -> SnpSelection:
             raise ValueError("hwe_threshold requires HWE counts in SnpStats")
         for start in range(0, len(snp_mask), HWE_BLOCK):
             block = slice(start, start + HWE_BLOCK)
-            cols = block if spec.partition is None else spec.partition[block]
+            cols = block if partition is None else partition[block]
             hwe_pass = (
                 compute_hwe_pvalues(
                     stats.hwe_counts.n_aa[cols],
@@ -329,7 +330,7 @@ def filter_snp_stats(stats: SnpStats, spec: SnpFilterSpec) -> SnpSelection:
         )
 
     local = np.flatnonzero(snp_mask)
-    selected = local if spec.partition is None else spec.partition[local]
+    selected = local if partition is None else partition[local]
     return SnpSelection(
         indices=global_indices[selected],
         filtered_afs=allele_freqs[local],

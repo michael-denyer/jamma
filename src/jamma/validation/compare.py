@@ -439,6 +439,8 @@ def _present_fields(rows: Sequence[AssocResult]) -> frozenset[str]:
 
     first = present(rows[0])
     for index, row in enumerate(rows):
+        if row.beta is None or row.se is None:
+            raise ValueError(f"Missing beta or se in association schema at row {index}")
         if present(row) != first:
             raise ValueError(f"Inconsistent association schema at row {index}")
     return first

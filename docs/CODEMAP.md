@@ -349,7 +349,7 @@ Tolerance-based comparison infrastructure for GEMMA parity testing.
 | 6a | `ToleranceConfig` | Per-field tolerance dataclass (strict/default/relaxed) | [tolerances.py:54](../src/jamma/validation/tolerances.py#L54) |
 | 6b | `ComparisonResult` | Pass/fail with max diffs and worst location | [compare.py:22](../src/jamma/validation/compare.py#L22) |
 | 6b | `AssocComparisonResult` | One comparison per column the mode carries, plus `af` | [compare.py:385](../src/jamma/validation/compare.py#L385) |
-| 6b | `compare_assoc_results()` | Full association comparison across test types | [compare.py:577](../src/jamma/validation/compare.py#L577) |
+| 6b | `compare_assoc_results()` | Full association comparison across test types | [compare.py:579](../src/jamma/validation/compare.py#L579) |
 | 6b | `compare_kinship_matrices()` | Symmetric matrix comparison | [compare.py:174](../src/jamma/validation/compare.py#L174) |
 | 6b | `load_gemma_assoc()` | Parse GEMMA `.assoc.txt` (schema-derived) | [compare.py:297](../src/jamma/validation/compare.py#L297) |
 | 6b | `load_gemma_kinship()` | Parse GEMMA `.cXX.txt` | [compare.py:212](../src/jamma/validation/compare.py#L212) |
@@ -609,6 +609,6 @@ Priority order: `JAMMA_BACKEND` env var -> `--backend` CLI flag -> auto (batch i
 | Memory estimation | [price](../src/jamma/lmm/association_plan.py#L146) |
 | Threading | [threading.py:55](../src/jamma/core/threading.py#L55) |
 | Hardware context | [_hardware_context.py:33](../scripts/_hardware_context.py#L33) |
-| Validation comparison | [compare_assoc_results](../src/jamma/validation/compare.py#L577) |
+| Validation comparison | [compare_assoc_results](../src/jamma/validation/compare.py#L579) |
 | Formula derivations and validation | [GEMMA_EQUIVALENCE.md](GEMMA_EQUIVALENCE.md) |
 | Numerical equivalence bound | [GEMMA_NUMERICAL_EQUIVALENCE_BOUND.md](GEMMA_NUMERICAL_EQUIVALENCE_BOUND.md) |

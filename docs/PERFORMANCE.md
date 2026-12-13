@@ -73,27 +73,28 @@ statistics arrays matched exactly.
 ## Aligned process benchmarks, 2026-12-13
 
 The [README table](../README.md#performance) reports the fastest of three
-fresh processes for each operation and backend at `4be05cf6`. The two
+fresh processes for each operation and backend at `8b0b7b90`. The two
 benchmark scripts ran sequentially on mouse_hs1940. All 78 standard
 workflows and nine LOCO runs passed output comparison. Each LOCO run
 tested 10,768 SNPs exactly once. JAMMA used one LOCO worker.
 
-The one-minute system load average rose from 3.45 to 47.01 during the runs.
-Use the paired measurements above to compare revisions. These ranges in
-seconds include process startup, reads and writes.
+These ranges in seconds include process startup, reads and writes. The
+three repetitions measure run-to-run variation on this host. The paired
+measurements above separately assess chromosome selection at `4be05cf6`.
 
 | Operation | NumPy+C (s) | NumPy+C streaming (s) |
 |---|---:|---:|
-| Kinship, text | 0.379–0.419 | — |
-| Kinship, binary | 0.375–0.446 | — |
-| Wald | 0.522–0.591 | 0.563–0.580 |
-| All tests | 0.625–0.718 | 0.644–0.782 |
-| Full GWAS Wald | 0.617–0.655 | 0.654–0.687 |
-| Wald with four covariates | 1.246–3.263 | 1.301–3.223 |
-| LOCO Wald | 3.998–6.357 | — |
+| Kinship, text | 0.389–0.440 | — |
+| Kinship, binary | 0.356–0.368 | — |
+| Wald | 0.524–0.536 | 0.526–0.544 |
+| All tests | 0.550–0.563 | 0.563–0.566 |
+| Full GWAS Wald | 0.553–0.566 | 0.558–0.654 |
+| Wald with four covariates | 1.085–1.539 | 1.086–1.589 |
+| LOCO Wald | 3.178–3.312 | — |
 
-[Raw repetitions, environment and commands](benchmarks/2026-12-13-aligned.json)
-and [previous measurements at e0b4e88d](benchmarks/2026-12-12-aligned.json).
+[Raw repetitions, environment and commands](benchmarks/2026-12-13-review.json).
+Earlier runs at [4be05cf6](benchmarks/2026-12-13-aligned.json) and
+[e0b4e88d](benchmarks/2026-12-12-aligned.json) used the same protocol.
 
 ## Fewer genotype reads, 2026-12-12
 

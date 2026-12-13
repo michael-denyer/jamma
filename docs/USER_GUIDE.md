@@ -392,6 +392,16 @@ on every other chromosome. Use `-ksnps` to restrict the kinship panel
 independently. When computing and saving kinship matrices or writing an
 eigen cache, JAMMA still produces a complete set for every chromosome.
 
+If you call the lower-level Python API, pass zero-based column positions in
+`LocoConfig.snps_indices` and `LocoConfig.ksnps_indices`. To select columns
+from a Boolean mask, first convert it with `np.flatnonzero(mask)`. Keep
+association positions in strictly increasing order. Kinship uses the set
+of positions, so duplicates and input order have no effect.
+
+Older cache entries for kinship panels `[0]`, `[1]` and `[0, 1]` can also
+describe Boolean masks. JAMMA recomputes those panels when it encounters
+an old entry. Other valid integer panels retain their existing cache keys.
+
 **Key constraints:**
 
 - `-loco` is mutually exclusive with `-k` (kinship is computed internally)

@@ -200,13 +200,21 @@ def loco_kinship_path(
     return candidate
 
 
-def warn_if_loco_family_exceeds_disk(
-    output_dir: Path, *, n_samples: int, n_chromosomes: int, legacy_text: bool
-) -> None:
-    """Warn before computing when the disk cannot hold every staged LOCO matrix.
+def output_filesystem_path(directory: Path) -> Path:
+    """Find the filesystem to query even when the output directory is new."""
+    directory = Path(directory)
+    for path in (directory, *directory.parents):
+        try:
+            path.stat()
+        except FileNotFoundError:
+            continue
+        return path
+    raise FileNotFoundError(f"Could not find an existing directory for {directory}")
 
-    Matrices stay staged until the family is complete, and the files they
-    replace stay until then, so free space must cover the whole new family.
+
+def loco_kinship_bytes(n_samples: int, n_chromosomes: int, *, legacy_text: bool) -> int:
+    """Estimate space for all staged matrices while earlier files stay in place.
+
     Each 2-D float64 array includes the 128-byte header written by np.save.
     """
     per_matrix = (
@@ -214,19 +222,18 @@ def warn_if_loco_family_exceeds_disk(
         if legacy_text
         else 128 + n_samples * n_samples * 8
     )
-    needed = n_chromosomes * per_matrix
-    output_dir = Path(output_dir)
-    for directory in (output_dir, *output_dir.parents):
-        try:
-            free = shutil.disk_usage(directory).free
-            break
-        except FileNotFoundError:
-            continue
-        except OSError as error:
-            logger.warning(f"Could not check disk space for {output_dir}: {error}")
-            return
-    else:
-        logger.warning(f"Could not find an existing directory for {output_dir}")
+    return n_chromosomes * per_matrix
+
+
+def warn_if_loco_family_exceeds_disk(
+    output_dir: Path, *, n_samples: int, n_chromosomes: int, legacy_text: bool
+) -> None:
+    """Warn before computing when the disk cannot hold every staged LOCO matrix."""
+    needed = loco_kinship_bytes(n_samples, n_chromosomes, legacy_text=legacy_text)
+    try:
+        free = shutil.disk_usage(output_filesystem_path(output_dir)).free
+    except OSError as error:
+        logger.warning(f"Could not check disk space for {output_dir}: {error}")
         return
     if free < needed:
         logger.warning(

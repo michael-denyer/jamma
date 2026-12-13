@@ -1,10 +1,8 @@
 """Where a LOCO run gets its per-chromosome eigenpairs, and what it writes.
 
-Two sources, chosen once by :func:`eigen_pairs_for` rather than re-tested per
-chromosome: read a validated eigen cache, or stream each chromosome's kinship
-and eigendecompose it. The cache key, the manifest, the directory and the
-artifact writers all live here, since the compute path is the only thing that
-touches them; ``run_lmm_loco`` only iterates the result.
+Resolve cache hits before planning kinship. A mixed scan streams matrices
+for the misses and merges reads and solves in chromosome order. A full hit
+needs just the requested SNP statistics and the cached eigenpairs.
 
 Eigen member names come from :class:`~jamma.lmm.eigen_io.EigenGeneration`, the
 same model the whole-genome writer and every reader use.
@@ -12,6 +10,8 @@ same model the whole-genome writer and every reader use.
 
 from __future__ import annotations
 
+import errno
+import shutil
 from collections.abc import Callable, Generator, Iterable
 from contextlib import closing
 from dataclasses import dataclass
@@ -27,9 +27,14 @@ from jamma.core.threading import (
     get_physical_core_count,
 )
 from jamma.genotype.snp_stats import SnpStats
+from jamma.io.matrix_writer import _estimate_text_size
 from jamma.kinship import compute_loco_kinship_streaming, write_kinship_matrix
-from jamma.kinship.io import warn_if_loco_family_exceeds_disk
-from jamma.kinship.loco import LocoRetainedSet, loco_retained_set
+from jamma.kinship.io import (
+    loco_kinship_bytes,
+    output_filesystem_path,
+    warn_if_loco_family_exceeds_disk,
+)
+from jamma.kinship.loco import LocoKinshipStream, LocoRetainedSet, loco_retained_set
 from jamma.lmm.association_plan import DEFAULT_STATS_CHUNK, ExecutableAssociationPlan
 from jamma.lmm.eigen import (
     center_kinship,
@@ -60,10 +65,10 @@ EigenPairs = Generator[tuple[str, np.ndarray, np.ndarray], None, None]
 class EigenPairSource:
     """What ``run_lmm_loco`` iterates, and the SNP statistics that came with it.
 
-    ``snp_stats`` holds statistics for every SNP over the analysed rows, for
+    ``snp_stats`` holds statistics over the analysed rows, for
     the per-chromosome association filter. The first kinship pass computes
     them, so they are readable once ``pairs`` has yielded; with cached
-    eigenpairs one streamed pass computes them up front.
+    eigenpairs one streamed pass measures just the requested panel up front.
 
     Attributes:
         pairs: One eigenpair per chromosome. Consume in order; each K_loco is
@@ -80,16 +85,12 @@ class EigenPairSource:
 
 @dataclass(frozen=True)
 class _EigenCacheWrite:
-    """Everything the compute path needs to persist a cache, narrowed once.
-
-    Built only when ``write_eigen`` is set, from a ``LocoConfig`` whose
-    ``eigen_dir`` ``__post_init__`` has already guaranteed, so nothing
-    downstream re-tests an Optional.
-    """
+    """Generation and shared identity for full or incremental writes."""
 
     generation: EigenGeneration
     key: str
     components: EigenCacheComponents
+    sample_digest: str
 
 
 def plan_loco_eigen_driver(
@@ -122,18 +123,48 @@ def loco_retained_set_for(execution: ExecutableAssociationPlan) -> LocoRetainedS
     )
 
 
+def _require_cache_space(directory: Path, run: LocoRun, n_pairs: int) -> None:
+    """Budget new float64 pairs and 4 KiB per pair for headers and metadata.
+
+    Legacy text also writes a binary sidecar for each member.
+    """
+    n = run.samples.n_samples
+    per_pair = 8 * n * (n + 1) + 4096
+    if run.loco.legacy_text:
+        per_pair += _estimate_text_size(n, n + 1)
+    needed = n_pairs * per_pair
+    path = output_filesystem_path(directory)
+    outputs = f"{n_pairs} eigenpair{'s' if n_pairs != 1 else ''}"
+    kinship_dir = run.loco.kinship_output_dir
+    if kinship_dir is not None and (
+        output_filesystem_path(kinship_dir).stat().st_dev == path.stat().st_dev
+    ):
+        count = len(run.dataset.partitions)
+        needed += loco_kinship_bytes(
+            run.execution.resolved_kinship.n_samples,
+            count,
+            legacy_text=run.loco.legacy_text,
+        )
+        outputs += f" and {count} kinship matrices"
+    free = shutil.disk_usage(path).free
+    if free < needed:
+        raise OSError(
+            errno.ENOSPC,
+            f"Insufficient disk space for LOCO cache in {directory} ({outputs}): "
+            f"about {needed:,} bytes required ({needed / 1e9:,.2f} GB), "
+            f"{free:,} bytes free ({free / 1e9:,.2f} GB). "
+            "Free space or choose another --eigen-dir.",
+        )
+
+
 def eigen_pairs_for(
     run: LocoRun, chromosomes: dict[str, np.ndarray]
 ) -> EigenPairSource:
     """Choose the eigenpair source for one LOCO run.
 
-    A complete, key-validated cache under ``loco.eigen_dir`` is read as-is,
-    unless ``loco.write_eigen`` asks for a rewrite. Otherwise each chromosome's
-    kinship is streamed and eigendecomposed; with ``write_eigen`` the pairs
-    and, once every chromosome has been consumed, the manifest are written.
-    A SNP list narrows solves and per-chromosome accumulation. The full
-    kinship still uses all eligible variants. Saving kinship or writing an
-    eigen cache requires matrices for every chromosome.
+    A SNP list narrows solves and per-chromosome accumulation. Kinship
+    always includes all eligible background variants. Saving matrices and
+    explicit full cache rewrites still cover every chromosome.
 
     Args:
         run: The resolved run.
@@ -142,16 +173,17 @@ def eigen_pairs_for(
     """
     loco, config = run.loco, run.config
     rows = run.analysed_rows
-    all_samples_valid = len(rows) == run.dataset.n_samples
 
-    all_chromosomes = list(chromosomes)
-    requested = None
     if loco.snps_indices is not None and not loco.write_eigen:
         requested = set(run.dataset.variants.chr[loco.snps_indices])
         chromosomes = {c: cols for c, cols in chromosomes.items() if c in requested}
 
     cache_write: _EigenCacheWrite | None = None
-    if loco.eigen_dir is not None:
+    cache: dict[str, tuple[Path, Path]] = {}
+    if loco.eigen_dir is not None and (
+        loco.write_eigen or loco.cache_eigen is not False
+    ):
+        sample_digest = run.dataset.samples.basis_digest(rows)
         key, components = compute_eigen_cache_key(
             run.dataset,
             maf_threshold=config.maf_threshold,
@@ -160,17 +192,28 @@ def eigen_pairs_for(
             ksnps_indices=loco.ksnps_indices,
             info_threshold=loco.info_threshold,
         )
-        if loco.write_eigen:
+        if loco.write_eigen or loco.cache_eigen:
             cache_write = _EigenCacheWrite(
-                EigenGeneration(loco.eigen_dir, loco.prefix), key, components
+                EigenGeneration(loco.eigen_dir, loco.prefix),
+                key,
+                components,
+                sample_digest,
             )
-        else:
+        if not loco.write_eigen:
             cache = _validated_eigen_cache(
-                loco, all_chromosomes, key, eigen_dir=loco.eigen_dir
+                loco,
+                list(chromosomes),
+                key,
+                eigen_dir=loco.eigen_dir,
+                sample_digest=sample_digest,
+                n_samples=len(rows),
             )
-            if cache is not None:
+            if len(cache) == len(chromosomes):
                 return _cached_source(run, cache, chromosomes)
 
+    missing = chromosomes.keys() - cache.keys()
+    if cache_write is not None and missing:
+        _require_cache_space(cache_write.generation.directory, run, len(missing))
     execution = run.execution
     available_gb = memory.available_ram_gb()
     eigen_plan = run.eigen_plan or plan_loco_eigen_driver(execution, available_gb)
@@ -178,7 +221,7 @@ def eigen_pairs_for(
     quote = execution.price(eigen=None)
     workers = plan_loco_workers(
         get_loco_worker_count(),
-        n_chr=len(chromosomes),
+        n_chr=len(missing),
         cores=get_physical_core_count(),
         retained=retained,
         eigen_plan=eigen_plan,
@@ -195,15 +238,37 @@ def eigen_pairs_for(
             f"{available_gb:.1f}GB available"
         )
     logger.info(workers.describe())
+    stream = _kinship_stream(run, rows, missing, workers.consumer_gb)
+    pairs = _computed_eigen_pairs(
+        stream,
+        chromosomes,
+        subset_rows=None if execution.resolved_kinship.n_samples == len(rows) else rows,
+        config=config,
+        loco=loco,
+        cache_write=cache_write,
+        eigen_plan=eigen_plan,
+        workers=workers.workers,
+        cache=cache,
+        n_valid=len(rows),
+    )
+    return EigenPairSource(pairs, lambda: stream.snp_stats)
+
+
+def _kinship_stream(
+    run: LocoRun, rows: np.ndarray, missing: set[str], consumer_gb: float
+) -> LocoKinshipStream:
+    """Saving matrices requires all chromosomes even if some eigenpairs hit."""
+    loco, config = run.loco, run.config
+    all_samples_valid = len(rows) == run.dataset.n_samples
     kinship_is_analysed = run.execution.resolved_kinship.n_samples == len(rows)
     if loco.kinship_output_dir is not None:
         warn_if_loco_family_exceeds_disk(
             loco.kinship_output_dir,
-            n_samples=execution.resolved_kinship.n_samples,
-            n_chromosomes=len(all_chromosomes),
+            n_samples=run.execution.resolved_kinship.n_samples,
+            n_chromosomes=len(run.dataset.partitions),
             legacy_text=loco.legacy_text,
         )
-    stream = compute_loco_kinship_streaming(
+    return compute_loco_kinship_streaming(
         run.dataset,
         chunk_size=DEFAULT_STATS_CHUNK,
         maf_threshold=config.maf_threshold,
@@ -213,22 +278,11 @@ def eigen_pairs_for(
         ksnps_indices=loco.ksnps_indices,
         valid_indices=None if all_samples_valid or not kinship_is_analysed else rows,
         filter_sample_indices=None if all_samples_valid else rows,
-        output_chromosomes=None if loco.kinship_output_dir is not None else requested,
+        output_chromosomes=None if loco.kinship_output_dir is not None else missing,
         mem_budget=config.mem_budget,
-        consumer_gb=workers.consumer_gb,
+        consumer_gb=consumer_gb,
         info_threshold=loco.info_threshold,
     )
-    pairs = _computed_eigen_pairs(
-        stream,
-        chromosomes,
-        subset_rows=None if kinship_is_analysed else rows,
-        config=config,
-        loco=loco,
-        cache_write=cache_write,
-        eigen_plan=eigen_plan,
-        workers=workers.workers,
-    )
-    return EigenPairSource(pairs, lambda: stream.snp_stats)
 
 
 def _cached_source(
@@ -238,12 +292,13 @@ def _cached_source(
 ) -> EigenPairSource:
     """Read eigenpairs from a validated cache and measure the SNP statistics.
 
-    No kinship stream runs on this path, so the statistics it would have
-    produced are measured from the dataset.
+    With explicit matrix output, drain the stream before loading the first
+    pair and reuse its full statistics. Otherwise read the panel alone.
     """
     loco, config = run.loco, run.config
+    save = loco.kinship_output_dir is not None
     if config.check_memory:
-        quote = run.execution.price(eigen="loco-cache")
+        quote = run.execution.price(eigen=None if save else "loco-cache")
         available = memory.available_ram_gb()
         logger.info(
             f"Memory estimate (numpy-loco): {quote.total_peak_gb:.1f}GB for "
@@ -253,12 +308,11 @@ def _cached_source(
             quote, available_gb=available, operation="cached LOCO association"
         )
     rows = run.analysed_rows
+    logger.info(
+        f"Found complete LOCO eigen cache in {loco.eigen_dir} "
+        f"({len(cache)} chromosomes). Skipping eigendecomposition."
+    )
     logger.info("LOCO workers: 0 (cached eigenpairs)")
-    if loco.kinship_output_dir is not None:
-        logger.warning(
-            "kinship_output_dir ignored when using cached eigen "
-            "files (kinship is not computed)"
-        )
     pairs = _cached_eigen_pairs(
         cache,
         chromosomes,
@@ -266,8 +320,27 @@ def _cached_source(
         show_progress=config.show_progress,
         eigen_dir=loco.eigen_dir,
     )
+    if save:
+        stream = _kinship_stream(run, rows, set(), consumer_gb=0.0)
+
+        def save_then_read() -> EigenPairs:
+            with OutputBatch() as outputs:
+                for name, matrix in stream:
+                    _save_loco_kinship(
+                        matrix,
+                        name,
+                        loco=loco,
+                        show_progress=config.show_progress,
+                        outputs=outputs,
+                    )
+                    del matrix
+                yield from pairs
+
+        return EigenPairSource(save_then_read(), lambda: stream.snp_stats)
+
     stats = run.dataset.stats(
         None if len(rows) == run.dataset.n_samples else rows,
+        columns=loco.snps_indices,
         block_size=run.execution.stats_block_size,
         progress="LOCO: SNP statistics" if config.show_progress else None,
     )
@@ -280,35 +353,57 @@ def _cached_source(
 
 
 def _validated_eigen_cache(
-    loco: LocoConfig, chr_names: list[str], key: str, *, eigen_dir: Path
-) -> dict[str, tuple[Path, Path]] | None:
-    """A complete per-chromosome cache whose manifest matches ``key``, or None.
+    loco: LocoConfig,
+    chr_names: list[str],
+    key: str,
+    *,
+    eigen_dir: Path,
+    sample_digest: str | None = None,
+    n_samples: int | None = None,
+) -> dict[str, tuple[Path, Path]]:
+    """Snapshot usable pairs, preferring the complete generation when available.
 
     ``eigen_dir`` is ``loco.eigen_dir`` already narrowed by the caller.
     """
-    manifest = read_eigen_cache_manifest(eigen_dir, loco.prefix)
-    if manifest is None:
-        return None
-    ok, reason = eigen_cache_manifest_is_valid(
-        manifest, eigen_cache_manifest_path(eigen_dir, loco.prefix), key
-    )
-    if not ok:
-        logger.warning(
-            f"LOCO eigen cache in {eigen_dir} is stale or unverifiable "
-            f"({reason}). Kinship and eigendecomposition will be recomputed."
+
+    def validated(chromosome: str | None) -> dict[str, object] | None:
+        manifest = read_eigen_cache_manifest(
+            eigen_dir, loco.prefix, chromosome=chromosome
         )
-        return None
-    cache = resolve_eigen_cache(manifest, eigen_dir, loco.prefix, chr_names)
-    if cache is None:
-        logger.warning(
-            f"LOCO eigen cache manifest in {eigen_dir} is incomplete or unsafe"
+        if manifest is None:
+            return None
+        path = eigen_cache_manifest_path(eigen_dir, loco.prefix, chromosome=chromosome)
+        ok, reason = eigen_cache_manifest_is_valid(manifest, path, key)
+        if not ok:
+            logger.warning(
+                f"LOCO eigen cache in {path} is stale or unverifiable ({reason})"
+            )
+            return None
+        if (chromosome is not None or "sample_digest" in manifest) and manifest.get(
+            "sample_digest"
+        ) != sample_digest:
+            logger.warning(f"LOCO eigen cache in {path} has a different sample basis")
+            return None
+        return manifest
+
+    full = validated(None)
+    cache = {}
+    for name in chr_names:
+        pair = (
+            resolve_eigen_cache(
+                full, eigen_dir, loco.prefix, [name], n_samples=n_samples
+            )
+            if full
+            else None
         )
-        return None
-    logger.info(
-        f"Found complete LOCO eigen cache in {eigen_dir} "
-        f"({len(cache)} chromosomes). "
-        f"Skipping kinship computation and eigendecomp."
-    )
+        if pair is None:
+            single = validated(name)
+            if single is not None:
+                pair = resolve_eigen_cache(
+                    single, eigen_dir, loco.prefix, [name], n_samples=n_samples
+                )
+        if pair is not None:
+            cache.update(pair)
     return cache
 
 
@@ -379,7 +474,11 @@ def _cached_eigen_pairs(
             )
         try:
             eigenvalues, U = read_eigen_files(
-                d_path, u_path, n_samples=n_valid, allowed_root=eigen_dir
+                d_path,
+                u_path,
+                n_samples=n_valid,
+                allowed_root=eigen_dir,
+                read_only=True,
             )
         except (ValueError, FileNotFoundError) as e:
             raise type(e)(f"LOCO eigen cache for chromosome {chr_name}: {e}") from e
@@ -413,6 +512,8 @@ def _computed_eigen_pairs(
     cache_write: _EigenCacheWrite | None,
     eigen_plan: EigenDriverPlan,
     workers: int = 1,
+    cache: dict[str, tuple[Path, Path]] | None = None,
+    n_valid: int | None = None,
     solve: Callable[
         ..., tuple[np.ndarray, np.ndarray]
     ] = eigendecompose_kinship_in_scope,
@@ -428,9 +529,8 @@ def _computed_eigen_pairs(
     flight. ``solve_eigen_pairs`` owns scheduling, the one BLAS scope every
     solve runs under, and worker cleanup.
 
-    With ``cache_write``, every pair is written under one fresh generation.
-    The manifest is replaced only after the consumer drains every chromosome,
-    so interruption leaves the prior generation committed and readable.
+    Incremental writes commit one chromosome at a time. A full rewrite
+    commits only after the consumer drains every chromosome.
     """
     show_progress = config.show_progress
     members: dict[str, tuple[Path, Path]] = {}
@@ -445,7 +545,15 @@ def _computed_eigen_pairs(
 
     n_threads = get_blas_thread_count()
 
-    def decompose(K: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    hits = cache or {}
+
+    def load_or_solve(
+        K: np.ndarray | tuple[Path, Path],
+    ) -> tuple[np.ndarray, np.ndarray]:
+        if isinstance(K, tuple):
+            return read_eigen_files(
+                *K, n_samples=n_valid, allowed_root=loco.eigen_dir, read_only=True
+            )
         center_kinship(K)
         return solve(
             K,
@@ -456,8 +564,23 @@ def _computed_eigen_pairs(
             n_threads=n_threads,
         )
 
-    def inputs() -> Generator[tuple[str, np.ndarray], None, None]:
-        chr_idx = 0
+    def ordered_names() -> Iterable[str]:
+        for i, name in enumerate(chromosomes, 1):
+            if show_progress:
+                action = "loading cached eigen" if name in hits else "eigendecomposing"
+                logger.info(
+                    f"LOCO: chromosome {name} ({i}/{len(chromosomes)}), "
+                    f"{len(chromosomes[name])} SNPs, {action}..."
+                )
+            yield name
+
+    def inputs() -> Generator[tuple[str, np.ndarray | tuple[Path, Path]], None, None]:
+        """Start kinship before leading hits so pass-one stats are ready.
+
+        Cached reads occupy a worker slot just like a solve, bounding live
+        pairs even across a long run of hits.
+        """
+        pending = iter(ordered_names())
         for chr_name, K_loco in loco_iter:
             if loco.kinship_output_dir is not None:
                 _save_loco_kinship(
@@ -469,42 +592,57 @@ def _computed_eigen_pairs(
                 )
             if chr_name not in chromosomes:
                 continue
-            chr_idx += 1
-            if show_progress:
-                logger.info(
-                    f"LOCO: chromosome {chr_name} ({chr_idx}/{len(chromosomes)}), "
-                    f"{len(chromosomes[chr_name])} SNPs, eigendecomposing..."
-                )
-            yield (
-                chr_name,
-                _analysed_subset(K_loco, subset_rows, copy=workers > 1),
-            )
+            for name in pending:
+                if name in hits:
+                    yield name, hits[name]
+                else:
+                    if name != chr_name:
+                        raise RuntimeError(f"Missing LOCO matrix for chromosome {name}")
+                    yield name, _analysed_subset(K_loco, subset_rows, copy=workers > 1)
+                if name == chr_name:
+                    break
             del K_loco
+        for name in pending:
+            yield name, hits[name]
 
     with (
         OutputBatch() as outputs,
         closing(
-            solve_eigen_pairs(inputs(), decompose, workers=workers, n_threads=n_threads)
+            solve_eigen_pairs(
+                inputs(), load_or_solve, workers=workers, n_threads=n_threads
+            )
         ) as pairs,
     ):
         for chr_name, eigenvalues, U in pairs:
-            if cache_write is not None:
-                members[chr_name] = _write_loco_eigen(
+            if cache_write is not None and chr_name not in hits:
+                pair = _write_loco_eigen(
                     eigenvalues,
                     U,
                     chr_name,
                     generation=cache_write.generation,
                     legacy_text=loco.legacy_text,
                 )
+                if loco.cache_eigen:
+                    write_eigen_cache_manifest(
+                        cache_write.generation,
+                        cache_write.key,
+                        components=cache_write.components,
+                        members={chr_name: pair},
+                        chromosome=chr_name,
+                        sample_digest=cache_write.sample_digest,
+                    )
+                else:
+                    members[chr_name] = pair
             yield chr_name, eigenvalues, U
             del eigenvalues, U
 
-    if cache_write is not None:
+    if cache_write is not None and loco.write_eigen:
         write_eigen_cache_manifest(
             cache_write.generation,
             cache_write.key,
             components=cache_write.components,
             members=members,
+            sample_digest=cache_write.sample_digest,
         )
         logger.info(
             f"Wrote LOCO eigen cache manifest to {cache_write.generation.directory}"

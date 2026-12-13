@@ -32,6 +32,7 @@ from loguru import logger
 
 from jamma.genotype.dataset import GenotypeDataset
 from jamma.genotype.snp_filter import validate_snp_indices
+from jamma.genotype.snp_stats import SnpStats
 from jamma.lmm.assoc_output import AssocResult, IncrementalAssocWriter
 from jamma.lmm.association_plan import KinshipShape, plan_association
 from jamma.lmm.loco_config import DEFAULT_LOCO_CONFIG, LocoConfig, LocoRun
@@ -78,10 +79,9 @@ def run_lmm_loco(
     5. Run LMM association on that chromosome's SNPs
     6. Write results to shared output file
 
-    When ``eigen_dir`` points to a directory with a complete set of
-    per-chromosome eigen files (written by a previous run with
-    ``write_eigen=True``), kinship computation and eigendecomposition
-    are skipped entirely — eigen pairs are loaded from disk.
+    An ``eigen_dir`` alone enables read-only reuse. Set ``cache_eigen=True``
+    to also save missing requested pairs or ``False`` to bypass the cache.
+    Explicit ``write_eigen=True`` always rebuilds the complete cache.
 
     Args:
         dataset: The genotypes; for a PLINK prefix pass
@@ -105,6 +105,8 @@ def run_lmm_loco(
             samples have valid phenotypes. Invalid lmm_mode and write_eigen
             without eigen_dir are rejected earlier, when LmmConfig and
             LocoConfig are constructed.
+        OSError: If the cache filesystem lacks space for the requested
+            writes or an input or output operation fails.
     """
     samples = AnalysedPhenotype.from_inputs(phenotypes, covariates)
     validate_snp_indices(loco.snps_indices, dataset.n_variants)
@@ -113,6 +115,7 @@ def run_lmm_loco(
         dataset.n_variants,
         config=config,
         backend="loco",
+        stats_panel_size=None if loco.snps_indices is None else len(loco.snps_indices),
         largest_partition=dataset.largest_partition_size(
             None if loco.write_eigen else loco.snps_indices
         ),
@@ -138,6 +141,17 @@ def run_lmm_loco(
         execution,
     )
     return run_loco(run, output_path)
+
+
+def _stats_partition(columns: np.ndarray, stats: SnpStats, total: int) -> np.ndarray:
+    """Return local positions while SnpStats keeps the original dosage columns."""
+    if stats.n_snps == total:
+        return columns
+    panel = stats.global_indices
+    assert panel is not None
+    positions = np.searchsorted(panel, columns)
+    np.minimum(positions, len(panel) - 1, out=positions)
+    return positions[panel[positions] == columns]
 
 
 def run_loco(run: LocoRun, output_path: Path | None) -> LmmRunResult:
@@ -227,7 +241,10 @@ def run_loco(run: LocoRun, output_path: Path | None) -> LmmRunResult:
 
         stack.callback(source.pairs.close)
         for chr_name, eigenvalues_np, U in source.pairs:
-            chr_snp_indices = chromosomes[chr_name]
+            stats = source.snp_stats
+            chr_snp_indices = _stats_partition(
+                chromosomes[chr_name], stats, n_snps_total
+            )
             logger.debug(
                 f"  chr {chr_name}: numpy backend, {len(chr_snp_indices)} SNPs"
             )
@@ -246,7 +263,7 @@ def run_loco(run: LocoRun, output_path: Path | None) -> LmmRunResult:
                 run.samples,
                 EigenPairs(eigenvalues_np, U),
                 destination,
-                stats=source.snp_stats,
+                stats=stats,
             )
             total_processed += chr_result.timing.processed
             total_rotation_s += chr_result.timing.rotation_s

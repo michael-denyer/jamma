@@ -215,13 +215,14 @@ def read_array_artifact(
     check: Callable[[np.ndarray, Path], np.ndarray],
     mmap_mode: Literal["r", "c"] | None = None,
     allowed_root: Path | None = None,
+    write_sidecar: bool = True,
 ) -> np.ndarray:
     """Read one array from .npy, its .npy sidecar, or GEMMA text.
 
     A .npy path loads directly. A text path loads its sidecar when the sidecar
     is at least as new as the text and not corrupt, else parses the text and
-    writes the sidecar for next time, unless the text changed during the
-    parse. ``check`` runs on every branch before the array is returned or
+    writes the sidecar for next time unless ``write_sidecar`` is false or
+    the text changed during parsing. ``check`` runs before the array is returned or
     cached, so a sidecar never holds an array the caller would reject; it may
     return a promoted view of its input.
     ``mmap_mode`` applies to direct binary and sidecar loads. When
@@ -261,6 +262,8 @@ def read_array_artifact(
     if data.size == 0:
         raise ValueError(f"{what.capitalize()} file is empty: {path}")
     data = check(data, path)
+    if not write_sidecar:
+        return data
     if _effective_mtime_ns(path) == source_mtime_ns:
         if allowed_root is not None:
             require_path_within_root(npy_path, allowed_root, what=f"{what} cache")

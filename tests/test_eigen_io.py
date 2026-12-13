@@ -227,12 +227,14 @@ class TestRoundTripPrecision:
         real_read_eigenvalues = eigen_io._read_eigenvalues
 
         def blocked_member_read(
-            path: Path, *, allowed_root: Path | None = None
+            path: Path, *, allowed_root: Path | None = None, read_only: bool = False
         ) -> np.ndarray:
             if ".generation." in path.name:
                 reader_selected.set()
                 assert allow_member_read.wait(timeout=5)
-            return real_read_eigenvalues(path, allowed_root=allowed_root)
+            return real_read_eigenvalues(
+                path, allowed_root=allowed_root, read_only=read_only
+            )
 
         monkeypatch.setattr(eigen_io, "_read_eigenvalues", blocked_member_read)
         error: list[BaseException] = []

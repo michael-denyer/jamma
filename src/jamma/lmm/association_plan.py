@@ -96,7 +96,7 @@ class ExecutableAssociationPlan:
     ``reuse_kinship_stats`` keeps five vectors (mean, missing count, variance,
     INFO and global index) from kinship through genotype preparation.
     ``stats_panel_size`` narrows a separate streaming read when the reader
-    supports it. Materialized genotypes and LOCO still use all variants.
+    supports it. LOCO uses this width only when all eigenpairs hit.
     """
 
     summary: ExecutionPlan
@@ -153,9 +153,12 @@ class ExecutableAssociationPlan:
         A LOCO cache hit reads statistics before opening the first eigenpair.
         """
         chunks = self.conservative_chunks
+        scoped = self
         if eigen == "loco-cache":
+            if self.stats_panel_size is not None:
+                scoped = replace(self, n_snps_before_filter=self.stats_panel_size)
             kinship_gb = eigen_gb = 0.0
-            statistics_gb = self._statistics_scratch_gb()
+            statistics_gb = scoped._statistics_scratch_gb()
         else:
             kinship_gb = (
                 0.0 if self.kinship is None else self._kinship_phase_gb(self.kinship)
@@ -164,10 +167,10 @@ class ExecutableAssociationPlan:
             statistics_gb = 0.0
             if self.summary.mode != "loco" and not self.reuse_kinship_stats:
                 statistics_gb = self._statistics_phase_gb()
-        selection_gb = self._selection_phase_gb()
+        selection_gb = scoped._selection_phase_gb()
         association_gb = self._association_phase_gb() + array_gb(4, self._population())
         if self.summary.mode == "loco":
-            association_gb += self._statistics_vectors_gb()
+            association_gb += scoped._statistics_vectors_gb()
         if self.reuse_kinship_stats:
             retained_gb = array_gb(_STATS_VECTORS, self.n_snps_before_filter)
             kinship_gb += retained_gb

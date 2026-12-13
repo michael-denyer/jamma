@@ -207,6 +207,45 @@ def test_loco_with_info_tests_the_reference_snp_set(
     assert sorted(_tested(out / "assoc.assoc.txt")) == sorted(rs[keep])
 
 
+def test_incremental_cache_keeps_bgen_panel_info_and_file_order(
+    bgen_files: BgenFiles, pheno: Path, tmp_path: Path
+):
+    out = tmp_path / "out"
+    panel = tmp_path / "panel.txt"
+    columns = [0, 18, 19, 40, 58, 59]
+    panel.write_text("".join(f"rs{i}\n" for i in reversed(columns)))
+    args = [
+        "-lmm",
+        "1",
+        "-loco",
+        *_bgen_args(bgen_files, pheno),
+        "-info",
+        str(INFO),
+        "-outdir",
+        str(out),
+        "-snps",
+        str(panel),
+    ]
+    _invoke([*args, "--cache-eigen"])
+    result = out / "result.assoc.txt"
+    cold = result.read_bytes()
+    assert len(list(out.glob("*.eigenU.npy"))) == 2
+    warm = _invoke([*args, "--cache-eigen"])
+    assert "LOCO workers: 0 (cached eigenpairs)" in warm
+    assert result.read_bytes() == cold
+    reuse = _invoke([*args, "--eigen-dir", str(out)])
+    assert "LOCO workers: 0 (cached eigenpairs)" in reuse
+    assert result.read_bytes() == cold
+    bypass = _invoke([*args, "--eigen-dir", str(out), "--no-cache-eigen"])
+    assert bypass.count("eigendecomposing...") == 2
+    assert result.read_bytes() == cold
+    assert len(list(out.glob("*.eigenU.npy"))) == 2
+    keep = _reference_keep(bgen_files, _analysed_rows(), info_threshold=INFO)
+    expected = [f"rs{i}" for i in columns if keep[i]]
+    assert 0 < len(expected) < len(columns)
+    assert _tested(result) == expected
+
+
 def test_loco_kinship_uses_the_info_filter(
     bgen_files: BgenFiles, pheno: Path, tmp_path: Path
 ):

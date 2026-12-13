@@ -72,11 +72,11 @@ JAMMA's CLI is Click-based and mirrors GEMMA's flat flag interface. One of `-gk`
 or `-lmm` is required.
 
 `-gk` reads only the options its kinship computation uses. It accepts the
-`-lmm`-only options (`-k`, `-d`, `-u`, `--eigen-dir`, `-hwe`, `-lmin`, `-lmax`,
-`-snps`, `-widv`, `--backend`) the way GEMMA does: it neither validates their
-values nor opens the files they name, and it logs one warning naming each one
-given on the command line. `--no-telemetry` is not warned about, because `-gk`
-never emits telemetry.
+`-lmm`-only options (`-k`, `-d`, `-u`, `--eigen-dir`, `--cache-eigen`,
+`--no-cache-eigen`, `-hwe`, `-lmin`, `-lmax`, `-snps`, `-widv`, `--backend`).
+It skips validation and file access for those options and logs one warning
+listing the ones given on the command line. `-gk` never emits telemetry,
+so it accepts `--no-telemetry` silently.
 
 ### Input and mode selection
 
@@ -125,8 +125,15 @@ never emits telemetry.
 |---|---|---|---|
 | `-d` | path | — | Pre-computed eigenvalue file (`.eigenD.npy` or `.txt`) |
 | `-u` | path | — | Pre-computed eigenvector file (`.eigenU.npy` or `.txt`) |
-| `-eigen` | flag | off | Write eigendecomposition files alongside kinship output |
-| `--eigen-dir` | path | — | Directory for LOCO per-chromosome eigen cache. With `-lmm -loco`, reads cached files to skip re-computation. With `-eigen`, writes them here. Only valid with `-loco`. |
+| `-eigen` | flag | off | Write eigenpairs. LOCO rebuilds every chromosome even with `-snps`. |
+| `--cache-eigen` / `--no-cache-eigen` | flag | unset | Enable LOCO reuse and save missing requested pairs, or bypass the cache even with `--eigen-dir` set. |
+| `--eigen-dir` | path | — | Enables read-only LOCO reuse on its own. Either write flag uses this directory if given and `-outdir` otherwise. |
+
+Without these options, JAMMA runs LOCO without a cache. In Python, set
+`cache_eigen=True` to enable caching or `False` to bypass it. With the default
+of `None`, supplying `eigen_dir` allows reads only. An explicit `-eigen`
+(`write_eigen=True`) always rebuilds the full set, even with caching off.
+It is mutually exclusive with `--cache-eigen`.
 
 JAMMA writes ordinary eigenpairs as immutable generation files, for example
 `result.generation.<id>.eigenD.npy` and
@@ -149,20 +156,36 @@ with every member it names. JAMMA retains older generation files so readers that
 started before a replacement can finish. It does not currently remove those old
 generations automatically.
 
-> **Cache validation.** The eigen cache is keyed by a SHA-256 over its
-> determinants: the `.bim` is content-hashed, the `.bed` is fingerprinted by
-> size + modification time, plus the MAF and missingness thresholds, any
-> `-ksnps` restriction, the analysed-sample set, and the manifest
-> `schema_version` (bumping it invalidates all prior caches), stored in
-> `<prefix>.loco.cache_manifest.json`. The LOCO manifest also names every
-> chromosome member in one immutable generation, and becomes visible only after
-> that complete set has been written. The `.bed` is fingerprinted rather than
-> fully hashed to avoid re-reading large genotype files every run; regenerating
-> genotypes changes the `.bed` size or timestamp and invalidates the cache.
-> When any determinant changes the cache is recomputed rather than silently
-> reused. A cache written before the manifest existed has no key; it is
-> rejected and recomputed on every read run until regenerated with `-eigen`,
-> which writes a manifest.
+**LOCO cache validation.** For each requested chromosome, JAMMA first checks
+the full generation named by `<prefix>.loco.cache_manifest.json`, then the
+individual commit in `<prefix>.loco.chr<name>.cache_manifest.json`.
+`-eigen` publishes one manifest after all pairs are written. `--cache-eigen`
+atomically publishes each pair as soon as both files are complete. An
+interruption leaves earlier commits usable. A missing or truncated binary
+member invalidates only its chromosome. Uncommitted files are ignored.
+For legacy text pairs, JAMMA uses valid binary sidecars when available.
+Otherwise it reads the text in memory without creating scratch files or
+replacing sidecars, even with `--cache-eigen`.
+
+Before computing kinship, JAMMA checks the free space on the cache
+filesystem. `--cache-eigen` counts only missing requested pairs. A complete
+hit needs no new cache space. A LOCO `-eigen` rebuild counts every pair
+because previous generations stay in place. For `n` analysed samples,
+each new binary pair needs about `8 × n × (n + 1)` bytes plus headers
+and a manifest. The estimate includes text files alongside their binary
+sidecars with `--legacy-text` and all requested kinship matrices on the
+same filesystem. If the estimate exceeds free space, JAMMA stops and
+reports both sizes and the cache directory. This check does not reserve
+space against other writers.
+
+The cache key covers genotype identity, the analysed sample mask, MAF,
+missingness, INFO, the kinship SNP panel and the schema version. The
+association SNP list can change between runs. New manifests also check
+the analysed rows and ordered family and individual IDs. Older full
+manifests still use their original key and mask. PLINK identity uses a
+SHA-256 digest of the BIM and the BED name, size and modification time.
+If you replace BED content while preserving all three, rebuild the cache
+or choose a new prefix.
 
 ### Analysis modes
 

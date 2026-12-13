@@ -7,11 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `--cache-eigen` (`cache_eigen=True`) saves missing LOCO eigenpairs one
+  chromosome at a time. Later runs can reuse any compatible subset.
+  Use `--no-cache-eigen` (`cache_eigen=False`) to bypass a configured cache
+  without changing its contents.
+- LOCO cache writes check free space before computing kinship. A shortfall
+  reports the estimated bytes required and available. Cached chromosomes
+  need no additional space for reuse.
+
 ### Changed
 
 - Restricted LOCO scans build matrices only for chromosomes named by the
   association SNP list. The kinship panel stays genome-wide by default.
-  Saving kinship or writing an eigen cache still covers every chromosome.
+  Saving kinship or explicitly rebuilding with `-eigen` still covers every
+  chromosome. When all requested pairs are cached, the statistics pass
+  reads only the requested SNPs.
 
 ### Fixed
 

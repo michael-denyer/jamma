@@ -396,7 +396,8 @@ class PipelineRunner:
             else None,
             defer_sizing=self.config.check_memory and not self.config.loco,
             stats_panel_size=len(snps_indices)
-            if snps_indices is not None and dataset.guarantees_hard_calls
+            if snps_indices is not None
+            and (self.config.loco or dataset.guarantees_hard_calls)
             else None,
             include_hwe=self.config.hwe_threshold > 0,
             max_chunk_size=DEFAULT_LOCO_CONFIG.col_chunk_size

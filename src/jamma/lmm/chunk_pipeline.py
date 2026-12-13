@@ -109,7 +109,7 @@ def _overlapped_chunks(
     Args:
         engine: The chunk engine to pull from.
         executor: Single-worker executor that owns the background rotation.
-        rotation_s: Single-element accumulator for foreground rotation seconds.
+        rotation_s: Accumulates foreground preparation and wait time in seconds.
 
     Yields:
         Prepared chunks in source order, until the engine is exhausted.
@@ -162,9 +162,8 @@ def _drive_pipeline(
         progress_label: Progress-bar label.
 
     Returns:
-        Total rotation wall-time (seconds) measured around the prepare calls,
-        for the caller's timing breakdown. Compute and write time is
-        accumulated by the engine itself.
+        Foreground seconds spent preparing the first chunk and waiting for
+        subsequent chunks. Rotation that overlaps compute is excluded.
     """
     rotation_s = [0.0]
     with (

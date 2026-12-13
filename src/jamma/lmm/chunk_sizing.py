@@ -55,9 +55,9 @@ def chunk_budget_bytes(mem_budget_gb: float | None, *, available_bytes: int) -> 
 def _bytes_per_snp(n_samples: int, n_cvt: int, dispatch: DispatchPath) -> int:
     """Live float64 bytes one SNP occupies on *dispatch*'s buffers.
 
-    The floor of one row is ``utg_t`` itself, which a native path materialises
-    nothing beyond: ``jlinalg.dgemm(chunk, U, transa="T")`` writes it
-    C-contiguous, one column per SNP.
+    The native kernel uses one row of ``utg_t`` per SNP. Rotation writes
+    ``G.T @ U`` directly to that C-contiguous buffer. The memory preflight
+    accounts for the input dosage block separately.
     """
     return 8 * n_samples * max(1, dispatch.varying_rows(n_cvt))
 
@@ -167,8 +167,8 @@ class LmmChunkPlan:
         resulting chunks, and re-sizes against two live buffers only when the
         dispatch path supports pipelining (``dispatch.is_native``) and the
         single-buffer chunk count clears ``_MIN_PIPELINE_CHUNKS``. A
-        native run of at most ``_PIPELINE_CUT_MAX_SAMPLES`` samples that
-        the budget alone leaves below that threshold is cut to
+        native run with uncontrollable BLAS and at most ``_PIPELINE_CUT_MAX_SAMPLES``
+        samples that the budget leaves below that threshold is cut to
         ``_PIPELINE_TARGET_CHUNKS`` chunks, down to the ``_MIN_CHUNK`` floor, so
         a small input that fits in one chunk still overlaps rotation and
         compute. A caller-given ``max_chunk_size`` caps the final chunk size
@@ -177,11 +177,9 @@ class LmmChunkPlan:
 
         Args:
             n_samples: Number of samples.
-            n_filtered: Number of filtered SNPs. The preflight calls this with
-                the pre-filter SNP count (statistics/MAF/missingness filtering
-                has not run yet), which is conservative: it can only ever be
-                greater than or equal to the real filtered count, so the chunk
-                size it plans is never larger than what the engine will use.
+            n_filtered: Number of SNPs. The preflight uses the count before
+                filtering. Once the retained count is known, ``narrow`` can
+                only keep or reduce the planned width and buffer count.
             n_cvt: Number of covariates.
             dispatch: The run's active kernel path.
             budget_bytes: Per-chunk memory budget from

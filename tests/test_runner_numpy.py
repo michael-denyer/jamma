@@ -24,7 +24,7 @@ from jamma.validation import (
     compare_assoc_results,
     load_gemma_assoc,
 )
-from tests.builders import read_plink_genotypes
+from tests.builders import make_runner_synthetic_data, read_plink_genotypes
 from tests.fixture_paths import (
     MOUSE,
     NUMPY_GEMMA_TOLERANCES,
@@ -433,14 +433,53 @@ def test_imputation_applies_on_missing_data():
         assert np.isfinite(r.beta), f"beta is not finite: {r.beta}"
 
 
+@pytest.mark.tier0
+@pytest.mark.parametrize("use_c", [pytest.param(True, marks=requires_c), False])
+@pytest.mark.parametrize("layout", ["column-major", "strided"])
+def test_readonly_wald_matches_row_major_after_filtering(layout, use_c, request):
+    """Split the row-major reference at the filtered SNP to avoid a sparse gather."""
+    if not use_c:
+        request.getfixturevalue("no_c_kernels")
+    G, y, K, info = make_runner_synthetic_data(n_samples=80, n_snps=24)
+    filtered_index = 17
+    G[:, filtered_index] = 0
+    G[[2, 3, 5], [0, 12, 23]] = np.nan
+    values, vectors = np.linalg.eigh(K)
+
+    def run(genotypes, width):
+        return run_lmm_association_numpy(
+            genotypes=genotypes,
+            phenotypes=y,
+            kinship=None,
+            snp_info=info,
+            eigenvalues=values,
+            eigenvectors=vectors,
+            max_chunk_size=width,
+            config=LmmConfig(show_progress=False),
+        )
+
+    expected = run(G.copy(order="C"), filtered_index)
+    if layout == "strided":
+        backing = np.full((160, 48), -1, dtype=np.float32)
+        source = backing[1::2, ::2]
+        source[:] = G
+    else:
+        source = backing = np.asfortranarray(G, dtype=np.float32)
+    original = backing.copy()
+    source.flags.writeable = False
+    actual = run(source, 11)
+    assert [row.rs for row in actual.associations] == [
+        snp["rs"] for i, snp in enumerate(info) if i != filtered_index
+    ]
+    assert compare_assoc_results(actual.associations, expected.associations).passed
+    assert actual.pve == expected.pve
+    assert actual.pve_se == expected.pve_se
+    np.testing.assert_array_equal(backing, original)
+
+
 @pytest.mark.tier1
 def test_inplace_imputation_does_not_corrupt_source():
-    """In-place mean imputation on chunk must not mutate the source genotypes array.
-
-    The batch runners slice genotypes with fancy indexing (integer array),
-    which guarantees a copy.  This test documents that invariant so a future
-    refactor to contiguous slicing doesn't silently corrupt subsequent chunks.
-    """
+    """In-place mean imputation must leave the source genotypes untouched."""
     rng = np.random.default_rng(99)
     n_samples, n_snps = 80, 30
 

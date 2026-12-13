@@ -6,9 +6,7 @@ streaming mechanics (SC-03), and chunking edge cases (SC-04).
 
 from __future__ import annotations
 
-import ast
 import os
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -34,73 +32,6 @@ from tests.support import requires_c
 _SANITIZER_BUILD = bool(os.environ.get("JAMMA_SANITIZE", "").strip())
 _FP_PARITY_RTOL_MODE1 = 1e-8 if _SANITIZER_BUILD else 1e-12
 _FP_PARITY_RTOL_MODE4 = 1e-8 if _SANITIZER_BUILD else 1e-10
-
-
-@pytest.mark.tier0
-def test_shared_lmm_chunk_runner_avoids_transposed_u_copy_in_jlinalg_dgemm():
-    """Hot path must use transa='T', not pass a transposed array into dgemm.
-
-    jlinalg's C binding copies non-contiguous inputs to C-contiguous buffers.
-    Passing U.T would therefore materialize an O(n^2) copy of the eigenvector
-    matrix inside the shared LMM chunk loop used by batch, streaming, and LOCO.
-
-    Structural (AST) guard, kept at tier0 per TESTING.md §2.4: it pins a
-    performance invariant that no behavior test can catch, because a
-    transposed copy changes speed, not results.
-
-    The rule is about the shape of the call, not about what the operands are
-    called. An earlier version only recognised the rotation when its second
-    argument was a bare name, and only rejected a transpose when the array was
-    named U, so moving either into an attribute would have quietly disarmed it.
-    """
-    source = (
-        Path(__file__).parent.parent / "src" / "jamma" / "lmm" / "chunk_runner_numpy.py"
-    ).read_text()
-    tree = ast.parse(source)
-
-    saw_rotation = False
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call):
-            continue
-
-        func = node.func
-        is_dgemm = (
-            isinstance(func, ast.Attribute)
-            and isinstance(func.value, ast.Name)
-            and func.value.id == "jlinalg"
-            and func.attr == "dgemm"
-        )
-        if is_dgemm and node.args:
-            assert not (
-                isinstance(node.args[0], ast.Attribute) and node.args[0].attr == "T"
-            ), (
-                "chunk runner must not pass a transposed array into jlinalg.dgemm; "
-                "use transa='T' so the C binding transposes in place"
-            )
-            if any(
-                kw.arg == "transa"
-                and isinstance(kw.value, ast.Constant)
-                and kw.value.value == "T"
-                for kw in node.keywords
-            ):
-                saw_rotation = True
-
-        if (
-            isinstance(func, ast.Attribute)
-            and isinstance(func.value, ast.Name)
-            and func.value.id == "np"
-            and func.attr == "ascontiguousarray"
-            and len(node.args) == 1
-            and isinstance(node.args[0], ast.Attribute)
-            and node.args[0].attr == "T"
-            and isinstance(node.args[0].value, ast.Name)
-            and node.args[0].value.id == "UtG"
-        ):
-            pytest.fail(
-                "streaming runner must not materialize np.ascontiguousarray(UtG.T)"
-            )
-
-    assert saw_rotation, "no jlinalg.dgemm(..., transa='T') rotation found"
 
 
 @pytest.mark.tier0

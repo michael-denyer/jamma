@@ -878,7 +878,7 @@ Each `-lmm` run appends one JSON line to `~/.jamma/benchmarks.jsonl` with these 
 | `kinship_s` | Kinship computation time in seconds (optional) |
 | `lmm_s` | LMM computation time in seconds (optional) |
 | `total_s` | Total pipeline time in seconds (optional) |
-| `rotation_s` | Rotation time in seconds (optional) |
+| `rotation_s` | Foreground chunk preparation and wait time in seconds, including reads and imputation and excluding work overlapped with compute (optional) |
 
 Additional optional fields may be present depending on configuration: `n_chunks`,
 `eigendecomp_s`, `peak_memory_gb`, `cpu_model`, `blas_backend`, `blas_threads`,

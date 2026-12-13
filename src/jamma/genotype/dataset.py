@@ -17,11 +17,12 @@ from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
 from types import MappingProxyType
-from typing import Protocol, final
+from typing import Literal, Protocol, final
 
 import numpy as np
 from bed_reader import open_bed
 
+from jamma import jlinalg
 from jamma.core.memory import array_gb
 from jamma.core.progress import progress_iterator
 from jamma.core.threading import get_physical_core_count
@@ -310,8 +311,28 @@ class _GenotypeReader(Protocol):
         ...
 
 
+def dosage_order() -> Literal["K", "C"]:
+    """Keep the source layout only for the tested native rotation backends.
+
+    OpenBLAS can round G.T @ U differently for a transpose view and a
+    transpose flag, even with identical inputs. Preserve row-major dosages
+    there and on the NumPy fallback. Choose the order before widening so
+    the compatibility path also needs only one float64 block.
+    """
+    if jlinalg.blas_has_dgemm and jlinalg.blas_backend in (
+        "Accelerate-ILP64",
+        "MKL-ILP64",
+    ):
+        return "K"
+    return "C"
+
+
 class _MatrixReader:
-    """An in-memory HARD_CALLS matrix behind the ``_GenotypeReader`` strategy."""
+    """Read in-memory hard calls into blocks that imputation can safely mutate.
+
+    Copy a consecutive slice directly to float64. For sparse columns,
+    advanced indexing already makes a private copy, which may need widening.
+    """
 
     def __init__(self, genotypes: np.ndarray) -> None:
         self._genotypes = genotypes
@@ -324,13 +345,24 @@ class _MatrixReader:
         stats_only: bool,
         info_rows: np.ndarray | None = None,
     ) -> Iterator[np.ndarray]:
+        order = dosage_order()
         for start in range(0, len(columns), block_size):
             selected = columns[start : start + block_size]
             if stats_only:
                 yield self._genotypes[:, selected]
-            else:
+                continue
+
+            first, last = int(selected[0]), int(selected[-1])
+            if last - first + 1 == len(selected):
                 yield np.array(
-                    self._genotypes[:, selected], dtype=np.float64, order="C"
+                    self._genotypes[:, first : last + 1],
+                    dtype=np.float64,
+                    copy=True,
+                    order=order,
+                )
+            else:
+                yield np.asarray(
+                    self._genotypes[:, selected], dtype=np.float64, order=order
                 )
 
     def fingerprint(self) -> dict[str, str]:

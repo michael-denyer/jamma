@@ -50,7 +50,8 @@ class PipelineTiming:
         load_s: Total data loading time through kinship (seconds).
         lmm_s: LMM association runtime (seconds).
         total_s: Total pipeline wall time (seconds).
-        rotation_s: UT@G rotation time from the runner (seconds).
+        rotation_s: Foreground chunk preparation and wait time (seconds).
+            Includes reads and imputation, excludes work hidden by overlap.
     """
 
     kinship_s: float = 0.0
@@ -507,9 +508,9 @@ class PhenotypeResult:
     """Association outcome and run metadata for one phenotype column.
 
     ``timing`` contains this phenotype's compute and result-write work. Shared
-    genotype rotation time is divided evenly among the phenotypes in its
+    chunk preparation and wait time is divided evenly among the phenotypes in its
     bounded group, so summing every record matches
-    ``PipelineResult.timing.rotation_s`` without counting the rotation twice.
+    ``PipelineResult.timing.rotation_s`` without counting shared work twice.
     """
 
     column: int

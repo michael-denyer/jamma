@@ -507,7 +507,7 @@ their BLAS scopes could not interleave:
 | 6 | 1.409s | 1.864s | +32.3% |
 
 The barrier was replaced on 2026-09-10 by one BLAS scope entered on the
-consumer thread for the whole eigen stream. Workers never change limits and
+consumer thread for the whole eigen stream. Workers leave shared limits alone and
 association's scope nests inside the eigen scope, so the race cannot occur
 and the solves overlap association again. Same machine, same ABBA protocol,
 PR 361's head against the replacement:
@@ -519,11 +519,12 @@ PR 361's head against the replacement:
 
 Every association output was byte-identical across all sixteen runs. On
 Accelerate `blas_threads` is a no-op, so neither fix changes thread counts
-here; the difference is the barrier alone. On MKL and OpenBLAS, solves still
-in flight while association runs inherit its rotation limit, which is
-oversubscription rather than a stale restore; `JAMMA_BLAS_THREADS=cores/W`
-bounds it. These timings do not predict Linux MKL/OpenBLAS performance or
-large-sample memory use.
+here. The difference is the barrier alone. Solves that share a process-wide
+pool with association can inherit its rotation limit. With thread-local MKL
+controls each solve has its own limit. Account for the number of concurrent
+solves when setting [`JAMMA_BLAS_THREADS`](CONFIGURATION.md).
+These timings do not predict Linux MKL/OpenBLAS performance or large-sample
+memory use.
 
 ## v4.2.0 — 125k Scale (most recent full-scale benchmark)
 

@@ -613,8 +613,9 @@ def _computed_eigen_pairs(
 
     Concurrent workers receive owned copies of the stream's reusable buffer
     and pairs come out in chromosome order with at most ``workers`` solves in
-    flight. ``solve_eigen_pairs`` owns scheduling, the one BLAS scope every
-    solve runs under, and worker cleanup.
+    flight. ``solve_eigen_pairs`` owns scheduling, the process-wide BLAS
+    scope, and worker cleanup. Where MKL limits are per-thread, each solve
+    sets its own.
 
     Incremental writes commit one chromosome at a time. A full rewrite
     commits only after the consumer drains every chromosome.

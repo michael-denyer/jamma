@@ -18,7 +18,11 @@ from jamma.lmm.dispatch import DispatchPath
 from jamma.lmm.prepare_common import NullFit, RotatedBasis
 from jamma.lmm.schema import LmmConfig
 from jamma.lmm.workspace import WorkspaceSpec
-from tests.fakes.blas import fake_blas_controller
+from tests.fakes.blas import (
+    fake_blas_controller,
+    install_blas_pools,
+    observe_rotation_limits,
+)
 from tests.support import requires_c
 
 pytestmark = pytest.mark.tier0
@@ -279,3 +283,19 @@ def test_pipeline_with_progress_bar_computes_every_chunk_without_overflow() -> N
     )
 
     assert engine.computed == list(range(n_chunks))
+
+
+@pytest.mark.parametrize("local", [True, False], ids=["local-mkl", "global-mkl"])
+def test_background_rotation_sees_rotation_limit(
+    monkeypatch: pytest.MonkeyPatch, local: bool
+) -> None:
+    """Per-thread MKL limits reach the executor without resetting shared pools."""
+    mkl, shared = install_blas_pools(monkeypatch, local=local)
+    caller = threading.get_ident()
+
+    def limits():
+        return mkl.info()["num_threads"], shared.info()["num_threads"]
+
+    assert observe_rotation_limits(limits, 2) == [(2, 2)] * 4
+    assert shared.changes == [(caller, 2), (caller, 8)]
+    assert set(dict(mkl.changes).values()) == {8}

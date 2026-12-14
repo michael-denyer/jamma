@@ -60,6 +60,16 @@ via `threadpoolctl` and does not affect OpenMP threads. On macOS with Apple Acce
 `JAMMA_BLAS_THREADS` has no effect — Accelerate provides no public thread-count API.
 The C extension still uses every physical core for its OpenMP threads.
 
+When `threadpoolctl` uses thread-local MKL limits, JAMMA sets the limit on
+the thread that calls LAPACK. This includes the progress bar's background
+thread and each LOCO solver. The limit applies to each solve separately.
+For example, two simultaneous solves with `JAMMA_BLAS_THREADS=8` can use
+16 threads between them. MKL can use fewer threads for parts of a solve.
+Pipelined association rotates the next chunk on a background thread while
+the C extension computes the current one. That thread applies the
+rotation's planned share of the cores the same way, rather than MKL's
+default.
+
 **Rerun reproducibility with MKL:** by default MKL's eigensolver returns
 different last bits for one kinship matrix at different memory addresses, so two
 runs on the same input can differ at rounding level. For bit-identical reruns,

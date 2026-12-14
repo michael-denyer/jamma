@@ -15,11 +15,11 @@ from __future__ import annotations
 import functools
 import os
 from collections.abc import Generator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 
 import psutil
 from loguru import logger
-from threadpoolctl import threadpool_info, threadpool_limits
+from threadpoolctl import ThreadpoolController, threadpool_info, threadpool_limits
 
 from jamma.core.constants import Env
 
@@ -199,6 +199,26 @@ def blas_threads(n_threads: int | None = None) -> Generator[None, None, None]:
         return
 
     with threadpool_limits(limits=n_threads, user_api="blas"):
+        yield
+
+
+@contextmanager
+def local_mkl_threads(n_threads: int) -> Generator[None, None, None]:
+    """Apply thread-local MKL limits on the thread that calls BLAS or LAPACK.
+
+    The caller owns all process-wide controls. Worker threads do not inherit
+    the local setter used by newer threadpoolctl versions. Select only those
+    MKL controllers so that a worker never restores a shared pool over work
+    running on the caller's thread. Does nothing unless threadpoolctl names
+    ``MKL_Set_Num_Threads_Local`` for every loaded MKL, since its older
+    process-wide setter already reaches every thread.
+    """
+    mkl = ThreadpoolController().select(internal_api="mkl")
+    uses_thread_local_mkl = bool(mkl.lib_controllers) and all(
+        "MKL_Set_Num_Threads_Local" in getattr(lib, "check_symbols", ())
+        for lib in mkl.lib_controllers
+    )
+    with mkl.limit(limits=n_threads) if uses_thread_local_mkl else nullcontext():
         yield
 
 

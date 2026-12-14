@@ -16,7 +16,11 @@ from loguru import logger
 
 from jamma.core.progress import progress_iterator
 from jamma.core.thread_pool import JoiningThreadPoolExecutor
-from jamma.core.threading import blas_threads, get_physical_core_count
+from jamma.core.threading import (
+    blas_threads,
+    get_physical_core_count,
+    local_mkl_threads,
+)
 from jamma.estimates import estimate_lmm_seconds
 
 if TYPE_CHECKING:
@@ -51,9 +55,10 @@ def compute_pipeline_core_split(n_samples: int, total_cores: int) -> tuple[int, 
 class ThreadPlan(NamedTuple):
     """Fixed rotation and compute budgets for one association run.
 
-    ``rotation`` is a process-wide BLAS limit. ``omp`` is the active compute
-    count and may not exceed the native workspace capacity priced by the
-    association plan.
+    ``rotation`` is the rotation's BLAS limit. The caller holds it for the
+    whole drive, and the background rotation thread also sets it where MKL
+    limits are per-thread. ``omp`` is the active compute count and may not
+    exceed the native workspace capacity priced by the association plan.
     """
 
     rotation: int
@@ -99,6 +104,7 @@ def _overlapped_chunks(
     engine: _ChunkEngine,
     executor: JoiningThreadPoolExecutor,
     rotation_s: list[float],
+    rotation_threads: int,
 ) -> Iterator[_PreparedLmmChunk]:
     """Yield each prepared chunk while the next one rotates in the background.
 
@@ -110,6 +116,8 @@ def _overlapped_chunks(
         engine: The chunk engine to pull from.
         executor: Single-worker executor that owns the background rotation.
         rotation_s: Accumulates foreground preparation and wait time in seconds.
+        rotation_threads: Limit the executor sets where MKL limits are
+            per-thread and so not inherited from the caller.
 
     Yields:
         Prepared chunks in source order, until the engine is exhausted.
@@ -123,9 +131,13 @@ def _overlapped_chunks(
         rotation_s[0] += time.perf_counter() - t
         return prepared
 
+    def prepare_in_background() -> _PreparedLmmChunk | None:
+        with local_mkl_threads(rotation_threads):
+            return engine.prepare()
+
     current = awaited(engine.prepare)
     while current is not None:
-        future = executor.submit(engine.prepare)
+        future = executor.submit(prepare_in_background)
         yield current
         current = awaited(future.result)
 
@@ -155,7 +167,8 @@ def _drive_pipeline(
     Args:
         engine: The chunk engine to drive.
         n_chunks: Expected chunk count (progress total).
-        rotation_threads: Process-wide BLAS limit held for the whole drive.
+        rotation_threads: Rotation BLAS limit the caller holds for the whole
+            drive. The executor also sets it where MKL limits are per-thread.
         n_samples: Sample count (ETA estimate).
         n_filtered: Filtered SNP count (ETA estimate).
         show_progress: Whether to render a progress bar.
@@ -171,7 +184,7 @@ def _drive_pipeline(
         JoiningThreadPoolExecutor(max_workers=1) as executor,
     ):
         chunks: Iterator[_PreparedLmmChunk] = _overlapped_chunks(
-            engine, executor, rotation_s
+            engine, executor, rotation_s, rotation_threads
         )
         if show_progress and n_chunks > 1:
             chunks = progress_iterator(

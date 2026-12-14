@@ -47,7 +47,6 @@ run pair otherdig+whole | NW=1 NChr=1 FullWriters={} OtherKey={} OtherDig={1} Wh
 # (eigen_cache.py:284-285); without a further power cut the reader still
 # recomputes, after one it raises (LocoFallsBack fails).
 run pair legacy+tear | NW=1 NChr=1 FullWriters={} OtherKey={} OtherDig={} Whole=FALSE Legacy=TRUE SideFail=FALSE Kill=FALSE PowerLoss=FALSE Prior="torn"
-run cex legacy+tear+power | NW=1 NChr=1 FullWriters={} OtherKey={} OtherDig={} Whole=FALSE Legacy=TRUE SideFail=FALSE Kill=FALSE PowerLoss=TRUE Prior="torn"
 # One run per reach check, with only the options its state needs.
 run reach-postcrash | NW=1 NChr=1 FullWriters={} OtherKey={} OtherDig={} Whole=FALSE Legacy=FALSE SideFail=FALSE Kill=FALSE PowerLoss=TRUE Prior="none"
 run reach-tornmember | NW=1 NChr=1 FullWriters={} OtherKey={} OtherDig={} Whole=FALSE Legacy=FALSE SideFail=FALSE Kill=FALSE PowerLoss=TRUE Prior="none"

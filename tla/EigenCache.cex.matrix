@@ -1,0 +1,7 @@
+# Counterexample rows: each must fail, with the invariant
+# scripts/check_formal_models.py pins. They sit apart from
+# EigenCache.matrix so its runs still get the every-action-fired check.
+# The comment above run pair legacy+tear there explains this one.
+spec EigenCache.tla
+check INVARIANTS TypeOK AcceptedSound CommittedComplete ManifestWhole ManifestCoherent LocoFallsBack
+run cex legacy+tear+power | NW=1 NChr=1 FullWriters={} OtherKey={} OtherDig={} Whole=FALSE Legacy=TRUE SideFail=FALSE Kill=FALSE PowerLoss=TRUE Prior="torn"

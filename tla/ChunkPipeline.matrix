@@ -17,6 +17,4 @@ run slots=2 items=5 failure=none workers=1 | Slots=2 Items=5 FailAt={} ComputeFa
 run slots=2 items=5 failure=prepare-all workers=1 | Slots=2 Items=5 FailAt={1,2,3,4,5} ComputeFailAt={} InterruptJoin=FALSE
 run slots=2 items=5 failure=compute-all workers=1 | Slots=2 Items=5 FailAt={} ComputeFailAt={1,2,3,4,5} InterruptJoin=FALSE
 run slots=2 items=5 failure=both-all workers=1 | Slots=2 Items=5 FailAt={1,2,3,4,5} ComputeFailAt={1,2,3,4,5} InterruptJoin=FALSE
-# Expected failing boundary: policy prohibits this pipeline configuration.
-run slots=1 items=3 unsafe-boundary workers=1 | Slots=1 Items=3 FailAt={} ComputeFailAt={} InterruptJoin=FALSE
 run slots=2 items=3 interrupted-join workers=1 | Slots=2 Items=3 FailAt={} ComputeFailAt={1} InterruptJoin=TRUE

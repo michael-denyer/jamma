@@ -191,6 +191,7 @@ computation.
 | `kinship-digest.yml` | dispatch only | Builds a base ref and HEAD, runs `scripts/kinship_digest.py --out` on each, diffs with `--diff`. `fingerprint.yml` does not path-match `src/jamma/kinship/stream.py` or `src/jamma/kinship/loco.py`, so this is the only bit-exactness check a kinship or eigendecomposition change gets. Never a required check |
 | `sanitizers.yml` | Wednesday cron + dispatch | Broad forced-fallback suite plus focused native LMM/jlinalg, workspace, grouped-phenotype, and LOCO coverage under ASAN/UBSAN; both run serially |
 | `flaky-detect.yml` | Sunday 06:00 UTC + dispatch | `pytest` under five distinct `--randomly-seed` values, opens an issue on disagreement |
+| `formal.yml` | push/PR touching `tla/`, `lean/`, the checker or the workflow, + dispatch | `scripts/check_formal_models.py --tla` on everystate and `--lean`; see [§4.4](#44-rechecking) |
 
 CI overrides `addopts` via `-o 'addopts='` so markers and parallelism are
 controlled per-job, independent of the local default.
@@ -878,7 +879,18 @@ numerical tests remain necessary.
 
 ### 4.4 Rechecking
 
-No CI job runs the models. The helper scripts belong to the `formal-verify`
+The `formal.yml` workflow reruns every model on a push or pull request that
+changes `tla/`, `lean/`, the checker or the workflow. Its `tla` job runs on
+everystate with no JDK, and its `lean` job builds the Lean models. Both run
+`scripts/check_formal_models.py` (`--tla` or `--lean`), which runs the commands
+below. Every `<Spec>.matrix` must pass in full, and every mutation must be
+detected. The rows that fail on purpose live in `ChunkPipeline.cex.matrix`,
+`EigenCache.cex.matrix` and `OutputBatch.cex.matrix`, and the checker's
+`EXPECTED_FAILURES` pins each one to the invariant it violates. They sit apart
+because tlc.py skips its every-action-fired check for a spec with a failing
+run. Set `FORMAL_VERIFY_DIR` to the skill directory to run it locally.
+
+The helper scripts belong to the `formal-verify`
 skill of [agent-formal-verify](https://github.com/michael-denyer/agent-formal-verify);
 `<skill-dir>` stands for the directory of that installed skill. Run from the
 repository root. The TLA+ models run on
@@ -894,6 +906,9 @@ for name in ChunkPipeline JoiningThreadPool LocoWorkers MatrixWriter SpawnPool T
   TLC_ENGINE=everystate bash <skill-dir>/scripts/tlc-matrix.sh "$PWD/tla/$name.matrix"
   TLC_ENGINE=everystate python3 <skill-dir>/scripts/mutate.py "$PWD/tla/$name.mutations"
 done
+for name in ChunkPipeline EigenCache OutputBatch; do
+  TLC_ENGINE=everystate bash <skill-dir>/scripts/tlc-matrix.sh "$PWD/tla/$name.cex.matrix"
+done
 bash <skill-dir>/scripts/lean-check.sh "$PWD/lean"
 for name in ChunkSlots MatrixBlocks TempNames; do
   python3 <skill-dir>/scripts/mutate.py "$PWD/lean/Model/$name.mutations"
@@ -907,17 +922,19 @@ mutation detected. everystate appends its version, such as
 
 | Command | Last line |
 | --- | --- |
-| `tlc-matrix.sh` on `ChunkPipeline.matrix` | `SUMMARY 17 of 18 runs passed, 1158 distinct states in total`; the failing run is the one-buffer run, so the command exits 1 |
+| `tlc-matrix.sh` on `ChunkPipeline.matrix` | `SUMMARY 17 of 17 runs passed, 1158 distinct states in total` |
 | `tlc-matrix.sh` on `JoiningThreadPool.matrix` | `SUMMARY 36 of 36 runs passed, 712608 distinct states in total` |
 | `tlc-matrix.sh` on `LocoWorkers.matrix` | `SUMMARY 15 of 15 runs passed, 21210 distinct states in total` |
 | `tlc-matrix.sh` on `MatrixWriter.matrix` | `SUMMARY 57 of 57 runs passed, 53473 distinct states in total` |
 | `tlc-matrix.sh` on `SpawnPool.matrix` | `SUMMARY 12 of 12 runs passed, 59367 distinct states in total` |
 | `tlc-matrix.sh` on `TimedProgress.matrix` | `SUMMARY 8 of 8 runs passed, 288 distinct states in total` |
-| `tlc-matrix.sh` on `OutputBatch.matrix` | `SUMMARY 49 of 56 runs passed, 8 of 8 reach checks passed, 179061 distinct states in total`; the 7 failing runs are the `cex-` runs, so the command exits 1 |
-| `tlc-matrix.sh` on `EigenCache.matrix` | `SUMMARY 45 of 46 runs passed, 10 of 10 reach checks passed, 139546 distinct states in total`; the failing run is `cex legacy+tear+power`, so the command exits 1 |
+| `tlc-matrix.sh` on `OutputBatch.matrix` | `SUMMARY 49 of 49 runs passed, 8 of 8 reach checks passed, 179061 distinct states in total` |
+| `tlc-matrix.sh` on `EigenCache.matrix` | `SUMMARY 45 of 45 runs passed, 10 of 10 reach checks passed, 139546 distinct states in total` |
+| `tlc-matrix.sh` on `ChunkPipeline.cex.matrix` | `SUMMARY 0 of 1 runs passed, 0 distinct states in total`; the one-buffer run fails `Ownership`, so the command exits 1 |
+| `tlc-matrix.sh` on `EigenCache.cex.matrix` | `SUMMARY 0 of 1 runs passed, 0 distinct states in total`; `cex legacy+tear+power` fails `LocoFallsBack`, so the command exits 1 |
+| `tlc-matrix.sh` on `OutputBatch.cex.matrix` | `SUMMARY 0 of 7 runs passed, 0 distinct states in total`; the 7 `cex-` runs fail, so the command exits 1 |
 | `lean-check.sh` on `lean` | `PASS <path>/lean: 255 declarations checked, no unfinished proof (sorry), no added axiom, kernel replay passed, 17 witnesses checked, 0 absent, 0 unavailable, 4 properties without hypotheses` |
 
-To run only the two-buffer chunk runs, which all pass, add the label filter
-`slots=2` after the matrix path. everystate keeps its state in memory; with
+everystate keeps its state in memory; with
 Java TLC, give concurrent runs separate temporary directories with
 `JAVA_TOOL_OPTIONS=-Djava.io.tmpdir=<directory>`.

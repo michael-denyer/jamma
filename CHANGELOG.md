@@ -53,6 +53,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - MKL eigensolves now honor `JAMMA_BLAS_THREADS` when a progress bar or
   LOCO worker runs LAPACK on a separate thread. With thread-local MKL
   controls, those solves previously used MKL's default thread count.
+- Pipelined association on MKL now limits its background rotation thread to
+  the planned rotation share of the cores. With thread-local MKL controls,
+  rotation previously used MKL's default thread count while compute ran
+  beside it.
 - Python SNP restrictions now reject Boolean masks and fractional positions
   before lookup. LOCO ignores cache entries whose kinship panel could have
   been confused with a mask in earlier versions.

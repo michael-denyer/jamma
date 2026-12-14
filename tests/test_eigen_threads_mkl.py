@@ -12,6 +12,7 @@ from threadpoolctl import ThreadpoolController
 
 from jamma import jlinalg
 from jamma.core.threading import local_mkl_threads
+from jamma.lmm import chunk_pipeline
 from jamma.lmm.eigen import eigendecompose_kinship_in_scope
 from jamma.lmm.eigen_plan import EigenDriver, EigenDriverPlan, factored_peak_gb
 from jamma.lmm.loco_workers import solve_eigen_pairs
@@ -99,4 +100,47 @@ def test_factored_loco_worker_limits_native_mkl(monkeypatch):
     pairs = list(solve_eigen_pairs(inputs, solve, workers=2, n_threads=1))
     assert len(pairs) == 2
     assert observed == [{1}, {1}]
+    assert _mkl_limits() == before
+
+
+class _LimitReadingEngine:
+    """Yield ``n`` chunks, recording the thread and MKL limit each prepare sees."""
+
+    def __init__(self, n: int):
+        self._remaining = n
+        self.seen: list[tuple[int, set[int]]] = []
+
+    def prepare(self):
+        self.seen.append((threading.get_ident(), _mkl_limits()))
+        if not self._remaining:
+            return None
+        self._remaining -= 1
+        return self._remaining
+
+    def compute_and_write(self, chunk: int) -> None:
+        pass
+
+
+@_requires_mkl
+def test_background_rotation_limits_native_mkl():
+    """Read the real MKL limit on the executor that rotates the next chunk."""
+    assert min(_limits_on_fresh_thread()) > 1
+    caller = threading.get_ident()
+    engine = _LimitReadingEngine(3)
+    before = _mkl_limits()
+
+    chunk_pipeline._drive_pipeline(
+        engine,  # ty: ignore[invalid-argument-type]
+        n_chunks=3,
+        rotation_threads=1,
+        n_samples=4,
+        n_filtered=3,
+        show_progress=False,
+        progress_label="test",
+    )
+
+    threads = [ident for ident, _ in engine.seen]
+    assert threads[0] == caller
+    assert caller not in threads[1:]
+    assert [limits for _, limits in engine.seen] == [{1}] * 4
     assert _mkl_limits() == before

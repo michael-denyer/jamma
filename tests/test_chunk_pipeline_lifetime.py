@@ -6,7 +6,9 @@ import threading
 
 import numpy as np
 import pytest
+from threadpoolctl import ThreadpoolController
 
+from jamma.core import threading as core_threading
 from jamma.lmm import chunk_pipeline, chunk_runner_numpy
 from jamma.lmm.chunk_kernel import RunInvariants, make_kernel
 from jamma.lmm.chunk_runner_numpy import (
@@ -18,7 +20,7 @@ from jamma.lmm.dispatch import DispatchPath
 from jamma.lmm.prepare_common import NullFit, RotatedBasis
 from jamma.lmm.schema import LmmConfig
 from jamma.lmm.workspace import WorkspaceSpec
-from tests.fakes.blas import fake_blas_controller
+from tests.fakes.blas import FakeBlasPool, fake_blas_controller
 from tests.support import requires_c
 
 pytestmark = pytest.mark.tier0
@@ -279,3 +281,57 @@ def test_pipeline_with_progress_bar_computes_every_chunk_without_overflow() -> N
     )
 
     assert engine.computed == list(range(n_chunks))
+
+
+class _LimitReadingEngine:
+    """Yield ``n`` chunks, recording the thread and limits each prepare sees."""
+
+    def __init__(self, n: int, mkl: FakeBlasPool, shared: FakeBlasPool):
+        self._remaining = n
+        self._pools = (mkl, shared)
+        self.seen: list[tuple[int, int, int]] = []
+
+    def prepare(self):
+        limits = (pool.info()["num_threads"] for pool in self._pools)
+        self.seen.append((threading.get_ident(), *limits))
+        if not self._remaining:
+            return None
+        self._remaining -= 1
+        return self._remaining
+
+    def compute_and_write(self, chunk: int) -> None:
+        pass
+
+
+@pytest.mark.parametrize("local", [True, False], ids=["local-mkl", "global-mkl"])
+def test_background_rotation_sees_rotation_limit(
+    monkeypatch: pytest.MonkeyPatch, local: bool
+) -> None:
+    """Per-thread MKL limits reach the executor without resetting shared pools."""
+    mkl = FakeBlasPool("mkl", local=local)
+    shared = FakeBlasPool("openblas", local=False)
+    caller = threading.get_ident()
+
+    def discover(controller):
+        controller.lib_controllers = [mkl, shared]
+
+    monkeypatch.setattr(ThreadpoolController, "__init__", discover)
+    monkeypatch.setattr(core_threading, "is_blas_controllable", lambda: True)
+    engine = _LimitReadingEngine(3, mkl, shared)
+
+    chunk_pipeline._drive_pipeline(
+        engine,  # ty: ignore[invalid-argument-type]
+        n_chunks=3,
+        rotation_threads=2,
+        n_samples=4,
+        n_filtered=3,
+        show_progress=False,
+        progress_label="test",
+    )
+
+    threads = [ident for ident, _, _ in engine.seen]
+    assert threads[0] == caller
+    assert caller not in threads[1:]
+    assert [limits for _, *limits in engine.seen] == [[2, 2]] * 4
+    assert shared.changes == [(caller, 2), (caller, 8)]
+    assert set(dict(mkl.changes).values()) == {8}

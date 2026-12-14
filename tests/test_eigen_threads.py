@@ -1,7 +1,6 @@
 """Check BLAS limits where LAPACK actually runs, including worker threads."""
 
 import threading
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -11,39 +10,17 @@ from jamma import jlinalg
 from jamma.core import threading as core_threading
 from jamma.lmm.eigen import eigendecompose_kinship, eigendecompose_kinship_in_scope
 from jamma.lmm.loco_workers import solve_eigen_pairs
+from tests.fakes.blas import FakeBlasPool
 
 pytestmark = pytest.mark.tier0
-
-
-class _BlasPool:
-    """A threadpoolctl library with either a shared or a thread-local limit."""
-
-    user_api = "blas"
-
-    def __init__(self, api: str, *, local: bool):
-        self.internal_api = self.prefix = self.filepath = api
-        self.check_symbols = ("MKL_Set_Num_Threads_Local",) if local else ()
-        self.state = threading.local() if local else SimpleNamespace()
-        self.changes = []
-
-    def info(self, **kwargs):
-        return {
-            "user_api": "blas",
-            "internal_api": self.internal_api,
-            "num_threads": getattr(self.state, "limit", 8),
-        }
-
-    def set_num_threads(self, limit):
-        self.changes.append((threading.get_ident(), limit))
-        self.state.limit = limit
 
 
 @pytest.mark.parametrize("local", [True, False], ids=["local-mkl", "global-mkl"])
 @pytest.mark.parametrize("mode", ["progress", "inline", "loco"])
 def test_solver_sees_limit_without_resetting_shared_pools(monkeypatch, local, mode):
     """Mixed MKL and pthreads OpenBLAS must not acquire competing global scopes."""
-    mkl = _BlasPool("mkl", local=local)
-    shared = _BlasPool("openblas", local=False)
+    mkl = FakeBlasPool("mkl", local=local)
+    shared = FakeBlasPool("openblas", local=False)
     caller = threading.get_ident()
 
     def discover(controller):

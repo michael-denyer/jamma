@@ -15,6 +15,8 @@ typedef struct {
     jlinalg_dsyevd_ilp64_fn dsyevd_ilp64;
     jlinalg_lapacke_dsyevd_ilp64_fn lapacke_dsyevd_ilp64;
     jlinalg_dsyevr_ilp64_fn dsyevr_ilp64;
+    jlinalg_dsyrdb_ilp64_fn dsyrdb_ilp64;
+    jlinalg_dstedc_ilp64_fn dstedc_ilp64;
 } blas_candidate_t;
 
 /** Borrow the selected backend. Discovery retains ownership. */

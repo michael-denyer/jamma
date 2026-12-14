@@ -563,6 +563,29 @@ class TestVendorRoutineSeams:
         assert proc.returncode == 0, proc.stderr
         assert proc.stdout.strip().splitlines()[-1] == "OK", proc.stdout
 
+    def test_dsyrdb_seam_refuses_the_factored_route(self):
+        proc = _run_in_fresh_interpreter(
+            """
+            import numpy as np
+            from jamma.jlinalg import HAS_C_EXTENSION, blas_has_eigh_factored
+            from jamma.jlinalg import eigh_factored
+
+            assert HAS_C_EXTENSION, "this test needs the compiled extension"
+            assert blas_has_eigh_factored == 0, blas_has_eigh_factored
+            try:
+                eigh_factored(np.eye(8) + 1.0)
+            except RuntimeError as exc:
+                print(f"RuntimeError: {exc}")
+            else:
+                print("returned")
+            """,
+            JLINALG_NO_VENDOR_DSYRDB="1",
+        )
+        assert proc.returncode == 0, proc.stderr
+        last = proc.stdout.strip().splitlines()[-1]
+        assert last.startswith("RuntimeError:"), last
+        assert "vendor DSYRDB" in last, last
+
     @pytest.mark.skipif(
         not blas_has_dsyevd, reason="needs vendor DSYEVD to bind C eigh"
     )

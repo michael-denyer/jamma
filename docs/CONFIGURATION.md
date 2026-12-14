@@ -37,6 +37,7 @@ in without pulling in the full numpy/loguru stack they are built to avoid.
 | `JLINALG_NO_VENDOR_DGEMM` | *(unset)* | Set to any non-empty value (not `0`) to leave vendor `dgemm` unwired, so `blas_has_dgemm` reports `0` while the C extension stays loaded and the rest of dispatch (`dsyrk`, DSYEVD/DSYEVR) is untouched. That is the permanent state of an LP64-only host — distro or conda numpy — which CI never reaches because PyPI numpy ships ILP64 `scipy_openblas64`. Narrower than `JAMMA_FORCE_NUMPY_FALLBACK`, which skips the `.so` import entirely. Used by `tests/test_jlinalg_dispatch.py::TestDgemmVendorGate`. |
 | `JLINALG_NO_VENDOR_DSYRK` | *(unset)* | Same truthy rule. Leaves vendor `dsyrk` unwired, so `blas_has_dsyrk` reports `0` and the public `dsyrk` binds NumPy, with `dgemm` and DSYEVD/DSYEVR untouched. Test seam for the unwired-`dsyrk` contract of the raw `_jlinalg` module; used by `tests/test_jlinalg_dispatch.py::TestUnwiredRoutinesRaise`. |
 | `JLINALG_NO_VENDOR_DSYEVR` | *(unset)* | Same truthy rule. Leaves vendor DSYEVR unwired, so `blas_has_dsyevr` reports `0` while DSYEVD stays wired and `driver="auto"` still runs DSYEVD. Test seam for the `eigh(K, driver="dsyevr")` contract when DSYEVR is missing; used by the same test class. |
+| `JLINALG_NO_VENDOR_DSYRDB` | *(unset)* | Same truthy rule. Leaves vendor DSYRDB unwired, so `blas_has_eigh_factored` reports `0` and LOCO rotates with the eigenvector matrix as it does on every other backend. DSYEVD/DSYEVR stay wired. Use it to compare the two LOCO routes on one MKL host. |
 | `JLINALG_DISPATCH_DEBUG` | *(unset)* | Set to `1` to print jlinalg BLAS dispatch diagnostics (backend detection, ILP64 status, library path) from the `jlinalg` C layer. Debug aid only. |
 | `JAMMA_FORCE_NUMPY_FALLBACK` | *(unset)* | Set to any non-empty value (not `0`) to force the **entire jlinalg layer** onto its NumPy fallback path even when vendor BLAS is loaded. Wider scope than `JLINALG_NO_VENDOR_LAPACK`: also affects `dgemm`, `dsyrk`, and holds the `_lmm_accel` extension out, so `-bgen` input fails while it is set. Used by the weekly sanitizer workflow and by full numerical-divergence debugging. |
 | `JAMMA_NO_OPENMP` | *(unset)* | Set to any non-empty value (not `0`) to disable OpenMP when compiling the C extension. The extension will be single-threaded. |
@@ -318,6 +319,48 @@ planned one, since a DSYEVD allocation failure can still fall through to
 DSYEVR even under `driver="auto"`.
 
 Set `JLINALG_NO_VENDOR_LAPACK=1` to force the NumPy fallback for debugging.
+
+### Eigenvectors as two factors in LOCO
+
+A LOCO run eigendecomposes one kinship per chromosome and uses each set of
+eigenvectors only to rotate the covariates, the phenotype and that
+chromosome's tested SNPs. On a host with vendor DSYRDB and DSTEDC (MKL-ILP64),
+the LOCO planner can choose a fourth driver, **DSYRDB-factored**, which leaves
+the eigenvectors as `U = Q @ S` and never forms the product. Association
+rotates with the two factors in turn.
+
+`lmm.loco_eigen.eigen_pairs_for` asks for the route, and
+`plan_loco_eigen_driver` grants it, only when all of these hold:
+
+- `jlinalg.blas_has_eigh_factored` is 1.
+- The run has at least `FACTORED_MIN_SAMPLES` (25,000) analysed samples.
+  The two-stage reduction costs more than DSYEVD on small kinships: a
+  4,000-sample scan on 48 MKL threads took 3.67 s against 1.42 s. At 25,000
+  samples on 8 threads the solve and a narrow rotation took 213.9 s against
+  255.8 s, and a 100,000-sample scan on 48 threads took 11.6% less wall time.
+  The crossover between 4,000 and 25,000 samples is unmeasured.
+- No chromosome the run solves has more than `FACTORED_MAX_SNPS_PER_SAMPLE`
+  (0.5) SNPs per analysed sample. With `-snps`, only the listed SNPs count.
+  The planner runs before the statistics pass, so the count comes before MAF
+  and missingness filtering and can only overstate the SNPs association
+  tests. Each rotated SNP column costs one extra matrix product. In a matched
+  100,000-sample pair the factored solve saved 476.0 s and the extra rotation
+  cost 27.2 s per 4,546 SNPs, so the two cross near 0.80 SNPs per sample.
+- The run writes no eigenpairs. `write_eigen` and `--cache-eigen` store U,
+  so they keep the matrix route. A read-only cache (`--eigen-dir` alone)
+  reads its hits as matrices and solves its misses on either route. Cache
+  files and their format are unchanged.
+- Association still fits. The route holds two (N, N) matrices and one
+  half-rotated chunk through association where the matrix route holds one
+  matrix, and `ExecutableAssociationPlan.price` quotes that against free RAM
+  and `--mem-budget`. If it does not fit, the plan is the one a run that never
+  asked would get.
+
+The solve itself peaks at three (N, N) arrays, the same as in-place DSYEVD.
+The standard run, Accelerate and the NumPy fallback never take the route.
+Where it is taken, results differ from the matrix route at rounding level and
+stay inside `ToleranceConfig`. Set `JLINALG_NO_VENDOR_DSYRDB=1` to keep the
+matrix route on a host that has DSYRDB.
 
 ### Checking the active backend
 

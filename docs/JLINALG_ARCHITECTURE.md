@@ -140,6 +140,7 @@ results that diverge from GEMMA's validation tolerances.
 | `_dgemm.py` | DGEMM contract and NumPy implementation |
 | `_dsyrk.py` | DSYRK contract, blocked NumPy implementation, and scratch accounting |
 | `_eigh.py` | Eigh contract, NumPy implementation, and native status adaptation |
+| `_eigh_factored.py` | Contract of the two-factor eigendecomposition. Vendor only, so it holds validation and the refusal bound when DSYRDB or DSTEDC is missing |
 | `_snp_stats.py` | NumPy fallback for per-SNP statistics |
 | `_compile_jlinalg.py` | Dev-mode compiler script; calls the `run_build(JLINALG_SPEC)` facade in `_build_support/compile_and_link.py` |
 | `_blas_dirs.py` | Candidate BLAS library directories for `blas_dispatch.c`'s discovery scans. Pure `importlib`/`pathlib`; no dlopen |
@@ -153,7 +154,7 @@ results that diverge from GEMMA's validation tolerances.
 | `src/platform.c` | Compile-time ISA report, vendor BLAS dispatch init |
 | `include/blas_dispatch_internal.h` | Private selected-backend state shared by discovery and operation wrappers |
 | `src/blas_dispatch.c` | Vendor BLAS/LAPACK discovery via dlopen/dlsym and selected-backend ownership. Candidate directories come from `_blas_dirs.probe_plan()` (Python); C keeps every dlopen/dlsym call |
-| `src/blas_operations.c` | DGEMM, DSYRK, DSYEVD, and DSYEVR wrappers over the selected backend |
+| `src/blas_operations.c` | DGEMM, DSYRK, DSYEVD, DSYEVR, and DSYRDB + DSTEDC wrappers over the selected backend |
 | `src/eigh.c` | Eigendecomposition dispatcher: vendor DSYEVD then DSYEVR, then `JLINALG_EXT_UNAVAILABLE` for NumPy fallback. Only LAPACK-related C source. `jlinalg_eigh_c` requires tightly packed row-major storage (`ldk == ldz == N`); a padded stride returns `JLINALG_EXT_BAD_STRIDE` rather than being serviced by a second code path, since no caller in the tree ever passes one. A `require_dsyevr` flag lets the caller skip the DSYEVD attempt outright -- the memory plan that already reserved DSYEVR's smaller footprint passes it through `jlinalg.eigh(K, driver="dsyevr")` so the driver that runs matches the one that was budgeted, rather than being decided a second time by an allocation failure. With the flag set and no vendor DSYEVR it returns `JLINALG_EXT_UNAVAILABLE` (a `RuntimeError` from `py_eigh`) rather than running DSYEVD. `status->driver_used` reports which routine actually ran. |
 | `src/snp_stats.c` | SNP statistics kernel (chunked mean/variance/MAF) |
 
@@ -164,6 +165,37 @@ vendor LAPACK is unavailable on a target platform, jlinalg falls through to
 NumPy, never to a translated C routine. The `LAPACK_SOURCES` tuple in
 `_build_support/build_models.py` holds only the `eigh.c` dispatcher (it
 gets strict IEEE 754 flags) -- no translated LAPACK routines are listed.
+
+### Two-factor eigendecomposition
+
+`jlinalg.eigh_factored(K)` returns `(eigenvalues, q_t, s_t)` with
+`U = q_t.T @ s_t.T`. Vendor DSYRDB reduces K to tridiagonal form through a
+band matrix and leaves the orthogonal factor Q in K's buffer. Vendor DSTEDC
+then computes the tridiagonal matrix's eigenvectors S into a second array. The
+product `Q @ S`, a full n-cubed multiply, is never formed. A caller rotates a
+block X with `s_t @ (q_t @ X)`, which equals `U.T @ X`.
+
+Both factors come back transposed because the vendor routines write
+column-major and the arrays are read as C-contiguous, so neither is copied.
+K is passed as the upper triangle in vendor terms, which is the lower triangle
+of the row-major array.
+
+- **Availability.** DSYRDB is an MKL extension. `blas_has_eigh_factored` is 1
+  only when both `dsyrdb_64_` and `dstedc_64_` resolve, which today means
+  MKL-ILP64. Accelerate and OpenBLAS do not export DSYRDB and NumPy has no
+  equivalent, so there is no fallback implementation: the function raises
+  `RuntimeError` and callers test the flag first.
+- **Band width.** The default is 256. MKL's DSYRDB returns `info = 0` with a
+  wrong orthogonal factor at band widths 1 and N - 1, and is correct from 2
+  to N - 2 (measured on MKL 2026.2 at 20 orders from 2 to 513, 2026-12-11).
+  The wrapper clamps the width to [2, N - 2] and refuses N below 4.
+- **Memory.** Peak is three (N, N) arrays: K, S, and the DSTEDC workspace. The
+  DSYRDB workspace, `(2*kd + 1)*N + kd` doubles, is freed before DSTEDC runs.
+  Every allocation happens before K is written, so an allocation failure
+  leaves K intact.
+
+LOCO association is the caller; see `docs/CONFIGURATION.md` § "Eigenvectors
+as two factors in LOCO".
 
 ## Thread Model
 
@@ -274,6 +306,9 @@ duplicating flag/source lists.
   that one vendor routine unwired the same way. They exist so the contracts
   of the raw `_jlinalg.dsyrk` entry point and of `eigh(K, driver="dsyevr")`
   with no DSYEVR can be exercised on a host that has both routines.
+- Set `JLINALG_NO_VENDOR_DSYRDB=1` to leave vendor DSYRDB unwired, so
+  `blas_has_eigh_factored` reports 0 and LOCO keeps the eigenvector matrix.
+  It gives the same-host comparison of the two LOCO routes on MKL.
 - Set `JAMMA_SANITIZE=address,undefined` (or any subset) at build time to
   rebuild C extensions with `-fsanitize=...`. Used by
   `.github/workflows/sanitizers.yml`. See `docs/TESTING.md` §1.10.

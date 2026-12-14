@@ -360,7 +360,11 @@ def _warn_unsettled_outputs(
 
 
 def _recovery_pattern(base: Path) -> str:
-    """Match complete names of stages, backups and nested text or NumPy temps."""
+    """Match the complete names of stages, backups and nested writer temps.
+
+    A nested temp ends in its ID or in the target's own suffix, as a NumPy
+    writer's does for a .npy target.
+    """
     stem, suffix = re.escape(base.stem), re.escape(base.suffix)
     stage = f"{stem}{_TEMP_ID}{suffix}"
     backup = f"{re.escape(base.name)}{_TEMP_ID}"

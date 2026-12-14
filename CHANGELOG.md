@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [8.3.3] - 2026-12-14
+
 ### Added
 
 - CI now reruns the TLA+ and Lean models. The `formal.yml` workflow runs

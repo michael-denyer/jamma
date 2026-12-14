@@ -246,11 +246,13 @@ class TestRouteChoice:
         loco = LocoConfig(snps_indices=np.arange(panel))
         assert 0 < _run(directory, phenotype, loco=loco).n_tested <= panel
 
-    @pytest.mark.parametrize(("floor", "factored"), [(96, True), (97, False)])
+    @pytest.mark.parametrize(("floor", "factored"), [(90, True), (91, False)])
     def test_sample_floor_counts_the_analysed_samples(
         self, monkeypatch, few_snps, floor, factored
     ):
         directory, _, phenotype, _ = few_snps
+        phenotype = phenotype.copy()
+        phenotype[:6] = np.nan
         monkeypatch.setattr(loco_eigen, "FACTORED_MIN_SAMPLES", floor)
         use_fake_jlinalg(
             monkeypatch, _factors_only() if factored else _matrix_only(has_factored=1)
@@ -303,12 +305,21 @@ class TestRouteChoice:
         _run(directory, phenotype, loco=cached)
         saved = {path: path.read_bytes() for path in eigen_dir.iterdir()}
 
-        use_fake_jlinalg(monkeypatch, _factors_only())
+        fake = use_fake_jlinalg(monkeypatch, _factors_only())
+        solved: list[int] = []
+        factor = fake.eigh_factored
+
+        def counted(K, **options):
+            solved.append(len(K))
+            return factor(K, **options)
+
+        monkeypatch.setattr(fake, "eigh_factored", counted)
         mixed = _run(directory, phenotype, loco=LocoConfig(eigen_dir=eigen_dir))
         use_fake_jlinalg(monkeypatch, _matrix_only(has_factored=0))
         matrix = _run(directory, phenotype)
 
         assert {path: path.read_bytes() for path in eigen_dir.iterdir()} == saved
+        assert len(solved) == 2
         assert mixed.n_tested == 72
         comparison = compare_assoc_results(
             mixed.associations, matrix.associations, ToleranceConfig()

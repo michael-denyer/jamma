@@ -228,10 +228,10 @@ GEMMA algorithm reimplementation: kinship -> eigendecomp -> REML -> test statist
 | 3b | `impute_and_center()` | NaN -> mean, then center (in-place for writable NumPy float arrays) | [missing.py:22](../src/jamma/kinship/missing.py#L22) |
 | 3b | `impute_missing_inplace()` | In-place NaN -> col-mean for genotype chunks (used by all runners) | [lmm/impute.py:6](../src/jamma/lmm/impute.py#L6) |
 | 3c | `eigendecompose_kinship()` | Eigendecomp via `jlinalg.eigh` with BLAS thread control | [eigen.py](../src/jamma/lmm/eigen.py) |
-| 3c' | `jlinalg.eigh()` | Facade dispatch to vendor DSYEVD/DSYEVR or the operation-specific NumPy fallback | [jlinalg/\_\_init\_\_.py:151](../src/jamma/jlinalg/__init__.py#L161), [jlinalg/\_eigh.py](../src/jamma/jlinalg/_eigh.py) |
+| 3c' | `jlinalg.eigh()` | Facade dispatch to vendor DSYEVD/DSYEVR or the operation-specific NumPy fallback | [jlinalg/\_\_init\_\_.py:161](../src/jamma/jlinalg/__init__.py#L161), [jlinalg/\_eigh.py](../src/jamma/jlinalg/_eigh.py) |
 | 3c' | `jlinalg_dsyevd_ext()` | C: vendor DSYEVD dispatch (O(n^2) workspace) | [blas_operations.c](../src/jamma/jlinalg/src/blas_operations.c) |
 | 3c' | `jlinalg_dsyevr_ext()` | C: vendor DSYEVR dispatch (O(n) workspace, memory-pressure fallback) | [blas_operations.c](../src/jamma/jlinalg/src/blas_operations.c) |
-| 3c' | `jlinalg.eigh_factored()` | Vendor DSYRDB + DSTEDC: eigenvalues and the eigenvectors as two factors, MKL-ILP64 only | [jlinalg/\_\_init\_\_.py:201](../src/jamma/jlinalg/__init__.py#L206), [blas_operations.c](../src/jamma/jlinalg/src/blas_operations.c) |
+| 3c' | `jlinalg.eigh_factored()` | Vendor DSYRDB + DSTEDC: eigenvalues and the eigenvectors as two factors, MKL-ILP64 only | [jlinalg/\_\_init\_\_.py:206](../src/jamma/jlinalg/__init__.py#L206), [blas_operations.c](../src/jamma/jlinalg/src/blas_operations.c) |
 | 3d | `reml_log_likelihood()` | Null-model REML l(lambda) for variance component estimation | [likelihood.py:48](../src/jamma/lmm/likelihood.py#L48) |
 | 3d | `mle_log_likelihood()` | Null-model MLE l(lambda) for LRT | [likelihood.py:256](../src/jamma/lmm/likelihood.py#L256) |
 | 3d | `reml_log_likelihood_alt()` | Alternative-model REML l(lambda), scalar reference for the batch Wald path; tests only | [tests/reference/likelihood.py](../tests/reference/likelihood.py) |
@@ -312,7 +312,7 @@ Pure-NumPy LMM implementation. Works on all platforms (Intel Mac, Windows, Linux
 | 4Ni | `_count_lambda_boundary_hits()` | Diagnostic: count SNPs at lambda bounds | [lmm/chunk_runner_numpy.py:51](../src/jamma/lmm/chunk_runner_numpy.py#L51) |
 | 4Nj | `run_lmm_loco()` | LOCO: per-chromosome kinship -> eigen -> LMM over a `GenotypeDataset` | [lmm/loco.py:64](../src/jamma/lmm/loco.py#L64) |
 | 4Nj | `run_loco()` | Filters per-chromosome statistics from kinship or the cached panel and sends global SNP indices to association | [lmm/loco.py:157](../src/jamma/lmm/loco.py#L157) |
-| 4Nj | `eigen_pairs_for()` | Resolves cache hits and checks disk space before kinship, orders reads and solves, and publishes new pairs | [lmm/loco_eigen.py:229](../src/jamma/lmm/loco_eigen.py#L229) |
+| 4Nj | `eigen_pairs_for()` | Resolves cache hits and checks disk space before kinship, orders reads and solves, and publishes new pairs | [lmm/loco_eigen.py:230](../src/jamma/lmm/loco_eigen.py#L230) |
 | 4Nj | `plan_loco_eigen_driver()` | Per-chromosome eigen driver against what the retained set leaves; factored only where it pays and fits | [lmm/loco_eigen.py:118](../src/jamma/lmm/loco_eigen.py#L118) |
 | 4Nj | `solve_eigen_pairs()` | Ordered eigenpairs with `workers` solves in flight under one consumer-thread BLAS scope | [lmm/loco_workers.py](../src/jamma/lmm/loco_workers.py) |
 | 4Nj | `plan_loco_workers()` | Worker cap and complete consumer memory reservation | [lmm/loco_workers.py](../src/jamma/lmm/loco_workers.py) |

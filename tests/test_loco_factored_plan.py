@@ -206,6 +206,23 @@ class TestLocoPlan:
         assert plan == plan_loco_eigen_driver(execution, available_gb)
         assert not plan.factored
 
+    def test_just_below_the_factored_threshold_the_plan_is_the_unasked_one(
+        self, monkeypatch
+    ):
+        use_fake_jlinalg(monkeypatch, FakeJlinalg(blas_has_eigh_factored=1))
+        execution = _loco_execution(monkeypatch, 30_000)
+        low, high = 0.0, 512.0
+        for _ in range(60):
+            middle = (low + high) / 2
+            if plan_loco_eigen_driver(execution, middle, allow_factored=True).factored:
+                high = middle
+            else:
+                low = middle
+
+        assert plan_loco_eigen_driver(execution, high, allow_factored=True).factored
+        asked = plan_loco_eigen_driver(execution, low, allow_factored=True)
+        assert asked == plan_loco_eigen_driver(execution, low)
+
     def test_matrix_plan_on_a_host_without_the_vendor_routines(self, monkeypatch):
         use_fake_jlinalg(monkeypatch, FakeJlinalg(blas_has_eigh_factored=0))
         execution = _loco_execution(monkeypatch, 4_000)

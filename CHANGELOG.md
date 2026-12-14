@@ -16,8 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tested SNPs as analysed samples, the run writes no eigenpairs, and
   association still fits with a second n-by-n matrix. The memory plan quotes
   that matrix. A cold 100,000-sample chromosome-1 scan took 11.6% less wall
-  time with byte-identical results. Results on this route can differ from
-  earlier releases at rounding level and stay inside `ToleranceConfig`. The
+  time, and its association file was byte-identical to the stock route's.
+  Values on this route can differ from earlier releases at rounding level and
+  stay inside `ToleranceConfig`. The
   standard run, runs that write eigenpairs (`write_eigen`, `--cache-eigen`),
   chromosomes read from a cache, Accelerate and the NumPy fallback are
   unchanged. `JLINALG_NO_VENDOR_DSYRDB=1` keeps the previous route. See

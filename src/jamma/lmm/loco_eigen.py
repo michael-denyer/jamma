@@ -145,14 +145,15 @@ def plan_loco_eigen_driver(
             allow_factored=factored,
         )
 
-    chosen = plan(allow_factored)
-    if chosen.factored and not memory.admits(
-        retained_gb + execution.price(eigen=chosen).association_gb,
-        available_gb=available_gb,
-        budget_gb=budget_gb,
-    ):
-        return plan(False)
-    return chosen
+    if allow_factored:
+        chosen = plan(True)
+        if chosen.factored and memory.admits(
+            retained_gb + execution.price(eigen=chosen).association_gb,
+            available_gb=available_gb,
+            budget_gb=budget_gb,
+        ):
+            return chosen
+    return plan(False)
 
 
 def factored_rotation_pays(tested: dict[str, np.ndarray], n_samples: int) -> bool:

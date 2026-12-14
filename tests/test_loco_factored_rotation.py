@@ -67,10 +67,13 @@ class TestRotation:
         x = np.random.default_rng(2).normal(size=shape)
         np.testing.assert_allclose(rotate(factors, x), u.T @ x, atol=1e-12)
 
+    @pytest.mark.parametrize("order", ["C", "F"])
     @pytest.mark.parametrize("n_snps", [1, 6, 11])
-    def test_factors_rotate_genotypes_like_their_product(self, n_snps):
+    def test_factors_rotate_genotypes_like_their_product(self, n_snps, order):
         u, factors = _eigenvectors(29, seed=3)
-        genotypes = np.random.default_rng(4).normal(size=(29, n_snps))
+        genotypes = np.asarray(
+            np.random.default_rng(4).normal(size=(29, n_snps)), order=order
+        )
         out = np.empty((n_snps, 29))
         scratch = rotation_scratch(factors, 11)
         rotated = rotate_genotypes(factors, genotypes, out=out, scratch=scratch)
@@ -407,12 +410,25 @@ def test_default_run_matches_a_dense_solve_per_snp(monkeypatch, few_snps, solver
     """No eigenvectors on the reference side: one dense GLS fit per SNP.
 
     On a host with vendor DSYRDB the second case is the default production
-    route; elsewhere it is the matrix route, checked against the same fits.
+    route, and it must solve every chromosome there; elsewhere it is the
+    matrix route, checked against the same fits.
     """
     directory, genotypes, phenotype, chromosomes = few_snps
+    vendor_solves: list[int] = []
     if solver == "numpy factors":
         use_fake_jlinalg(monkeypatch, _factors_only())
+    else:
+        vendor = jlinalg.eigh_factored
+
+        def counted(K, **options):
+            vendor_solves.append(len(K))
+            return vendor(K, **options)
+
+        # allow-patch: count calls into the real vendor solve the run delegates to
+        monkeypatch.setattr(jlinalg, "eigh_factored", counted)
     by_rs = {r.rs: r for r in _run(directory, phenotype).associations}
+    if solver == "this host":
+        assert len(vendor_solves) == (3 if _HAS_FACTORED else 0)
     tol = ToleranceConfig()
     intercept = np.ones((len(phenotype), 1))
 

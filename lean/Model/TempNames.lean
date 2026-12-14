@@ -4,13 +4,13 @@ import Std.Tactic
 
 Source: src/jamma/utils/atomic_publish.py lines 32-34 (`_NAME_MAX`, `_TEMP_OVERHEAD`,
 `_TEMP_ID`), 60-63 (`AtomicOutput.__init__`), 121-144 (`publish_temp_path`), 165-179
-(`_family_base`), 243-255 (`OutputBatch.stage`), 329-335 (`_recovery_pattern`), 338-349
-(`_warn_about_leftovers`, pattern construction and `fullmatch`) and 372-406
-(`_save_original`, line 384). Writers nest `AtomicOutput(stage)` at
+(`_family_base`), 251-263 (`OutputBatch.stage`), 362-372 (`_recovery_pattern`), 375-386
+(`_warn_about_leftovers`, pattern construction and `fullmatch`) and 411-450
+(`_save_original`, line 424). Writers nest `AtomicOutput(stage)` at
 src/jamma/io/_native_matrix_writer.py:54, src/jamma/io/matrix_writer.py:121 and 188,
 src/jamma/lmm/assoc_output.py:149 and src/jamma/lmm/eigen_io.py:347 and 524, and
 `AtomicOutput(stage, suffix=".npy")` at src/jamma/utils/npy_cache.py:127 and 177.
-Source read at 37a28545.
+Source read at 86d8fdcb.
 
 Abstraction and assumptions:
 - A name is the `List Char` of `path.name`; the parent directory never enters a name.
@@ -167,7 +167,7 @@ def dropTempId (n : Name) : Option Name :=
       then some (h.drop 8) else none
     | _ => none
 
-/-- `re.fullmatch(_recovery_pattern(base), n)` (lines 329-335):
+/-- `re.fullmatch(_recovery_pattern(base), n)` (lines 362-372):
 `\.(?:{stem}{ID}{suffix}|{name}{ID}|\.{stem}{ID}{suffix}{ID}|\.{stem}{ID}{ID}{suffix})`. -/
 def recoveryMatch (base n : Name) : Bool :=
   let stem := pathStem base

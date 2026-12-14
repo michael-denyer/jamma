@@ -351,6 +351,37 @@ class TestOutputBatch:
             _publish(targets)
         assert all(_original_survives(target) for target in targets)
         assert _kept_backups_are_named(tmp_path, "\n".join(messages))
+        assert not any(str(targets[2]) in m for m in messages)
+
+    def test_a_restore_that_cannot_be_checked_is_not_reported_as_lost(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        targets = _family(tmp_path, existing=True)
+        replace, lstat = Path.replace, os.lstat
+        interrupted = False
+
+        def interrupt(source: Path, target: Path) -> Path:
+            nonlocal interrupted
+            if _is_staged(source) and target == targets[2]:
+                raise OSError("third publish fails")
+            if not _is_staged(source) and target == targets[1]:
+                interrupted = True
+                raise KeyboardInterrupt
+            return replace(source, target)
+
+        def unreadable(path, *args, **kwargs):
+            if interrupted and Path(path) == targets[2]:
+                raise PermissionError(errno.EACCES, "denied", str(path))
+            return lstat(path, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "replace", interrupt)
+        monkeypatch.setattr(os, "lstat", unreadable)
+        with _captured_warnings() as messages, pytest.raises(KeyboardInterrupt):
+            _publish(targets)
+        assert targets[2].read_text() == "old"
+        reports = [m for m in messages if str(targets[2]) in m]
+        assert reports
+        assert not any("not restored" in m for m in reports)
 
     def test_a_failed_restore_stays_named_when_its_note_is_interrupted(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -391,6 +422,7 @@ class TestOutputBatch:
             _publish(targets)
         assert [target.read_text() for target in targets] == ["new"] * 3
         assert _kept_backups_are_named(tmp_path, "\n".join(messages))
+        assert not any(str(targets[2]) in m for m in messages)
 
     @pytest.mark.parametrize("publish_fails", [False, True])
     @pytest.mark.parametrize(
@@ -853,3 +885,106 @@ class TestOutputBatch:
         assert [p.read_text() for p in targets] == ["old"] * 3
         (backup,) = tmp_path.glob(".t1.txt.tmp.*")
         assert backup.samefile(targets[1])
+
+    @pytest.mark.parametrize(
+        "failure", [KeyboardInterrupt(), OSError(errno.EIO, "fstat failed")]
+    )
+    def test_a_reservation_left_by_a_failed_backup_is_named(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: BaseException
+    ) -> None:
+        targets = _family(tmp_path, existing=True)
+
+        def no_link(*args, **kwargs):
+            raise OSError(errno.EPERM, "cannot link")
+
+        def fstat(fd: int) -> os.stat_result:
+            raise failure
+
+        monkeypatch.setattr(os, "link", no_link)
+        monkeypatch.setattr(os, "fstat", fstat)
+        with _captured_warnings() as messages, pytest.raises(type(failure)):
+            _publish(targets)
+        (reservation,) = _hidden(tmp_path)
+        assert [p.read_text() for p in targets] == ["old"] * 3
+        assert any(reservation in m for m in messages)
+
+    def test_a_link_made_before_an_interrupt_is_named(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        targets = _family(tmp_path, existing=True)
+        link, open_ = os.link, Path.open
+
+        def reported_after_the_fact(source, backup, **kwargs):
+            link(source, backup, **kwargs)
+            raise OSError(errno.EPERM, "cannot link")
+
+        def interrupted(path: Path, mode: str = "r", *args, **kwargs):
+            if mode == "xb":
+                raise KeyboardInterrupt
+            return open_(path, mode, *args, **kwargs)
+
+        monkeypatch.setattr(os, "link", reported_after_the_fact)
+        monkeypatch.setattr(Path, "open", interrupted)
+        with _captured_warnings() as messages, pytest.raises(KeyboardInterrupt):
+            _publish(targets)
+        (backup,) = _hidden(tmp_path)
+        assert (tmp_path / backup).samefile(targets[0])
+        assert any(backup in m for m in messages)
+
+    def test_a_leftover_that_cannot_be_read_is_still_named(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        target = tmp_path / "result.loco.cXX.chr1.npy"
+        leftover = tmp_path / ".result.loco.cXX.chr1.tmp.11.aaaaaaaa.npy"
+        leftover.write_bytes(b"x")
+        real_lstat = Path.lstat
+
+        def unreadable(path: Path) -> os.stat_result:
+            if path == leftover:
+                raise PermissionError(errno.EACCES, "denied", str(path))
+            return real_lstat(path)
+
+        monkeypatch.setattr(Path, "lstat", unreadable)
+        with _captured_warnings() as messages, OutputBatch() as batch:
+            batch.stage(target).write_bytes(b"new")
+        assert any(leftover.name in m for m in messages)
+
+    def test_a_target_whose_backup_vanished_during_rollback_is_named(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        targets = _family(tmp_path, existing=True)[:2]
+        replace = Path.replace
+
+        def interrupted(source: Path, target: Path) -> Path:
+            if not _is_staged(source):
+                (first_backup,) = tmp_path.glob(f".{targets[0].name}.tmp.*")
+                first_backup.unlink()
+                raise KeyboardInterrupt
+            result = replace(source, target)
+            if target == targets[1]:
+                raise KeyboardInterrupt
+            return result
+
+        monkeypatch.setattr(Path, "replace", interrupted)
+        with _captured_warnings() as messages, pytest.raises(KeyboardInterrupt):
+            _publish(targets)
+        assert targets[0].read_text() == "new"
+        assert any(str(targets[0]) in m for m in messages)
+
+    def test_stages_left_by_an_interrupted_cleanup_are_named(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        targets = _family(tmp_path, existing=True)[:2]
+
+        def interrupted(path: Path, missing_ok: bool = False) -> None:
+            raise KeyboardInterrupt
+
+        with _captured_warnings() as messages, pytest.raises(KeyboardInterrupt):
+            with OutputBatch() as batch:
+                for target in targets:
+                    batch.stage(target).write_text("new")
+                monkeypatch.setattr(Path, "unlink", interrupted)
+                raise ValueError("body fails")
+        stages = _hidden(tmp_path)
+        assert len(stages) == 2
+        assert all(any(name in m for m in messages) for name in stages)

@@ -187,6 +187,14 @@ def _entry(path: Path) -> os.stat_result | None:
         return None
 
 
+def _may_exist(path: Path) -> bool:
+    """Count an entry that cannot be read as present, so a warning names it."""
+    try:
+        return _entry(path) is not None
+    except OSError:
+        return True
+
+
 def _require_unused(path: Path) -> None:
     if _entry(path) is not None:
         raise FileExistsError(path)
@@ -268,11 +276,17 @@ class OutputBatch:
                 ready[target] = stage
             self._commit(ready)
         finally:
-            for target, temp in self._staged.items():
-                if target in ready:
-                    ready[target].discard()
-                else:
-                    unlink_quietly(temp)
+            try:
+                for target, temp in self._staged.items():
+                    if target in ready:
+                        ready[target].discard()
+                    else:
+                        unlink_quietly(temp)
+            except BaseException:
+                kept = [str(p) for p in self._staged.values() if _may_exist(p)]
+                if kept:
+                    logger.warning(f"Cleanup interrupted. Check {', '.join(kept)}")
+                raise
 
     @staticmethod
     def _commit(ready: dict[Path, _TrackedFile]) -> None:
@@ -283,6 +297,7 @@ class OutputBatch:
         outstanding entries available for recovery diagnostics.
         """
         undo: dict[Path, _TrackedFile | None] = {}
+        committed = False
         try:
             for target, stage in ready.items():
                 stage.verify()
@@ -302,16 +317,23 @@ class OutputBatch:
             undo.clear()
             raise
         else:
+            committed = True
             for backup in reversed(undo.values()):
                 if backup is not None:
                     backup.discard()
             undo.clear()
         finally:
-            _warn_unsettled_outputs(undo)
+            _warn_unsettled_outputs(undo, committed=committed)
 
 
-def _warn_unsettled_outputs(undo: dict[Path, _TrackedFile | None]) -> None:
-    """Identify unfinished work even if an interrupt prevents error notes."""
+def _warn_unsettled_outputs(
+    undo: dict[Path, _TrackedFile | None], *, committed: bool
+) -> None:
+    """Identify unfinished work even if an interrupt prevents error notes.
+
+    A missing backup is expected once the commit finished, or once rollback
+    restored it. Otherwise the target lost its previous output.
+    """
     for target, backup in undo.items():
         if backup is None:
             logger.warning(f"Publication interrupted. Check new output at {target}")
@@ -319,7 +341,18 @@ def _warn_unsettled_outputs(undo: dict[Path, _TrackedFile | None]) -> None:
         try:
             backup.verify()
         except FileNotFoundError:
-            continue
+            if committed:
+                continue
+            try:
+                current = _entry(target)
+            except OSError as failure:
+                logger.warning(f"Could not confirm {target} was restored: {failure}")
+                continue
+            if current is None or not os.path.samestat(current, backup.identity):
+                logger.warning(
+                    f"Previous output for {target} was not restored; "
+                    f"its backup {backup.path} is gone"
+                )
         except OSError as failure:
             logger.warning(f"Check backup {backup.path} for {target}: {failure}")
         else:
@@ -327,7 +360,11 @@ def _warn_unsettled_outputs(undo: dict[Path, _TrackedFile | None]) -> None:
 
 
 def _recovery_pattern(base: Path) -> str:
-    """Match complete names of stages, backups and nested text or NumPy temps."""
+    """Match the complete names of stages, backups and nested writer temps.
+
+    A nested temp ends in its ID or in the target's own suffix, as a NumPy
+    writer's does for a .npy target.
+    """
     stem, suffix = re.escape(base.stem), re.escape(base.suffix)
     stage = f"{stem}{_TEMP_ID}{suffix}"
     backup = f"{re.escape(base.name)}{_TEMP_ID}"
@@ -354,8 +391,10 @@ def _warn_about_leftovers(path: Path, base: Path) -> None:
             if matches(candidate.name):
                 try:
                     size += candidate.lstat().st_size
-                except OSError:
+                except FileNotFoundError:
                     continue
+                except OSError:
+                    pass
                 leftovers.append(candidate.name)
     except OSError:
         return
@@ -375,7 +414,8 @@ def _save_original(target: Path, undo: dict[Path, _TrackedFile | None]) -> None:
     A link can succeed even if an interrupt prevents its return. Record the
     original identity first. If links are unavailable, claim a fresh name
     exclusively before registering the move so a collision cannot be undone
-    as though it were our own link.
+    as though it were our own link. A failure before that registration names
+    any file left at the backup name.
     """
     original = _entry(target)
     if original is None:
@@ -395,14 +435,18 @@ def _save_original(target: Path, undo: dict[Path, _TrackedFile | None]) -> None:
         if failure.errno not in _LINK_UNAVAILABLE:
             raise
 
-    del undo[target]
-    with backup.path.open("xb") as handle:
-        reservation = _TrackedFile(backup.path, os.fstat(handle.fileno()))
+    reservation = None
     try:
+        del undo[target]
+        with backup.path.open("xb") as handle:
+            reservation = _TrackedFile(backup.path, os.fstat(handle.fileno()))
         undo[target] = backup
         target.replace(backup.path)
     except BaseException:
-        reservation.discard()
+        if reservation is not None:
+            reservation.discard()
+        elif _may_exist(backup.path):
+            logger.warning(f"Check {backup.path}, left while backing up {target}")
         raise
 
 

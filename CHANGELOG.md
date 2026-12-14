@@ -67,6 +67,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `jamma.validation.load_assoc` to read repeated SNP IDs in file order.
 - Wheel checks now verify native libraries before import and test automatic
   recompilation in a separate installation.
+- Staged publication now names every file it leaves in four more cases: a
+  backup reservation or link left by an interrupt or a failed `fstat` while
+  the original was being backed up, a leftover whose `lstat` fails with an
+  error other than removal, a target whose backup another process removed
+  before an interrupted rollback restored it, and stages left by an
+  interrupt during cleanup. A missing backup after a finished commit stays
+  silent.
 
 ## [8.3.2] - 2026-12-12
 

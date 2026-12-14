@@ -881,15 +881,18 @@ numerical tests remain necessary.
 No CI job runs the models. The helper scripts belong to the `formal-verify`
 skill of [agent-formal-verify](https://github.com/michael-denyer/agent-formal-verify);
 `<skill-dir>` stands for the directory of that installed skill. Run from the
-repository root. Set `JAVA` to a JDK's `java` binary when `java` on `PATH` has
-no runtime.
+repository root. The TLA+ models run on
+[everystate](https://github.com/mattzcarey/everystate) 0.4.6 or later, which
+needs no JDK; set `EVERYSTATE` to its binary when it is not on `PATH`. Java
+TLC 2.19 reports the same counts: drop `TLC_ENGINE` to use it, and set `JAVA`
+to a JDK's `java` binary when `java` on `PATH` has no runtime.
 
 ```sh
-bash <skill-dir>/scripts/setup.sh tla
+TLC_ENGINE=everystate bash <skill-dir>/scripts/setup.sh tla
 bash <skill-dir>/scripts/setup.sh lean "$PWD/lean"
 for name in ChunkPipeline JoiningThreadPool LocoWorkers MatrixWriter SpawnPool TimedProgress EigenCache OutputBatch; do
-  bash <skill-dir>/scripts/tlc-matrix.sh "$PWD/tla/$name.matrix"
-  python3 <skill-dir>/scripts/mutate.py "$PWD/tla/$name.mutations"
+  TLC_ENGINE=everystate bash <skill-dir>/scripts/tlc-matrix.sh "$PWD/tla/$name.matrix"
+  TLC_ENGINE=everystate python3 <skill-dir>/scripts/mutate.py "$PWD/tla/$name.mutations"
 done
 bash <skill-dir>/scripts/lean-check.sh "$PWD/lean"
 for name in ChunkSlots MatrixBlocks TempNames; do
@@ -899,7 +902,8 @@ done
 
 Each matrix run ends with a `SUMMARY` line, the Lean checker with a `PASS`
 line, and each mutation run with a `SUMMARY` line that must report every
-mutation detected.
+mutation detected. everystate appends its version, such as
+`(everystate 0.4.6)`, to each `SUMMARY` line.
 
 | Command | Last line |
 | --- | --- |
@@ -914,5 +918,6 @@ mutation detected.
 | `lean-check.sh` on `lean` | `PASS <path>/lean: 255 declarations checked, no unfinished proof (sorry), no added axiom, kernel replay passed, 17 witnesses checked, 0 absent, 0 unavailable, 4 properties without hypotheses` |
 
 To run only the two-buffer chunk runs, which all pass, add the label filter
-`slots=2` after the matrix path. Give concurrent TLC runs separate temporary
-directories with `JAVA_TOOL_OPTIONS=-Djava.io.tmpdir=<directory>`.
+`slots=2` after the matrix path. everystate keeps its state in memory; with
+Java TLC, give concurrent runs separate temporary directories with
+`JAVA_TOOL_OPTIONS=-Djava.io.tmpdir=<directory>`.

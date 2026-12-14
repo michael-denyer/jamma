@@ -291,6 +291,7 @@ class OutputBatch:
         outstanding entries available for recovery diagnostics.
         """
         undo: dict[Path, _TrackedFile | None] = {}
+        committed = False
         try:
             for target, stage in ready.items():
                 stage.verify()
@@ -310,16 +311,23 @@ class OutputBatch:
             undo.clear()
             raise
         else:
+            committed = True
             for backup in reversed(undo.values()):
                 if backup is not None:
                     backup.discard()
             undo.clear()
         finally:
-            _warn_unsettled_outputs(undo)
+            _warn_unsettled_outputs(undo, committed=committed)
 
 
-def _warn_unsettled_outputs(undo: dict[Path, _TrackedFile | None]) -> None:
-    """Identify unfinished work even if an interrupt prevents error notes."""
+def _warn_unsettled_outputs(
+    undo: dict[Path, _TrackedFile | None], *, committed: bool
+) -> None:
+    """Identify unfinished work even if an interrupt prevents error notes.
+
+    A missing backup is expected once the commit finished, or once rollback
+    restored it. Otherwise the target lost its previous output.
+    """
     for target, backup in undo.items():
         if backup is None:
             logger.warning(f"Publication interrupted. Check new output at {target}")
@@ -327,7 +335,18 @@ def _warn_unsettled_outputs(undo: dict[Path, _TrackedFile | None]) -> None:
         try:
             backup.verify()
         except FileNotFoundError:
-            continue
+            try:
+                current = _entry(target)
+            except OSError:
+                current = None
+            if committed or (
+                current is not None and os.path.samestat(current, backup.identity)
+            ):
+                continue
+            logger.warning(
+                f"Previous output for {target} was not restored; "
+                f"its backup {backup.path} is gone"
+            )
         except OSError as failure:
             logger.warning(f"Check backup {backup.path} for {target}: {failure}")
         else:

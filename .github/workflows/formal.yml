@@ -1,0 +1,102 @@
+name: formal
+
+# Runs scripts/check_formal_models.py in two jobs: `tla` model-checks every
+# matrix and mutation set in tla/ on everystate (no JDK), and `lean` builds and
+# audits lean/ and runs its mutation sets. The script fails on any FAIL row other
+# than the deliberate counterexamples it pins, and on any undetected mutation.
+# docs/TESTING.md section 4 says what each model claims. The agent-formal-verify,
+# everystate and elan pins are the releases the models were last checked with.
+on:
+  push:
+    branches: [master]
+    paths:
+      - "tla/**"
+      - "lean/**"
+      - "scripts/check_formal_models.py"
+      - ".github/workflows/formal.yml"
+  pull_request:
+    paths:
+      - "tla/**"
+      - "lean/**"
+      - "scripts/check_formal_models.py"
+      - ".github/workflows/formal.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: formal-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FORMAL_VERIFY_DIR: ${{ github.workspace }}/.agent-formal-verify/skills/formal-verify
+
+jobs:
+  tla:
+    name: TLA+ models (everystate)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      EVERYSTATE_VERSION: v0.4.12
+      EVERYSTATE_SHA256: 31bbdb3ccccd7da2bcdcd1c2c76cce58bbf68b64ffe33a5deaa34c038f0795e1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check out agent-formal-verify
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: michael-denyer/agent-formal-verify
+          ref: 88195a9bf732ccbe23d095c2a6ae5233a519ab5e  # v0.4.32
+          path: .agent-formal-verify
+          persist-credentials: false
+      - name: Install everystate
+        run: |
+          archive="$RUNNER_TEMP/everystate-linux-x64.tar.gz"
+          curl --proto '=https' --proto-redir '=https' --tlsv1.2 --fail --no-progress-meter \
+            --show-error --location --retry 3 --output "$archive" \
+            "https://github.com/mattzcarey/everystate/releases/download/$EVERYSTATE_VERSION/everystate-linux-x64.tar.gz"
+          printf '%s  %s\n' "$EVERYSTATE_SHA256" "$archive" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/everystate"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/everystate" everystate
+          echo "$RUNNER_TEMP/everystate" >> "$GITHUB_PATH"
+      - name: Check the TLA+ models
+        run: |
+          everystate --version
+          python3 scripts/check_formal_models.py --tla
+
+  lean:
+    name: Lean models
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      ELAN_VERSION: v4.5.0
+      ELAN_SHA256: 797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check out agent-formal-verify
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: michael-denyer/agent-formal-verify
+          ref: 88195a9bf732ccbe23d095c2a6ae5233a519ab5e  # v0.4.32
+          path: .agent-formal-verify
+          persist-credentials: false
+      - name: Install elan
+        run: |
+          archive="$RUNNER_TEMP/elan.tar.gz"
+          curl --proto '=https' --proto-redir '=https' --tlsv1.2 --fail --no-progress-meter \
+            --show-error --location --retry 3 --output "$archive" \
+            "https://github.com/leanprover/elan/releases/download/$ELAN_VERSION/elan-x86_64-unknown-linux-gnu.tar.gz"
+          printf '%s  %s\n' "$ELAN_SHA256" "$archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/elan-init" -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Check the Lean models
+        run: python3 scripts/check_formal_models.py --lean

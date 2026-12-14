@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- CI now reruns the TLA+ and Lean models. The `formal.yml` workflow runs
+  `scripts/check_formal_models.py` on every push or pull request that changes
+  `tla/`, `lean/`, the checker or the workflow: every TLA+ matrix and mutation
+  set on everystate 0.4.12 with no JDK, and the Lean build, audit and
+  mutations. The nine counterexample rows in `ChunkPipeline`, `EigenCache`
+  and `OutputBatch` must fail with the invariant each is pinned to, and any
+  other failing row or undetected mutation fails the job.
 - LOCO association on MKL-ILP64 keeps each solved chromosome's eigenvectors
   as two factors and rotates with them in turn, which skips one n-cubed
   matrix product per chromosome. The route is taken when the run has at least

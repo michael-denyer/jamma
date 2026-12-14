@@ -799,9 +799,9 @@ use the stored roots without requiring high-precision arithmetic on every run.
 
 ## 4. Formal models
 
-Six TLA+ models in `tla/` describe hand-written thread and process protocols.
-Two Lean models in `lean/Model/` describe the integer arithmetic those
-protocols depend on. Each model is a hand-written description of the code, not
+Eight TLA+ models in `tla/` describe hand-written thread, process and file
+protocols. Three Lean models in `lean/Model/` describe the integer and file-name
+arithmetic those protocols depend on. Each model is a hand-written description of the code, not
 the code. Its header comment names the source lines it follows and the
 assumptions it makes. The tests named below exercise the same failures on the
 real code.
@@ -834,8 +834,11 @@ real code.
 | `tla/MatrixWriter` | The native matrix writer (`io/_native_matrix_writer.py`) writes blocks in order. Each buffer serves one block at a time. A formatting failure is reported for the first failing block and nothing is written after it. The file is published only when every block was written without error. The writer returns only after every formatter has finished, even when shutdown is interrupted. | 1, 2 and 3 workers; 1, 2 and the shipped `2 * workers` buffers; 0, 1, 3 and 5 blocks; no failure, failure at every block, and one later failure. | Every run passes. 13 mutations detected. | `tests/test_native_matrix_writer_interrupt.py` | [matrix writer](formal-writer.md) |
 | `tla/SpawnPool` | The spawn pool for matrix text I/O (`io/_parallel_text.py`) consumes results in task order. When a worker process exits, the parent stops waiting for the lost result, then terminates and joins the pool before the temporary files are removed. | 1, 2 and 3 processes; 0, 1, 3 and 5 tasks; a task error or a worker exit at every task. | Every run passes. 5 mutations detected. | `tests/test_spawn_pool_exit.py` | [spawn pool](formal-spawn.md) |
 | `tla/TimedProgress` | `timed_progress` (`core/progress.py`) never shows 100% before the work has finished successfully. The worker's result or exception, including a `BaseException`, reaches the caller. A normal return follows the worker thread's exit, and the call returns or is cancelled. | An empty result, a result, an `Exception` and a `BaseException`; a stdout failure while polling; a caller interrupt. | Every run passes. 9 mutations detected. | `tests/test_timed_progress_completion.py` | [timed progress](formal-progress.md) |
+| `tla/EigenCache` | The eigendecomposition cache (`lmm/eigen_io.py`, `lmm/eigen_cache.py`, `lmm/loco_eigen.py`, `utils/npy_cache.py`) accepts a cached pair only when both members hold what the generation its manifest names wrote, for the reader's cache key and sample digest. Every manifest, also after a power cut, names members that are present and whole, and its own bytes are never torn. A manifest names one generation's pairs under its writer's key and digest. A LOCO reader treats a damaged member as a miss to recompute, its cache hits change no file, and a started reader finishes. | 1, 2 and 3 writers; 1 and 2 chromosomes; per-chromosome, full LOCO and whole-genome writes; a writer killed at any step; one power cut; legacy text members; a failed sidecar write; a prior committed or torn generation; writers with another cache key or sample digest. | Every run but one passes. A legacy text member torn by a power cut before #458 passes the size-only check (`eigen_cache.py:284-285`); after a further power cut tears its sidecar, the LOCO reader raises (`loco_eigen.py:570-571`) instead of recomputing. 23 mutations detected. | `tests/test_loco_eigen_cache.py`, `tests/test_eigen_cache_key.py` | |
+| `tla/OutputBatch` | Staged family publication (`utils/atomic_publish.py`, `OutputBatch` and `staged_outputs`) never loses an original before the commit completes, also after a kill: it stays at its target or at a hidden name the next run's scan names. A normal return leaves the batch's new file at every target. A raise leaves either the whole family new or each target as it was, unless a disturbed rollback names that target. A failed with-body publishes nothing. No rollback, discard, cleanup or rename-aside step removes or replaces a file the batch did not create or back up. Every stage, reservation or backup left on disk is named in a warning, rollback note or the raised exception, and the leftover scan names every earlier run's leftover. The batch raises only for a fault, an interrupt, a failed with-body or another actor's action on its names, and every `__exit__` returns or raises. | 1, 2 and 3 targets, with and without originals and hard links; up to 2 OSErrors at every system call; up to 2 KeyboardInterrupts at every phase; a with-body failure; a kill; up to 2 creates, publishes or deletes by another actor; 2 leftovers from an earlier run. | 43 of 56 runs pass. The 13 failing runs are gaps in the shipped code, each reproduced: an interrupt or failing `fstat` between `del undo[target]` (:398) and the backup's registration (:402) leaves an unnamed reservation or link; a failing `lstat` other than a removal drops a leftover from the scan (:357-358); a missing backup after an interrupted rollback counts as restored (:321-322); an interrupt at `__exit__` entry or in its cleanup loop leaves unnamed stages; another actor replacing a file between a check and the act that relies on it gets it clobbered (six windows, including a replaced stage published silently between :288 and :290). 31 mutations detected. | `tests/test_atomic_publish.py` | |
 | `lean/Model/ChunkSlots` | The buffer index `counter % buffers` (`lmm/chunk_runner_numpy.py`) is in range, and consecutive chunks use different buffers when there are at least two. | Proved for every non-negative counter and positive buffer count. The bounded search covers counters 0 to 20 and 1 to 8 buffers. | Proved. 2 mutations detected. | | [arithmetic](formal-arithmetic.md) |
 | `lean/Model/MatrixBlocks` | The native writer's block arithmetic (`io/_native_matrix_writer.py`) gives every block at least one row, covers each row once without passing the end, terminates, fits each block in its buffer, and never uses more than the requested number of workers, or fewer than one when there is at least one row. | Proved for every non-negative row count and positive column and worker count. Assumes 32 bytes hold one formatted value. The bounded searches cover rows and block sizes 0 to 19, column counts up to 65,537, and 0 to 4 requested workers. | Proved. 5 mutations detected. | | [arithmetic](formal-arithmetic.md) |
+| `lean/Model/TempNames` | The hidden names of `utils/atomic_publish.py` (`publish_temp_path`, `_family_base`, `_recovery_pattern`): every stage, backup and nested writer temp of a staged family fits in 255 bytes, for a target name of any length. The next leftover scan names each of them, never the target itself, and nothing but the family's own stage, backup and nested writer temps. `_family_base` keeps a name of up to 205 bytes and bounds a longer one. `publish_temp_path` always returns and keeps the whole stem when the result fits. | Proved for every name, assuming a 24-character lowercase hex digest, temp ids of digits and 8 hex characters, pids of at most 10 digits, and the CPython 3.11 to 3.13 `stem` and `suffix` rules. Bounded checks cover 4,032 scan candidates. 108 hand-picked and 805 generated vectors agree with the production functions on Python 3.12. | Proved. 16 mutations detected. The scan also names a doubly nested temp that carries the target's own suffix (`atomic_publish.py:334`), such as `..x.tmp.1.01234567.tmp.2.89abcdef.txt` beside `x.txt`; no shipped writer creates one, and the docstring calls these NumPy temps. | `tests/test_atomic_publish.py` | |
 
 The per-thread writes to disjoint SNP column ranges in
 `jlinalg/src/snp_stats.c` have no protocol to model. The sanitizer runs in
@@ -852,32 +855,55 @@ that interrupts are finite. `JoiningThreadPool` also assumes that a worker
 waiting for the Condition's mutex eventually gets it; its safety properties do
 not depend on that. The Lean proofs use unbounded non-negative integers, which
 match Python's. The buffer-capacity proof assumes 32 bytes per formatted value
-and does not prove the native formatter. The sanitizer, race and numerical
-tests remain necessary.
+and does not prove the native formatter. `EigenCache` checks durability as
+POSIX gives it; on Windows the directory fsync is skipped (`eigen_io.py:522`).
+It covers the managed cache only: eigen files a user supplies without a
+manifest, digest-less manifests from older releases, and a legacy setting
+that differs between the run that wrote a generation and the run that reads
+it are outside the model. `OutputBatch` assumes each staged file is complete
+before `__exit__`, that an inode number is not reused while the batch holds
+its identity, and that a warning is logged in one step. It has no power loss,
+scans leftovers for the last target only, and does not model the one-path
+shortcut in `staged_outputs`, which skips the leftover scan. Its green runs
+keep another actor out of the windows between a check and the act that relies
+on it; the `cex-window-` runs show what happens there. The `TempNames`
+proofs follow the CPython 3.11 to 3.13 `stem` and `suffix` rules; 3.14 reads
+names that end in `.` or start with `..` differently, and only the vector
+checks cover it. They model `re.escape` as literal text. They cover staged
+families only: a temp from an unstaged publish of a name longer than 240
+bytes less the pid's digit count is shortened, and a later scan of that
+target does not name it. The
+`.partial` names that `retain` keeps are not scanned. The sanitizer, race and
+numerical tests remain necessary.
 
 ### 4.4 Rechecking
 
 No CI job runs the models. The helper scripts belong to the `formal-verify`
 skill of [agent-formal-verify](https://github.com/michael-denyer/agent-formal-verify);
 `<skill-dir>` stands for the directory of that installed skill. Run from the
-repository root. Set `JAVA` to a JDK's `java` binary when `java` on `PATH` has
-no runtime.
+repository root. The TLA+ models run on
+[everystate](https://github.com/mattzcarey/everystate) 0.4.6 or later, which
+needs no JDK; set `EVERYSTATE` to its binary when it is not on `PATH`. Java
+TLC 2.19 reports the same counts: drop `TLC_ENGINE` to use it, and set `JAVA`
+to a JDK's `java` binary when `java` on `PATH` has no runtime.
 
 ```sh
-bash <skill-dir>/scripts/setup.sh tla
+TLC_ENGINE=everystate bash <skill-dir>/scripts/setup.sh tla
 bash <skill-dir>/scripts/setup.sh lean "$PWD/lean"
-for name in ChunkPipeline JoiningThreadPool LocoWorkers MatrixWriter SpawnPool TimedProgress; do
-  bash <skill-dir>/scripts/tlc-matrix.sh "$PWD/tla/$name.matrix"
-  python3 <skill-dir>/scripts/mutate.py "$PWD/tla/$name.mutations"
+for name in ChunkPipeline JoiningThreadPool LocoWorkers MatrixWriter SpawnPool TimedProgress EigenCache OutputBatch; do
+  TLC_ENGINE=everystate bash <skill-dir>/scripts/tlc-matrix.sh "$PWD/tla/$name.matrix"
+  TLC_ENGINE=everystate python3 <skill-dir>/scripts/mutate.py "$PWD/tla/$name.mutations"
 done
 bash <skill-dir>/scripts/lean-check.sh "$PWD/lean"
-python3 <skill-dir>/scripts/mutate.py "$PWD/lean/Model/ChunkSlots.mutations"
-python3 <skill-dir>/scripts/mutate.py "$PWD/lean/Model/MatrixBlocks.mutations"
+for name in ChunkSlots MatrixBlocks TempNames; do
+  python3 <skill-dir>/scripts/mutate.py "$PWD/lean/Model/$name.mutations"
+done
 ```
 
 Each matrix run ends with a `SUMMARY` line, the Lean checker with a `PASS`
 line, and each mutation run with a `SUMMARY` line that must report every
-mutation detected.
+mutation detected. everystate appends its version, such as
+`(everystate 0.4.6)`, to each `SUMMARY` line.
 
 | Command | Last line |
 | --- | --- |
@@ -887,8 +913,11 @@ mutation detected.
 | `tlc-matrix.sh` on `MatrixWriter.matrix` | `SUMMARY 57 of 57 runs passed, 53473 distinct states in total` |
 | `tlc-matrix.sh` on `SpawnPool.matrix` | `SUMMARY 12 of 12 runs passed, 59367 distinct states in total` |
 | `tlc-matrix.sh` on `TimedProgress.matrix` | `SUMMARY 8 of 8 runs passed, 288 distinct states in total` |
-| `lean-check.sh` on `lean` | `PASS <path>/lean: 24 declarations checked, no unfinished proof (sorry), no added axiom` |
+| `tlc-matrix.sh` on `OutputBatch.matrix` | `SUMMARY 43 of 56 runs passed, 8 of 8 reach checks passed, 140536 distinct states in total`; the 13 failing runs are the `cex-` runs, so the command exits 1 |
+| `tlc-matrix.sh` on `EigenCache.matrix` | `SUMMARY 45 of 46 runs passed, 10 of 10 reach checks passed, 139546 distinct states in total`; the failing run is `cex legacy+tear+power`, so the command exits 1 |
+| `lean-check.sh` on `lean` | `PASS <path>/lean: 255 declarations checked, no unfinished proof (sorry), no added axiom, kernel replay passed, 17 witnesses checked, 0 absent, 0 unavailable, 4 properties without hypotheses` |
 
 To run only the two-buffer chunk runs, which all pass, add the label filter
-`slots=2` after the matrix path. Give concurrent TLC runs separate temporary
-directories with `JAVA_TOOL_OPTIONS=-Djava.io.tmpdir=<directory>`.
+`slots=2` after the matrix path. everystate keeps its state in memory; with
+Java TLC, give concurrent runs separate temporary directories with
+`JAVA_TOOL_OPTIONS=-Djava.io.tmpdir=<directory>`.

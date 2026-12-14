@@ -1,0 +1,81 @@
+# Options: a second writer (NW=2), Kill, PowerLoss, Legacy, SideFail, a prior
+# commit (Prior="ok"), a torn prior member (Prior="torn"), OtherKey, OtherDig
+# and Whole. Invariant runs pair options that act on the same state, never
+# three. FullWriters picks each writer's kind of request.
+spec EigenCache.tla
+check INVARIANTS TypeOK AcceptedSound CommittedComplete ManifestWhole ManifestCoherent LocoFallsBack
+# Each reach check names a state the properties depend on and the run that reaches it.
+reach PostCrashHit | reach-postcrash
+reach TornMember | reach-tornmember
+reach OldAfterKill | reach-oldafterkill
+reach RacingRenames | reach-racing
+reach DamagedMiss | reach-damagedmiss
+reach TextReparse | reach-textreparse
+reach ChrReuseAfterKill | reach-chrreuse
+reach OverlapCommit | reach-overlap
+reach WholeHit | reach-wholehit
+reach MixedHit | reach-mixedhit
+# One, two and three writers; one and two chromosomes; each kind of request.
+run base w=1 c=1 | NW=1 NChr=1 FullWriters={} OtherKey={} OtherDig={} Whole=FALSE Legacy=FALSE SideFail=FALSE Kill=FALSE PowerLoss=FALSE Prior="none"
+run base w=1 c=2 | NW=1 NChr=2 FullWriters={} OtherKey={} OtherDig={} Whole=FALSE Legacy=FALSE SideFail=FALSE Kill=FALSE PowerLoss=FALSE Prior="none"
+run base full w=1 c=2 | NW=1 NChr=2 FullWriters={1} OtherKey={} OtherDig={} Whole=FALSE Legacy=FALSE SideFail=FALSE Kill=FALSE PowerLoss=FALSE Prior="none"
+run base w=3 c=1 | NW=3 NChr=1 FullWriters={1} OtherKey={} OtherDig={} Whole=FALSE Legacy=FALSE SideFail=FALSE Kill=FALSE PowerLoss=FALSE Prior="none"
+run base whole w=1 | NW=1 NChr=1 FullWriters={} OtherKey={} OtherDig={} Whole=TRUE Legacy=FALSE SideFail=FALSE Kill=FALSE PowerLoss=FALSE Prior="none"
+# Pairs with a second writer.
+run pair writers+kill | NW=2 NChr=2 FullWriters={1} OtherKey={} OtherDig={} Whole=FALSE Legacy=FALSE SideFail=FALSE Kill=TRUE PowerLoss=FALSE Prior="none"
+run pair writers+power | NW=2 NChr=2 FullWriters={} OtherKey={} OtherDig={} Whole=FALSE Legacy=FALSE SideFail=FALSE Kill=FALSE PowerLoss=TRUE Prior="none"
+run pair writers+power full | NW=2 NChr=1 FullWriters={1,2} OtherKey={} OtherDig={} Whole=FALSE Legacy=FALSE SideFail=FALSE Kill=FALSE PowerLoss=TRUE Prior="none"
+run pair writers+prior | NW=2 NChr=2 FullWriters={1} OtherKey={} OtherDig={} Whole=FALSE Legacy=FALSE SideFail=FALSE Kill=FALSE PowerLoss=FALSE Prior="ok"
+run pair writers+otherkey | NW=2 NChr=2 FullWriters={1} OtherKey={2} OtherDig={} Whole=FALSE Legacy=FALSE SideFail=FALSE Kill=FALSE PowerLoss=FALSE Prior="none"
+run pair writers+otherdig | NW=2 NChr=2 FullWriters={1} OtherKey={} OtherDig={2} Whole=FALSE Legacy=FALSE SideFail=FALSE Kill=FALSE PowerLoss=FALSE Prior="none"
+run pair writers+legacy | NW=2 NChr=1 FullWriters={} OtherKey={} OtherDig={} Whole=FALSE Legacy=TRUE SideFail=FALSE Kill=FALSE PowerLoss=FALSE Prior="none"
+run pair writers+whole | NW=2 NChr=1 FullWriters={} OtherKey={} OtherDig={} Whole=TRUE Legacy=FALSE SideFail=FALSE Kill=FALSE PowerLoss=FALSE Prior="none"
+run pair writers+torn | NW=2 NChr=1 FullWriters={} OtherKey={} OtherDig={} Whole=FALSE Legacy=FALSE SideFail=FALSE Kill=FALSE PowerLoss=FALSE Prior="torn"
+# Pairs of faults and prior state with one writer.
+run pair kill+power | NW=1 NChr=2 FullWriters={} OtherKey={} OtherDig={} Whole=FALSE Legacy=FALSE SideFail=FALSE Kill=TRUE PowerLoss=TRUE Prior="none"
+run pair kill+prior | NW=1 NChr=2 FullWriters={1} OtherKey={} OtherDig={} Whole=FALSE Legacy=FALSE SideFail=FALSE Kill=TRUE PowerLoss=FALSE Prior="ok"
+run pair kill+torn | NW=1 NChr=1 FullWriters={} OtherKey={} OtherDig={} Whole=FALSE Legacy=FALSE SideFail=FALSE Kill=TRUE PowerLoss=FALSE Prior="torn"
+run pair power+prior | NW=1 NChr=2 FullWriters={1} OtherKey={} OtherDig={} Whole=FALSE Legacy=FALSE SideFail=FALSE Kill=FALSE PowerLoss=TRUE Prior="ok"
+run pair power+torn | NW=1 NChr=1 FullWriters={} OtherKey={} OtherDig={} Whole=FALSE Legacy=FALSE SideFail=FALSE Kill=FALSE PowerLoss=TRUE Prior="torn"
+run pair power+legacy | NW=1 NChr=2 FullWriters={} OtherKey={} OtherDig={} Whole=FALSE Legacy=TRUE SideFail=FALSE Kill=FALSE PowerLoss=TRUE Prior="none"
+run pair power+whole | NW=1 NChr=1 FullWriters={} OtherKey={} OtherDig={} Whole=TRUE Legacy=FALSE SideFail=FALSE Kill=FALSE PowerLoss=TRUE Prior="none"
+run pair legacy+sidefail | NW=1 NChr=2 FullWriters={} OtherKey={} OtherDig={} Whole=FALSE Legacy=TRUE SideFail=TRUE Kill=FALSE PowerLoss=FALSE Prior="none"
+run pair legacy+whole | NW=1 NChr=1 FullWriters={} OtherKey={} OtherDig={} Whole=TRUE Legacy=TRUE SideFail=FALSE Kill=FALSE PowerLoss=FALSE Prior="none"
+run pair otherkey+prior | NW=1 NChr=2 FullWriters={1} OtherKey={1} OtherDig={} Whole=FALSE Legacy=FALSE SideFail=FALSE Kill=FALSE PowerLoss=FALSE Prior="ok"
+run pair otherdig+whole | NW=1 NChr=1 FullWriters={} OtherKey={} OtherDig={1} Whole=TRUE Legacy=FALSE SideFail=FALSE Kill=FALSE PowerLoss=FALSE Prior="none"
+# A legacy text member torn by a power cut before #458 passes the size check
+# (eigen_cache.py:284-285); without a further power cut the reader still
+# recomputes, after one it raises (LocoFallsBack fails).
+run pair legacy+tear | NW=1 NChr=1 FullWriters={} OtherKey={} OtherDig={} Whole=FALSE Legacy=TRUE SideFail=FALSE Kill=FALSE PowerLoss=FALSE Prior="torn"
+run cex legacy+tear+power | NW=1 NChr=1 FullWriters={} OtherKey={} OtherDig={} Whole=FALSE Legacy=TRUE SideFail=FALSE Kill=FALSE PowerLoss=TRUE Prior="torn"
+# One run per reach check, with only the options its state needs.
+run reach-postcrash | NW=1 NChr=1 FullWriters={} OtherKey={} OtherDig={} Whole=FALSE Legacy=FALSE SideFail=FALSE Kill=FALSE PowerLoss=TRUE Prior="none"
+run reach-tornmember | NW=1 NChr=1 FullWriters={} OtherKey={} OtherDig={} Whole=FALSE Legacy=FALSE SideFail=FALSE Kill=FALSE PowerLoss=TRUE Prior="none"
+run reach-oldafterkill | NW=1 NChr=1 FullWriters={1} OtherKey={} OtherDig={} Whole=FALSE Legacy=FALSE SideFail=FALSE Kill=TRUE PowerLoss=FALSE Prior="ok"
+run reach-racing | NW=2 NChr=1 FullWriters={} OtherKey={} OtherDig={} Whole=FALSE Legacy=FALSE SideFail=FALSE Kill=FALSE PowerLoss=FALSE Prior="none"
+run reach-damagedmiss | NW=1 NChr=1 FullWriters={} OtherKey={} OtherDig={} Whole=FALSE Legacy=FALSE SideFail=FALSE Kill=FALSE PowerLoss=FALSE Prior="torn"
+run reach-textreparse | NW=1 NChr=1 FullWriters={} OtherKey={} OtherDig={} Whole=FALSE Legacy=TRUE SideFail=TRUE Kill=FALSE PowerLoss=FALSE Prior="none"
+run reach-chrreuse | NW=1 NChr=2 FullWriters={} OtherKey={} OtherDig={} Whole=FALSE Legacy=FALSE SideFail=FALSE Kill=TRUE PowerLoss=FALSE Prior="none"
+run reach-overlap | NW=1 NChr=1 FullWriters={1} OtherKey={} OtherDig={} Whole=FALSE Legacy=FALSE SideFail=FALSE Kill=FALSE PowerLoss=FALSE Prior="ok"
+run reach-wholehit | NW=1 NChr=1 FullWriters={} OtherKey={} OtherDig={} Whole=TRUE Legacy=FALSE SideFail=FALSE Kill=FALSE PowerLoss=FALSE Prior="none"
+run reach-mixedhit | NW=1 NChr=2 FullWriters={} OtherKey={} OtherDig={} Whole=FALSE Legacy=FALSE SideFail=FALSE Kill=FALSE PowerLoss=FALSE Prior="torn"
+
+spec EigenCache.tla
+check PROPERTIES ReadOnlyHits ReaderEnds
+# ReadOnlyHits and ReaderEnds with no option, and with each kind of request.
+run props base | NW=1 NChr=2 FullWriters={} OtherKey={} OtherDig={} Whole=FALSE Legacy=FALSE SideFail=FALSE Kill=FALSE PowerLoss=FALSE Prior="none"
+run props full | NW=1 NChr=2 FullWriters={1} OtherKey={} OtherDig={} Whole=FALSE Legacy=FALSE SideFail=FALSE Kill=FALSE PowerLoss=FALSE Prior="none"
+# ReaderEnds while a second writer publishes the manifests the reader reads.
+run props writers | NW=2 NChr=1 FullWriters={1} OtherKey={} OtherDig={} Whole=FALSE Legacy=FALSE SideFail=FALSE Kill=FALSE PowerLoss=FALSE Prior="none"
+# ReaderEnds when a writer dies before its manifest.
+run props kill | NW=1 NChr=2 FullWriters={} OtherKey={} OtherDig={} Whole=FALSE Legacy=FALSE SideFail=FALSE Kill=TRUE PowerLoss=FALSE Prior="none"
+# ReaderEnds across power loss.
+run props power | NW=1 NChr=2 FullWriters={} OtherKey={} OtherDig={} Whole=FALSE Legacy=FALSE SideFail=FALSE Kill=FALSE PowerLoss=TRUE Prior="none"
+# ReaderEnds when the prior chromosome-1 member is torn.
+run props torn | NW=1 NChr=1 FullWriters={} OtherKey={} OtherDig={} Whole=FALSE Legacy=FALSE SideFail=FALSE Kill=FALSE PowerLoss=FALSE Prior="torn"
+# ReaderEnds for the whole-genome reader.
+run props whole | NW=1 NChr=1 FullWriters={} OtherKey={} OtherDig={} Whole=TRUE Legacy=FALSE SideFail=FALSE Kill=FALSE PowerLoss=FALSE Prior="none"
+# ReadOnlyHits fails only when a legacy hit has no usable sidecar: write_npy_cache failed.
+run props legacy+sidefail | NW=1 NChr=1 FullWriters={} OtherKey={} OtherDig={} Whole=FALSE Legacy=TRUE SideFail=TRUE Kill=FALSE PowerLoss=FALSE Prior="none"
+# ReadOnlyHits fails only when a legacy hit has no usable sidecar: power loss tore it.
+run props legacy+power | NW=1 NChr=1 FullWriters={} OtherKey={} OtherDig={} Whole=FALSE Legacy=TRUE SideFail=FALSE Kill=FALSE PowerLoss=TRUE Prior="none"

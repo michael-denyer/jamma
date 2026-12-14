@@ -48,7 +48,7 @@ only workers=2 items=3 caller
 
 # solve_eigen_pairs before its fix: workers started before the BLAS scope was
 # entered, and a failure in either setup phase escaped cleanup.
-mutation a failed worker start leaves the started workers running
+mutation c74609e3 a failed worker start leaves the started workers running
 detects SetupClean
 only partial-start-failure
 - Setup == [first |-> "scope", afterScope |-> "starting", afterStart |-> "pull", onError |-> "closing"]
@@ -96,7 +96,7 @@ only workers=2 items=1 drain
 - /\ ended' = (Len(pending) = 0)
 + /\ ended' = TRUE
 
-mutation a close while a Ctrl-C unwinds the caller's loop body joins the workers
+mutation 32673840 a close while a Ctrl-C unwinds the caller's loop body joins the workers
 detects InterruptNeverJoins
 only workers=2 items=3 caller
 - InterruptedClose == /\ Interrupt /\ cpc = "yield" /\ sigint' = TRUE /\ cpc' = "abandoning"

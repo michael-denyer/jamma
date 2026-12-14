@@ -1,0 +1,1211 @@
+{
+  "format": 2,
+  "toolchain": "leanprover/lean4:v4.34.1",
+  "module": "Model.TempNames",
+  "declarations": [
+    {
+      "name": "TempNames.FamilyTemp",
+      "kind": "definition",
+      "type": "TempNames.Name → TempNames.Name → Prop",
+      "typeHash": "dd54c72655f941bd2bc87f7d0b464757c6c1e3ea8a26157d76a7fdb9a823858d",
+      "valueHash": "46672d4668d342edc1f967b6aedcee7d77d5caed69990deed826da577926f2f4"
+    },
+    {
+      "name": "TempNames.IdShape",
+      "kind": "definition",
+      "type": "TempNames.TempId → Prop",
+      "typeHash": "ec99ca7267556f6817e998f8709eea6fa3a96d12d8f492ea961efd9b5459f597",
+      "valueHash": "809ce157c588a821e616ced51429a85023dc415d8aa05182c587fb4529e9302c"
+    },
+    {
+      "name": "TempNames.Input",
+      "kind": "inductive",
+      "type": "Type",
+      "typeHash": "7051ab654d793c216d744f7920d98d672357a0efa67248ee75d146d668f60997",
+      "valueHash": "32c7cb226cac6cb7b4ff28361d8d0b06d17be9d61753fa33ef0acd337e906ed7"
+    },
+    {
+      "name": "TempNames.Input.casesOn",
+      "kind": "definition",
+      "type": "{motive : TempNames.Input → Sort u} → (t : TempNames.Input) → ((target : TempNames.Name) → (i j k : TempNames.TempId) → motive { target := target, i := i, j := j, k := k }) → motive t",
+      "typeHash": "5439774acbadf0114916544577ac936af865d94dd36904675039b47267c0d499",
+      "valueHash": "8be251eb2bd0c97b8e034266dc4085c3b3cda6d3dce22e61681735e57e9472d7"
+    },
+    {
+      "name": "TempNames.Input.ctorIdx",
+      "kind": "definition",
+      "type": "TempNames.Input → Nat",
+      "typeHash": "2578d54ff270485a26ed88d5042963a5dc626f0ed50d4b7d72d7ff8eb38bf8bd",
+      "valueHash": "921b5a191b612673b57d144701776a4c32964003c056218d68343cbfcdabd875"
+    },
+    {
+      "name": "TempNames.Input.i",
+      "kind": "definition",
+      "type": "TempNames.Input → TempNames.TempId",
+      "typeHash": "c37eada90c04bb86a6ce5ecef5a90fec82f51299f3b2fc5523c3a0c4a38dfa0e",
+      "valueHash": "c585b0cd8769558aff30aff650ca473d41695927147d26c47a4e8921f88ebc09"
+    },
+    {
+      "name": "TempNames.Input.j",
+      "kind": "definition",
+      "type": "TempNames.Input → TempNames.TempId",
+      "typeHash": "c37eada90c04bb86a6ce5ecef5a90fec82f51299f3b2fc5523c3a0c4a38dfa0e",
+      "valueHash": "85bdbace1fbf1c381323099153820843f9c233ad511452e2f48c6541a586cf06"
+    },
+    {
+      "name": "TempNames.Input.k",
+      "kind": "definition",
+      "type": "TempNames.Input → TempNames.TempId",
+      "typeHash": "c37eada90c04bb86a6ce5ecef5a90fec82f51299f3b2fc5523c3a0c4a38dfa0e",
+      "valueHash": "142aadb7b5ff04a162663afc0fa606d8543ff4067976c968aa15bf89f27eb431"
+    },
+    {
+      "name": "TempNames.Input.mk",
+      "kind": "constructor",
+      "type": "TempNames.Name → TempNames.TempId → TempNames.TempId → TempNames.TempId → TempNames.Input",
+      "typeHash": "676bca29d3158b57eaa9e07933f7905a6e26d89f674bad785998651dd8857bb8",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.Input.mk.inj",
+      "kind": "theorem",
+      "type": "∀ {target : TempNames.Name} {i j k : TempNames.TempId} {target_1 : TempNames.Name} {i_1 j_1 k_1 : TempNames.TempId}, { target := target, i := i, j := j, k := k } = { target := target_1, i := i_1, j := j_1, k := k_1 } → target = target_1 ∧ i = i_1 ∧ j = j_1 ∧ k = k_1",
+      "typeHash": "867d3fdf7223b57c54b91656f5576dc20104c986db675a12403f2de76e5f3b25",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.Input.mk.injEq",
+      "kind": "theorem",
+      "type": "∀ (target : TempNames.Name) (i j k : TempNames.TempId) (target_1 : TempNames.Name) (i_1 j_1 k_1 : TempNames.TempId), ({ target := target, i := i, j := j, k := k } = { target := target_1, i := i_1, j := j_1, k := k_1 }) = (target = target_1 ∧ i = i_1 ∧ j = j_1 ∧ k = k_1)",
+      "typeHash": "b63e492aa8381fb27f2bb63e8f58b6c9758e039c60a9d1ecfab96bc88fa83409",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.Input.mk.noConfusion",
+      "kind": "definition",
+      "type": "{P : Sort u} → {target : TempNames.Name} → {i j k : TempNames.TempId} → {target' : TempNames.Name} → {i' j' k' : TempNames.TempId} → { target := target, i := i, j := j, k := k } = { target := target', i := i', j := j', k := k' } → (target = target' → i = i' → j = j' → k = k' → P) → P",
+      "typeHash": "ce7a7bc5435d066147d60d07096a00e12c4139087421dbbf90349f03bdda7e10",
+      "valueHash": "e21fc1f13a4f94b3fac2b333281cb6c8d348a4f3bfb69c6ee7bf53e2c4c97ebc"
+    },
+    {
+      "name": "TempNames.Input.mk.sizeOf_spec",
+      "kind": "theorem",
+      "type": "∀ (target : TempNames.Name) (i j k : TempNames.TempId), sizeOf { target := target, i := i, j := j, k := k } = 1 + sizeOf target + sizeOf i + sizeOf j + sizeOf k",
+      "typeHash": "c3377a5eb3629e19f35b8962bd3a96ab6c2a0d1787c479069826a7f13fd661a5",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.Input.noConfusion",
+      "kind": "definition",
+      "type": "{P : Sort u} → {t t' : TempNames.Input} → t = t' → TempNames.Input.noConfusionType P t t'",
+      "typeHash": "82e3a7ca393fbe5754d407c7a3ea7f814e63515d6355ddfc05d25026900ec46c",
+      "valueHash": "26f88780efbed012ce5bf423affd8d47fd93a8eabe5ede93c0dd05149c17053f"
+    },
+    {
+      "name": "TempNames.Input.noConfusionType",
+      "kind": "definition",
+      "type": "Sort u → TempNames.Input → TempNames.Input → Sort u",
+      "typeHash": "952b9b19928a8acd2be4c1a0d1333eff418e4cabdd28cf7782ca88b1e02c10e2",
+      "valueHash": "080137436983963fc2b78abb164a7fc0e0036240282d83d6b3211423f1d58786"
+    },
+    {
+      "name": "TempNames.Input.rec",
+      "kind": "recursor",
+      "type": "{motive : TempNames.Input → Sort u} → ((target : TempNames.Name) → (i j k : TempNames.TempId) → motive { target := target, i := i, j := j, k := k }) → (t : TempNames.Input) → motive t",
+      "typeHash": "07a18ac3ec0a7832bf1d9a5d3ead496124e03460cbb766f0cbd56b55275cb687",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.Input.recOn",
+      "kind": "definition",
+      "type": "{motive : TempNames.Input → Sort u} → (t : TempNames.Input) → ((target : TempNames.Name) → (i j k : TempNames.TempId) → motive { target := target, i := i, j := j, k := k }) → motive t",
+      "typeHash": "5439774acbadf0114916544577ac936af865d94dd36904675039b47267c0d499",
+      "valueHash": "5766dd092f7ee5d7f6ee8be7c4f131441ea7398ea7d86be4faafcd001b4391e0"
+    },
+    {
+      "name": "TempNames.Input.target",
+      "kind": "definition",
+      "type": "TempNames.Input → TempNames.Name",
+      "typeHash": "85846120062696572af61cfb06ac096482001e95203457f118798ce30d86a334",
+      "valueHash": "6504f10874be8fc10950b33a47129bf8ac3c1afc4ca013305574531d4d8080a1"
+    },
+    {
+      "name": "TempNames.IsHexDigest",
+      "kind": "definition",
+      "type": "TempNames.Name → Prop",
+      "typeHash": "a42788645520124b9f8085d6a5b63a691d5db01804cc25db732402e4338987e2",
+      "valueHash": "ec34bf6c6239b9296329bb941c8321f2919094a8eb61ab3346194a3a5d3e7b9c"
+    },
+    {
+      "name": "TempNames.NAME_MAX",
+      "kind": "definition",
+      "type": "Nat",
+      "typeHash": "d38ea4c0b755428100ea00487f1413e32d3d5dd05a51e0e78c9de5d27dd99e38",
+      "valueHash": "9ffa41a4dc64f479fe822a07f42b55c0c3570d606e0f5b0b9db624f9499f199c"
+    },
+    {
+      "name": "TempNames.Name",
+      "kind": "definition",
+      "type": "Type",
+      "typeHash": "7051ab654d793c216d744f7920d98d672357a0efa67248ee75d146d668f60997",
+      "valueHash": "e15ac13c904ee15334b9c2b513f56bfaf19a9747581c7e36de5ded760e984dac"
+    },
+    {
+      "name": "TempNames.TEMP_OVERHEAD",
+      "kind": "definition",
+      "type": "Nat",
+      "typeHash": "d38ea4c0b755428100ea00487f1413e32d3d5dd05a51e0e78c9de5d27dd99e38",
+      "valueHash": "6152adb267d1c12d53029860d8bad6cc46390916dfd8c72430a7aaa61d9408ea"
+    },
+    {
+      "name": "TempNames.TempId",
+      "kind": "inductive",
+      "type": "Type",
+      "typeHash": "7051ab654d793c216d744f7920d98d672357a0efa67248ee75d146d668f60997",
+      "valueHash": "38efc14ea7b9ef7f608fb33f084395016ab49cef222843b5020873c6851778d7"
+    },
+    {
+      "name": "TempNames.TempId.casesOn",
+      "kind": "definition",
+      "type": "{motive : TempNames.TempId → Sort u} → (t : TempNames.TempId) → ((pid hex : TempNames.Name) → motive { pid := pid, hex := hex }) → motive t",
+      "typeHash": "5db1033d396c5b6ec7cc09970d8157b968e3ed060e33b0840d687177cd8736f5",
+      "valueHash": "7bb5be364f8fec0591119ce4967b79f59e6ea230ef6006ef0cbafa9d60b4b41e"
+    },
+    {
+      "name": "TempNames.TempId.ctorIdx",
+      "kind": "definition",
+      "type": "TempNames.TempId → Nat",
+      "typeHash": "d302a3bbc66e92e7938cda9aa31aa52959e17b5b2e8a15cc6422082359705d9e",
+      "valueHash": "9ef60739587011910ae6259e90bed07be8adf1e75f38e80c69579ce62f061447"
+    },
+    {
+      "name": "TempNames.TempId.hex",
+      "kind": "definition",
+      "type": "TempNames.TempId → TempNames.Name",
+      "typeHash": "b1704954328ebd0ce57b1461400cb47d9f294541bcb96282d903fc74b62b2b9c",
+      "valueHash": "c56b830e5b3263589ef24a30075a603c9263697414119664f3d793e9da4d8cdf"
+    },
+    {
+      "name": "TempNames.TempId.mk",
+      "kind": "constructor",
+      "type": "TempNames.Name → TempNames.Name → TempNames.TempId",
+      "typeHash": "f0fbd03958badf8c48c11105345bbc3ebb154bccaed94ac1fdef1a7988cb2704",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.TempId.mk.inj",
+      "kind": "theorem",
+      "type": "∀ {pid hex pid_1 hex_1 : TempNames.Name}, { pid := pid, hex := hex } = { pid := pid_1, hex := hex_1 } → pid = pid_1 ∧ hex = hex_1",
+      "typeHash": "db2faf12a6c1e6252f9595a98116daba3fd471b2ca9041d6f263fb5dab96a4e1",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.TempId.mk.injEq",
+      "kind": "theorem",
+      "type": "∀ (pid hex pid_1 hex_1 : TempNames.Name), ({ pid := pid, hex := hex } = { pid := pid_1, hex := hex_1 }) = (pid = pid_1 ∧ hex = hex_1)",
+      "typeHash": "55a6784e3fdc32209af6ddb61e4cfc798fa23c4d229eb2b6db35f7ada1352cd6",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.TempId.mk.noConfusion",
+      "kind": "definition",
+      "type": "{P : Sort u} → {pid hex pid' hex' : TempNames.Name} → { pid := pid, hex := hex } = { pid := pid', hex := hex' } → (pid = pid' → hex = hex' → P) → P",
+      "typeHash": "e5f9a4d093fca92cf40facbf3d7e81c7c861e7943216b57ee46735ddc8a427af",
+      "valueHash": "508ed78312bdf980439b7cb593471d0839168f7b79e9b1f6865d165df5fe4b17"
+    },
+    {
+      "name": "TempNames.TempId.mk.sizeOf_spec",
+      "kind": "theorem",
+      "type": "∀ (pid hex : TempNames.Name), sizeOf { pid := pid, hex := hex } = 1 + sizeOf pid + sizeOf hex",
+      "typeHash": "b6959f56c007f36baa34cfc578c5fcfa4cccc948e3d49f2c2228680dbfac345a",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.TempId.noConfusion",
+      "kind": "definition",
+      "type": "{P : Sort u} → {t t' : TempNames.TempId} → t = t' → TempNames.TempId.noConfusionType P t t'",
+      "typeHash": "1e6db62634385ced8e7afb6445248c8c8689528a35359f24f1229989a6f20859",
+      "valueHash": "299f6e3e739ac463b13d66ba2142ebf71832ec99ac95d2dba2808c2b14592ce9"
+    },
+    {
+      "name": "TempNames.TempId.noConfusionType",
+      "kind": "definition",
+      "type": "Sort u → TempNames.TempId → TempNames.TempId → Sort u",
+      "typeHash": "f4284fdb9892716a537875237e1d221ead3db54d4a18870711f45f50ee792b51",
+      "valueHash": "85e75ed4bcf7d5b09786213abe5b4a4a03d607fce3c9ab4064ac396bf1559fb2"
+    },
+    {
+      "name": "TempNames.TempId.pid",
+      "kind": "definition",
+      "type": "TempNames.TempId → TempNames.Name",
+      "typeHash": "b1704954328ebd0ce57b1461400cb47d9f294541bcb96282d903fc74b62b2b9c",
+      "valueHash": "6e2c81042e630d22aaa1d30114e54365ac7d2666822367bc4b6ecba3569d0cc3"
+    },
+    {
+      "name": "TempNames.TempId.rec",
+      "kind": "recursor",
+      "type": "{motive : TempNames.TempId → Sort u} → ((pid hex : TempNames.Name) → motive { pid := pid, hex := hex }) → (t : TempNames.TempId) → motive t",
+      "typeHash": "93200b853c2628531e60c7767f2cf2309ddbd2a22394da5ef76058cc975ff60d",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.TempId.recOn",
+      "kind": "definition",
+      "type": "{motive : TempNames.TempId → Sort u} → (t : TempNames.TempId) → ((pid hex : TempNames.Name) → motive { pid := pid, hex := hex }) → motive t",
+      "typeHash": "5db1033d396c5b6ec7cc09970d8157b968e3ed060e33b0840d687177cd8736f5",
+      "valueHash": "19ed8e9bfceacc4b4b8be9c3d568fab5bd284ed39d307d2144ac4d249edbdecc"
+    },
+    {
+      "name": "TempNames.TempId.text",
+      "kind": "definition",
+      "type": "TempNames.TempId → TempNames.Name",
+      "typeHash": "1d7a9b7297c26fbdb4ac51edd015ecc0c9e49ad57a349c4dcd7fd914ea65fd00",
+      "valueHash": "20fe37beb8755df012547b06b8443f4c2d72662f8fbc7741aed745f0c4d96a1e"
+    },
+    {
+      "name": "TempNames.alphabet",
+      "kind": "definition",
+      "type": "List Char",
+      "typeHash": "db3200a33ebabd010521624f651d0732f8ef4a6d571bef29916fae354715699b",
+      "valueHash": "230a64a83d44086fa1f66237fcfee8873037b997c8ed84e8e4f3eb630abb7ba4"
+    },
+    {
+      "name": "TempNames.ascii_size",
+      "kind": "theorem",
+      "type": "∀ (c : Char), c.val ≤ 127 → c.utf8Size = 1",
+      "typeHash": "c312e4a38981446391b2c1b9357cbb59faf1a1e5669b2e9e69989368696efc4c",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.backupName",
+      "kind": "definition",
+      "type": "(TempNames.Name → TempNames.Name) → TempNames.Name → TempNames.TempId → Option TempNames.Name",
+      "typeHash": "a0aca7d701a4edb43b428c420f9aa0dca4a18a7b9c1f5769e899c9a15437c133",
+      "valueHash": "4fcbf8a7e5ab16ff4f90243bc7adb6846a43aced4794b6fd21d4926f9c5ef937"
+    },
+    {
+      "name": "TempNames.badDirect",
+      "kind": "definition",
+      "type": "List TempNames.Name",
+      "typeHash": "1bc65a814b03c3c953d58bc4593e236e0b3049a9beba0c3ce6d98aaae90e12a9",
+      "valueHash": "731e3550a89afef90537cda9415809b988f0114e2cf59857f7742b158ec5318e"
+    },
+    {
+      "name": "TempNames.badGrid",
+      "kind": "definition",
+      "type": "List (TempNames.Name × (TempNames.TempId × TempNames.TempId × TempNames.TempId) × TempNames.Name)",
+      "typeHash": "00984510ddc8d3c6ba5fab10fc0f429448a9f0038208c84c9779a0b4675d7e09",
+      "valueHash": "f292dc66c0cf8e31e9b1d70a3cb91ee7369a1b5b679bbf5073ac76c08730986f"
+    },
+    {
+      "name": "TempNames.bind_some",
+      "kind": "theorem",
+      "type": "∀ {α β : Type} {o : Option α} {f : α → Option β} {b : β}, o.bind f = some b → ∃ a, o = some a ∧ f a = some b",
+      "typeHash": "8a3ff736af5dda02c41581bbba15574339f10849657e2c27aaf5af09060a9bbd",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.bytes",
+      "kind": "definition",
+      "type": "TempNames.Name → Nat",
+      "typeHash": "19044ccd2b9f22113994959424be4c8193e7b46418fc0fb74a91ee9b37c0522f",
+      "valueHash": "ed771e4f2dd64a34bc913396fbeb73c178d7e2ff3f382dffc150cb73a03415b4"
+    },
+    {
+      "name": "TempNames.bytes_append",
+      "kind": "theorem",
+      "type": "∀ (a b : TempNames.Name), TempNames.bytes (a ++ b) = TempNames.bytes a + TempNames.bytes b",
+      "typeHash": "2bbef5025472a9035c0d2d5e8b300792d1d6c3f0aba56c1de1ba693cdf397f09",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.bytes_cons",
+      "kind": "theorem",
+      "type": "∀ (c : Char) (l : TempNames.Name), TempNames.bytes (c :: l) = c.utf8Size + TempNames.bytes l",
+      "typeHash": "a001ae324e0b3c2221fbbf39050b8d5e706a9dd89d90ef876375d5cf5065fa44",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.bytes_of_digits",
+      "kind": "theorem",
+      "type": "∀ (l : TempNames.Name), List.all l Char.isDigit = true → TempNames.bytes l = List.length l",
+      "typeHash": "fe57ac564411858ee6d56daf0ca2f54ff9c9fdc62917867127796bead72960c2",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.bytes_of_hex",
+      "kind": "theorem",
+      "type": "∀ (l : TempNames.Name), List.all l TempNames.isHex = true → TempNames.bytes l = List.length l",
+      "typeHash": "7ecdb98b3d161978ae1de9ec3d93b3bdab236900277f2802cb6626c38caf11dc",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.bytes_reverse",
+      "kind": "theorem",
+      "type": "∀ (a : TempNames.Name), TempNames.bytes (List.reverse a) = TempNames.bytes a",
+      "typeHash": "0e3f52d10d2237bd51f23eaf5e50cf6ef494a2aef9ccaa445a8623ccda836561",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.bytes_suffix_le",
+      "kind": "theorem",
+      "type": "∀ (n : TempNames.Name), TempNames.bytes (TempNames.pathStem n) + TempNames.bytes (TempNames.pathSuffix n) = TempNames.bytes n",
+      "typeHash": "874bda2d7611fef83ad4dbf8391ef0cfee4aa2b03187abb5855c6ffe81be4035",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.candidates",
+      "kind": "definition",
+      "type": "TempNames.Name → List TempNames.Name",
+      "typeHash": "31d126f6828a6e38fca4ed611753a5370e191c80fab223c160bd2ee463a3ec7d",
+      "valueHash": "8c864f48d1ac6738a140a7d87a53dd6bea9c75db7d70b2bef4d58f7a2371d6e8"
+    },
+    {
+      "name": "TempNames.digest_bytes",
+      "kind": "theorem",
+      "type": "∀ (d : TempNames.Name), TempNames.IsHexDigest d → TempNames.bytes (TempNames.jamma ++ d) = 30",
+      "typeHash": "9730f65cef844215ad5ba6961ed4443feb0a92d231d0768f75cdb6ac0523a350",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.digit_hex",
+      "kind": "theorem",
+      "type": "∀ (c : Char), c.isDigit = true → TempNames.isHex c = true",
+      "typeHash": "43c9d59ce4875ec912a616a68098e2f5a9849f319b2f18feda72b2fe33715ed4",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.directOk",
+      "kind": "definition",
+      "type": "TempNames.Name → TempNames.Name → TempNames.TempId → Bool",
+      "typeHash": "d9f9cbf1d33b91e98851bd634590db3a8e2facd4078d704d944d811e6abf9c19",
+      "valueHash": "2c9804b733b8968aedf1512b3af2ff6699e47716ace95149234c0e34a4f0d262"
+    },
+    {
+      "name": "TempNames.dot_size",
+      "kind": "theorem",
+      "type": "'.'.utf8Size = 1",
+      "typeHash": "670c52725a491dd841269a17e31cebc7eff1d26e48f9faa156fcffae3a06c271",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.draw",
+      "kind": "definition",
+      "type": "Nat → Nat → Nat",
+      "typeHash": "38c2e4f77aaaa41a6187fae55a8a0f25630d41bdfa97dfc410f8a456ca28f9a9",
+      "valueHash": "5d5e536989e0e975409c5bd854a5fc157251312ffb05d391ac425a8bc4d73e93"
+    },
+    {
+      "name": "TempNames.drawId",
+      "kind": "definition",
+      "type": "Nat → TempNames.TempId",
+      "typeHash": "2b8c87c0676c4cb7f9035b4316eb71d0606e2643066a62cc3a966fccac28c91f",
+      "valueHash": "69ec192cf7a9c72be41578d840a8a0042a1af1396c78df1d32e75b3206e74ea2"
+    },
+    {
+      "name": "TempNames.drawName",
+      "kind": "definition",
+      "type": "Nat → TempNames.Name",
+      "typeHash": "8784c793b9169396fcbba3c0821a889d5716ac5257c4f551463282174491c4c2",
+      "valueHash": "4053a89d215fc093712448ac008780daa1b6bd6bed1408ab07802526a8cbc203"
+    },
+    {
+      "name": "TempNames.dropPrefix",
+      "kind": "definition",
+      "type": "TempNames.Name → TempNames.Name → Option TempNames.Name",
+      "typeHash": "05bf05dc9c8bd631ed63486a9ade25547a21a7d48e7fcdd4c0d80bcf37fbc7d2",
+      "valueHash": "86082f77988b4868a4b90eec996826f95e4d9dd9b9fc3e7fa36f99889a8328ba"
+    },
+    {
+      "name": "TempNames.dropPrefix_append",
+      "kind": "theorem",
+      "type": "∀ (p r : TempNames.Name), TempNames.dropPrefix p (p ++ r) = some r",
+      "typeHash": "98d99ff89256e732271b88a9408948cb05644250e6538ee4f471f03c8ce6b9da",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.dropPrefix_self",
+      "kind": "theorem",
+      "type": "∀ (p : TempNames.Name), TempNames.dropPrefix p p = some []",
+      "typeHash": "1e5fc297339aa82018db822d123d21e60829c5caad2bdbf4b0e9256d9d172843",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.dropPrefix_spec",
+      "kind": "theorem",
+      "type": "∀ (p n r : TempNames.Name), TempNames.dropPrefix p n = some r → n = p ++ r",
+      "typeHash": "33151f310647d11d2837674d214fe5634497d479435813eae3c6f65fb5bf4fb6",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.dropTempId",
+      "kind": "definition",
+      "type": "TempNames.Name → Option TempNames.Name",
+      "typeHash": "eed0c3b50242d4b31ffcb3190a8d72c610f8b709944604c82afd5005b7ccd9ba",
+      "valueHash": "937ca0b8706f753fc2154fb6d1f11e38a8a793e5bca1fcc65a3820db12342fe3"
+    },
+    {
+      "name": "TempNames.dropTempId_inv",
+      "kind": "theorem",
+      "type": "∀ (n r : TempNames.Name), TempNames.dropTempId n = some r → ∃ i, TempNames.IdShape i ∧ n = i.text ++ r",
+      "typeHash": "71db3bde8c83145e38ae390df6c44063b3b9b6a65c6015e4d825117f9435fcc7",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.dropTempId_only",
+      "kind": "theorem",
+      "type": "∀ (i : TempNames.TempId), TempNames.IdShape i → TempNames.dropTempId i.text = some []",
+      "typeHash": "bc84e318bae4dc8ceb7310b007fd84ee238476616eaeb40a9cc024f19daef35a",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.dropTempId_spec",
+      "kind": "theorem",
+      "type": "∀ (n r : TempNames.Name), TempNames.dropTempId n = some r → List.length r + 15 ≤ List.length n",
+      "typeHash": "854402e78ae3f0f8cbd3c2508e9e6b65b3905eb8604fde22c3904c8386852b61",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.dropTempId_text",
+      "kind": "theorem",
+      "type": "∀ (i : TempNames.TempId), TempNames.IdShape i → ∀ (rest : TempNames.Name), TempNames.dropTempId (i.text ++ rest) = some rest",
+      "typeHash": "f2d6388847a6f2a2aa25abd22321ca2b440487661cc49e566a0fb9da607fa059",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.dropWhile_digits",
+      "kind": "theorem",
+      "type": "∀ (d rest : TempNames.Name), List.all d Char.isDigit = true → List.dropWhile Char.isDigit (d ++ '.' :: rest) = '.' :: rest",
+      "typeHash": "60a85be2422a3f21379ec6a820936d09fe26a74ac796b880cebb06acb23caf2f",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.fakeDigest",
+      "kind": "definition",
+      "type": "TempNames.Name → TempNames.Name",
+      "typeHash": "7aeff744e1fd34afca6d0fa1d51bc343471150afb2fbce774cee8ad68c915c85",
+      "valueHash": "71b84638339b5664cdcd65dba7b6b1c2d0a85aafbd84b1c9a34db797e1ba0c72"
+    },
+    {
+      "name": "TempNames.familyBase",
+      "kind": "definition",
+      "type": "(TempNames.Name → TempNames.Name) → TempNames.Name → TempNames.Name",
+      "typeHash": "e47ca12e7ddc79361b57e7f3feb9ea6e35928b0f987b3c45be7cf4542261faae",
+      "valueHash": "5020ce49e856e5575baaac7049cb34b1872384398960afa6ecd7dc96ddd44b91"
+    },
+    {
+      "name": "TempNames.familyBase_fits",
+      "kind": "theorem",
+      "type": "∀ (digest : TempNames.Name → TempNames.Name) (name : TempNames.Name), TempNames.IsHexDigest (digest name) → TempNames.bytes (TempNames.familyBase digest name) ≤ TempNames.NAME_MAX - 2 * TempNames.TEMP_OVERHEAD",
+      "typeHash": "23bdee991c1ae6a0c463803041c79ab6e91536a4b5a5e2194ac5bdb7e01d14b5",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.familyBase_fits.witness",
+      "kind": "theorem",
+      "type": "∃ digest name, TempNames.IsHexDigest (digest name)",
+      "typeHash": "1401f73460951f3f9d150a2d1244cdc43326f4745ed08ecde1443c848f6e0d5b",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.familyBase_keeps",
+      "kind": "theorem",
+      "type": "∀ (digest : TempNames.Name → TempNames.Name) (name : TempNames.Name), TempNames.bytes name ≤ TempNames.NAME_MAX - 2 * TempNames.TEMP_OVERHEAD → TempNames.familyBase digest name = name",
+      "typeHash": "ad913ad7c5ffc820c57d7176116a8b568deb0eaf04d09e901b005882b43d44e7",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.familyBase_keeps.witness",
+      "kind": "theorem",
+      "type": "∃ _digest name, TempNames.bytes name ≤ TempNames.NAME_MAX - 2 * TempNames.TEMP_OVERHEAD",
+      "typeHash": "76248a1f13060f809f4316b24cb27d0319494d2c2ec9e580ddb4cd9c54f0e0ff",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.familyBase_npy",
+      "kind": "theorem",
+      "type": "∀ (digest : TempNames.Name → TempNames.Name) (target : TempNames.Name), TempNames.IsHexDigest (digest target) → TempNames.pathSuffix target = TempNames.npy → TempNames.pathSuffix (TempNames.familyBase digest target) = TempNames.npy",
+      "typeHash": "f7ebd506bf8505d59603f86da8756a6401b813b161adafdfffa90f20222c6472",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.familyIn",
+      "kind": "definition",
+      "type": "TempNames.Name → TempNames.Name → Bool",
+      "typeHash": "2ae2ebf3058f1affeae358146f67c8b8b50a3b8200d3936cc9fa67e847425886",
+      "valueHash": "d2ff62abe5b896f4ff0ee70924a8f97f3799f4b6787bf220a91bb141f8c9dde6"
+    },
+    {
+      "name": "TempNames.familyTemps",
+      "kind": "definition",
+      "type": "TempNames.Name → TempNames.TempId → TempNames.TempId → List TempNames.Name",
+      "typeHash": "5537084a770d12b228cb691a9a1a52f5ef556927237a7dcfc79bb4adb20d78c9",
+      "valueHash": "0cb46c1090a179c647154086a8b33cc84f0686540de58a3fa7d787b0530879d8"
+    },
+    {
+      "name": "TempNames.flag",
+      "kind": "definition",
+      "type": "Bool → String",
+      "typeHash": "0a4a04082106f31d69ba20aace52a1bc26686f3c0c9094d84220acd5595c0318",
+      "valueHash": "1f3251a5d8e9a28f0e6cb422d2de8766aa9dca656ae7fad5040ce41a074fe7d9"
+    },
+    {
+      "name": "TempNames.generated",
+      "kind": "definition",
+      "type": "List TempNames.Input",
+      "typeHash": "702d771bfbcfb2752d3ece250a5724ecbccfc74b183fa3495de16c66a2af7bf9",
+      "valueHash": "1f4fa15bdd1bea76c99d03deed6a94dce3e7af862e3c1fdf0f0b58af8029103c"
+    },
+    {
+      "name": "TempNames.gridIds",
+      "kind": "definition",
+      "type": "List (TempNames.TempId × TempNames.TempId × TempNames.TempId)",
+      "typeHash": "f26c80cd34847b1241046e30c46b6088c326d206c32ebaec6bfabecb9d1441e9",
+      "valueHash": "f213563a33c7937d894678271edb439656d790caa5113bc83263aa5ceb7c620c"
+    },
+    {
+      "name": "TempNames.gridOk",
+      "kind": "definition",
+      "type": "TempNames.Name → TempNames.TempId × TempNames.TempId × TempNames.TempId → TempNames.Name → Bool",
+      "typeHash": "7ecea2d848a542ffff2a18fe8cb3bc9d3e5c7041b14aea28ac3856783ee1d58f",
+      "valueHash": "c558bc0ec91f63c55cb83607b4c50483d9075529d78acdbd9b0bd7f59ebdad64"
+    },
+    {
+      "name": "TempNames.gridPoints",
+      "kind": "definition",
+      "type": "List (TempNames.Name × (TempNames.TempId × TempNames.TempId × TempNames.TempId) × TempNames.Name)",
+      "typeHash": "00984510ddc8d3c6ba5fab10fc0f429448a9f0038208c84c9779a0b4675d7e09",
+      "valueHash": "442e8bf8e166f184e5b109350e2e11f4ed0995edcabf7dd3ebbe59baa8d6f0e7"
+    },
+    {
+      "name": "TempNames.gridTargets",
+      "kind": "definition",
+      "type": "List TempNames.Name",
+      "typeHash": "1bc65a814b03c3c953d58bc4593e236e0b3049a9beba0c3ce6d98aaae90e12a9",
+      "valueHash": "419484a582076a5188f41c6a52898dc7ff7270798801a209a2767722b8046eb9"
+    },
+    {
+      "name": "TempNames.hexDigits",
+      "kind": "definition",
+      "type": "List Char",
+      "typeHash": "db3200a33ebabd010521624f651d0732f8ef4a6d571bef29916fae354715699b",
+      "valueHash": "66bba73d4bc513f7394898fd95b162e0dc7c5d6a6572ece441a4a322e21ea739"
+    },
+    {
+      "name": "TempNames.hex_size",
+      "kind": "theorem",
+      "type": "∀ (c : Char), TempNames.isHex c = true → c.utf8Size = 1",
+      "typeHash": "493035f49f383809ee3a4f9a215e4e300bcd4bdf613a16970eb90fd2a965c21a",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.ids",
+      "kind": "definition",
+      "type": "String → String → TempNames.TempId",
+      "typeHash": "cc7ffec08e5c63531042e06501160f074fdcc75c5016555bd28e4d36fa79d7ef",
+      "valueHash": "9a12053695bd8e831d3cf3c5369d0d0b33797f175245ff2ee1caeb78a6e6ddff"
+    },
+    {
+      "name": "TempNames.instDecidableEqTempId",
+      "kind": "definition",
+      "type": "DecidableEq TempNames.TempId",
+      "typeHash": "1643a958202e4733191a22d364170be46ed5c5768104b7a60f2a888b44cfc9d1",
+      "valueHash": "87887d55e5f9ad02d4918c9945bd73eb75b7ba9a321122abe7c0d74f35689bb5"
+    },
+    {
+      "name": "TempNames.instDecidableEqTempId.decEq",
+      "kind": "definition",
+      "type": "(x x_1 : TempNames.TempId) → Decidable (x = x_1)",
+      "typeHash": "9e4dc4c2ff171b243227c7948b8d198f08696f259c716796f0a729b44f6cd7e2",
+      "valueHash": "62ba43b1d6a3f0b6688ae1649ee5a902c5024db05e4cb8784523d5acc9cad76f"
+    },
+    {
+      "name": "TempNames.instDecidableIdShape",
+      "kind": "definition",
+      "type": "(i : TempNames.TempId) → Decidable (TempNames.IdShape i)",
+      "typeHash": "cba05aac4f0610fda0671974c6b0d254b2289605d479a64c8f85c4ca6c6d86a7",
+      "valueHash": "8b69e0d82d3531d20dff610d3896008b45260e431941bfa3b3a8d71ff96dfcfa"
+    },
+    {
+      "name": "TempNames.instDecidableIsHexDigest",
+      "kind": "definition",
+      "type": "(d : TempNames.Name) → Decidable (TempNames.IsHexDigest d)",
+      "typeHash": "4328e682653d3e3f6dc3072765505c79b87d468696dc4f5e11f87b39e07ec691",
+      "valueHash": "b57d4d6912233afe4bd6d463bcfc2fda3fec0d6b4b7942f6def3e832dac7b726"
+    },
+    {
+      "name": "TempNames.instReprInput",
+      "kind": "definition",
+      "type": "Repr TempNames.Input",
+      "typeHash": "8d473276efef3136c7661ae0df8ba0d6e29bb8fee597fc91fffeec7f0059ca0b",
+      "valueHash": "bea7417a82caa7a32eb3b74063c8be44924fb7afb7ce6babbee42c8e1d815753"
+    },
+    {
+      "name": "TempNames.instReprInput.repr",
+      "kind": "definition",
+      "type": "TempNames.Input → Nat → Format",
+      "typeHash": "43ddcfdbcef5f932a0916bf074b66d8ceb8fbb94436abfff9443e3adc66208d7",
+      "valueHash": "e4832d305753593e5e17fe3b203c2d7766c4a3ad7b51377e725d0b3722409404"
+    },
+    {
+      "name": "TempNames.instReprTempId",
+      "kind": "definition",
+      "type": "Repr TempNames.TempId",
+      "typeHash": "ce9b3e3e9113ea4b289fad070d527eb9271350d75c6cde1a03d123424c71e318",
+      "valueHash": "789f32dca378b9454d66a3c87edc1b88241c90de079fac4088b618237c3e3d1e"
+    },
+    {
+      "name": "TempNames.instReprTempId.repr",
+      "kind": "definition",
+      "type": "TempNames.TempId → Nat → Format",
+      "typeHash": "ed7a090f1526ad8f25cf5f486f754e94025f287b7a3b2ad8e493e9b3c21f0080",
+      "valueHash": "c473a37e157db3e726f4a55e0d4b799c45fafa3ba607dacb74623428594cab5e"
+    },
+    {
+      "name": "TempNames.intact_direct_temps_named",
+      "kind": "theorem",
+      "type": "∀ (digest : TempNames.Name → TempNames.Name) (target suffix : TempNames.Name) (i : TempNames.TempId), TempNames.IdShape i → suffix = [] ∨ suffix = TempNames.pathSuffix target → TempNames.bytes ('.' :: (TempNames.tempStem target suffix ++ i.text ++ suffix)) ≤ TempNames.NAME_MAX → ∀ (n : TempNames.Name), TempNames.publishTempPath target suffix i = some n → TempNames.leftoverMatch digest target n = true",
+      "typeHash": "e7c97f6dbbcd52c63609860522898a3d951802f6c549cfe81b036966f000efb7",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.intact_direct_temps_named.witness",
+      "kind": "theorem",
+      "type": "∃ _digest target suffix i n, TempNames.IdShape i ∧ (suffix = [] ∨ suffix = TempNames.pathSuffix target) ∧ TempNames.bytes ('.' :: (TempNames.tempStem target suffix ++ i.text ++ suffix)) ≤ TempNames.NAME_MAX ∧ TempNames.publishTempPath target suffix i = some n",
+      "typeHash": "892af22d49bb24f4311e60b742ff0c802070cb58c84d539307eb49492dc830a9",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.isHex",
+      "kind": "definition",
+      "type": "Char → Bool",
+      "typeHash": "b69b7d34c4589f571673e22705969698ec70f7843b800fe72afd3c9090a1833f",
+      "valueHash": "759f63afdd78a47cdf210eda8d374eea653e661ce0388afc9c8249e52efb6568"
+    },
+    {
+      "name": "TempNames.jamma",
+      "kind": "definition",
+      "type": "TempNames.Name",
+      "typeHash": "ced7343e23a87aef01fcb84db8d2d397b8e81b7983cb6a25214b3812adb8aa93",
+      "valueHash": "6adae64b6a8c407d9891e951d06620644da5c1f8ed2fd03fcd266f6fac3e9c25"
+    },
+    {
+      "name": "TempNames.leftoverMatch",
+      "kind": "definition",
+      "type": "(TempNames.Name → TempNames.Name) → TempNames.Name → TempNames.Name → Bool",
+      "typeHash": "39df059948c061f49e5e0d63ab0173b6bf1ba84ce880c7bb9981533a7d769f7b",
+      "valueHash": "f4108cf3881a7e4c986c0ae7faa6947ac04ea0604e7067adfe843ba3592607e5"
+    },
+    {
+      "name": "TempNames.leftover_of_base",
+      "kind": "theorem",
+      "type": "∀ (digest : TempNames.Name → TempNames.Name) (target n : TempNames.Name), TempNames.recoveryMatch (TempNames.familyBase digest target) n = true → TempNames.leftoverMatch digest target n = true",
+      "typeHash": "230f39b593c47f20d25403213fdc9f30ffab92a3c1b4b5098b78382dcbe67dee",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.leftover_of_target",
+      "kind": "theorem",
+      "type": "∀ (digest : TempNames.Name → TempNames.Name) (target n : TempNames.Name), TempNames.recoveryMatch target n = true → TempNames.leftoverMatch digest target n = true",
+      "typeHash": "a478cd039d865575f4b4fda92e00d214f0ee49fa51b0afcb6be1813451a3ce51",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.leftover_precise",
+      "kind": "theorem",
+      "type": "∀ (digest : TempNames.Name → TempNames.Name) (target n : TempNames.Name), TempNames.leftoverMatch digest target n = true → TempNames.FamilyTemp (TempNames.familyBase digest target) n ∨ TempNames.familyBase digest target ≠ target ∧ TempNames.FamilyTemp target n",
+      "typeHash": "8610f2db93dda0adb022d41a5524e8395ab928004cd4daea30a3f00e3fe7f358",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.leftover_precise.witness",
+      "kind": "theorem",
+      "type": "∃ digest target n, TempNames.leftoverMatch digest target n = true",
+      "typeHash": "8bd18be947ecb42294b2fb0680a2344ebe4f58a039d3f6acd992c8989af5eb25",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.limit_eq",
+      "kind": "theorem",
+      "type": "TempNames.NAME_MAX - 2 * TempNames.TEMP_OVERHEAD = 205",
+      "typeHash": "67ed8a337ac9dcc22eb22f6cf5a0a03eff49813a4a270a22cb42bf8e494af5e1",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.match_backup",
+      "kind": "theorem",
+      "type": "∀ (base : TempNames.Name) (k : TempNames.TempId), TempNames.IdShape k → TempNames.recoveryMatch base ('.' :: (base ++ k.text)) = true",
+      "typeHash": "6f7ca7b0b519de9feae2e009e43ec23629e8e092cb6e6ee176cf5fa9a48844a4",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.match_binary",
+      "kind": "theorem",
+      "type": "∀ (base : TempNames.Name) (i j : TempNames.TempId), TempNames.IdShape i → TempNames.IdShape j → TempNames.recoveryMatch base ('.' :: '.' :: (TempNames.pathStem base ++ (i.text ++ (j.text ++ TempNames.pathSuffix base)))) = true",
+      "typeHash": "db4fafaae2ba9dd714b7349bd170402911e974427093074520259e14bd2c8eca",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.match_nested",
+      "kind": "theorem",
+      "type": "∀ (base : TempNames.Name) (i j : TempNames.TempId), TempNames.IdShape i → TempNames.IdShape j → TempNames.recoveryMatch base ('.' :: '.' :: (TempNames.pathStem base ++ (i.text ++ (TempNames.pathSuffix base ++ j.text)))) = true",
+      "typeHash": "736febb93a9b8728380ac83cd9a1e3035af02d75134737d757eb6167ff8c9f52",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.match_stage",
+      "kind": "theorem",
+      "type": "∀ (base : TempNames.Name) (i : TempNames.TempId), TempNames.IdShape i → TempNames.recoveryMatch base ('.' :: (TempNames.pathStem base ++ (i.text ++ TempNames.pathSuffix base))) = true",
+      "typeHash": "67abddd2dbe79a00f2dfbe356683506205d78cc78be77187650e6bafcea73253",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.namedOutsideFamily",
+      "kind": "definition",
+      "type": "List (TempNames.Name × TempNames.Name)",
+      "typeHash": "af304b33735b0534f77fe4aee36464d5a5d4d0ee79dd9679c448dc3763993418",
+      "valueHash": "cd21a03959b65389fdf6c8a0144338a8ebaf16b2b9a76a161343c716b5231bb8"
+    },
+    {
+      "name": "TempNames.nestedName",
+      "kind": "definition",
+      "type": "(TempNames.Name → TempNames.Name) → TempNames.Name → TempNames.TempId → TempNames.Name → TempNames.TempId → Option TempNames.Name",
+      "typeHash": "ef5436584828dcf5a4b3d9f4a763dc016687dd1408e6ba9acd51154f2e4aa2ce",
+      "valueHash": "bb2fa09ca72b4680352deafb8b5a14bffcf61adf9753e4f8f27b4585ad687cc2"
+    },
+    {
+      "name": "TempNames.nested_npy_exact",
+      "kind": "theorem",
+      "type": "∀ (digest : TempNames.Name → TempNames.Name) (target : TempNames.Name) (i j : TempNames.TempId), TempNames.IsHexDigest (digest target) → TempNames.IdShape i → List.length i.pid ≤ 10 → TempNames.IdShape j → List.length j.pid ≤ 10 → TempNames.pathSuffix target = TempNames.npy → TempNames.nestedName digest target i TempNames.npy j = some ('.' :: '.' :: (TempNames.pathStem (TempNames.familyBase digest target) ++ (i.text ++ (j.text ++ TempNames.pathSuffix (TempNames.familyBase digest target)))))",
+      "typeHash": "6c8279a738d152735b28ded85b15b31a917ab2794744f6df9ce9e2c6ff7ce57f",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.nested_text_exact",
+      "kind": "theorem",
+      "type": "∀ (digest : TempNames.Name → TempNames.Name) (target : TempNames.Name) (i j : TempNames.TempId), TempNames.IsHexDigest (digest target) → TempNames.IdShape i → List.length i.pid ≤ 10 → TempNames.IdShape j → List.length j.pid ≤ 10 → TempNames.nestedName digest target i [] j = some ('.' :: '.' :: (TempNames.pathStem (TempNames.familyBase digest target) ++ (i.text ++ (TempNames.pathSuffix (TempNames.familyBase digest target) ++ j.text))))",
+      "typeHash": "3ef7d65750809769b7a429dd8f61bb977f2f80a913eeb165155f0adf17f4a60d",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.no_dot_of_none",
+      "kind": "theorem",
+      "type": "∀ (t : TempNames.Name), TempNames.splitLastDot t = none → ¬'.' ∈ t",
+      "typeHash": "4efac652f55d5dd949b2318af83f9045e1354a20cfc0ffeaefb766308cfce3ef",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.no_dot_short",
+      "kind": "theorem",
+      "type": "∀ (d : TempNames.Name), TempNames.IsHexDigest d → ¬'.' ∈ TempNames.jamma ++ d",
+      "typeHash": "38aba2ff916544890cd363dea9f2e77df824428c65bae06709d7ef1f7d353b05",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.npy",
+      "kind": "definition",
+      "type": "TempNames.Name",
+      "typeHash": "ced7343e23a87aef01fcb84db8d2d397b8e81b7983cb6a25214b3812adb8aa93",
+      "valueHash": "8960bff22fc15932d8bbf83dc69a0de168b6d7b0741f0d3246612eeadeeafde7"
+    },
+    {
+      "name": "TempNames.npy_parts",
+      "kind": "theorem",
+      "type": "TempNames.npy = ['.', 'n', 'p', 'y'] ∧ ['n', 'p', 'y'] ≠ [] ∧ ¬'.' ∈ ['n', 'p', 'y']",
+      "typeHash": "32257083af723acaebd19acad3915ec77dff71981e4314270d693e30ff2f7b97",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.npy_suffix",
+      "kind": "theorem",
+      "type": "∀ (a : TempNames.Name), a ≠ [] → TempNames.pathSuffix (a ++ TempNames.npy) = TempNames.npy ∧ TempNames.pathStem (a ++ TempNames.npy) = a",
+      "typeHash": "cdfb847b04287fd83869d467d9550ca7416e7d18b80726deb58006828050af63",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.pathStem",
+      "kind": "definition",
+      "type": "TempNames.Name → TempNames.Name",
+      "typeHash": "adbeee04b75e043a86af409753b4df33aef2efaba78e8d30eb8f80e9d2da8c8a",
+      "valueHash": "d8ce46c9ac27e9c5699218b3177e88e3768e5d6cdcb74a7b4a9763f3690498e1"
+    },
+    {
+      "name": "TempNames.pathSuffix",
+      "kind": "definition",
+      "type": "TempNames.Name → TempNames.Name",
+      "typeHash": "adbeee04b75e043a86af409753b4df33aef2efaba78e8d30eb8f80e9d2da8c8a",
+      "valueHash": "18b03873b851d5e58f913a802ca1ece90bf3eedee58e700e29712d981c5e97fb"
+    },
+    {
+      "name": "TempNames.precisionIds",
+      "kind": "definition",
+      "type": "List (TempNames.TempId × TempNames.TempId)",
+      "typeHash": "16bbc48e05252a510639903a94e0703bcfe35e7fa4887a29db0fed75ca92e524",
+      "valueHash": "49c65d8af659f17f45e61596fe3f541fcac3c40f9419eafe336f7f60a94eed85"
+    },
+    {
+      "name": "TempNames.precisionTargets",
+      "kind": "definition",
+      "type": "List TempNames.Name",
+      "typeHash": "1bc65a814b03c3c953d58bc4593e236e0b3049a9beba0c3ce6d98aaae90e12a9",
+      "valueHash": "482a811018702f177b4b7215c171aa2c313dab0a5d0c79d380acb54219d5b42a"
+    },
+    {
+      "name": "TempNames.printVectors",
+      "kind": "definition",
+      "type": "List TempNames.Input → IO Unit",
+      "typeHash": "2c2d404fc557ca42178d948ecacc93ccf7a12bf9ffdafa32d38a64dddb77fa45",
+      "valueHash": "9cfb347dc06346fc2cdb4b3d181f2aa4b65ba96a6caf0ad9ccb495f5d5760c73"
+    },
+    {
+      "name": "TempNames.publishTempPath",
+      "kind": "definition",
+      "type": "TempNames.Name → TempNames.Name → TempNames.TempId → Option TempNames.Name",
+      "typeHash": "236bc9d8c0507712e864a1a05f495b27ee1c869eec7ee149e7b85935232086f3",
+      "valueHash": "ca7e16d406edc8f962c64f27b65c1680ca07feeb645ec557008602226878b89c"
+    },
+    {
+      "name": "TempNames.publishTempPath_fits",
+      "kind": "theorem",
+      "type": "∀ (name suffix : TempNames.Name) (i : TempNames.TempId), TempNames.bytes ('.' :: (i.text ++ suffix)) ≤ TempNames.NAME_MAX → ∃ n, TempNames.publishTempPath name suffix i = some n ∧ TempNames.bytes n ≤ TempNames.NAME_MAX",
+      "typeHash": "cde032bdf82344d47d3781a653ca0d20187f5152beff1c7248aa6574a93e9194",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.publishTempPath_fits.witness",
+      "kind": "theorem",
+      "type": "∃ _name suffix i, TempNames.bytes ('.' :: (i.text ++ suffix)) ≤ TempNames.NAME_MAX",
+      "typeHash": "6a546741fc3c3ecb57c51aa9cb55caf2217913f915f76e7f856ecec9436f417d",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.publishTempPath_keeps_fitting_stem",
+      "kind": "theorem",
+      "type": "∀ (name suffix : TempNames.Name) (i : TempNames.TempId), TempNames.bytes ('.' :: (TempNames.tempStem name suffix ++ i.text ++ suffix)) ≤ TempNames.NAME_MAX → TempNames.publishTempPath name suffix i = some ('.' :: (TempNames.tempStem name suffix ++ (i.text ++ suffix)))",
+      "typeHash": "02d37ba8792a91f437bb6d8f0058fd40a58d5a27adf7696f8a1188f5faeac350",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.publishTempPath_keeps_fitting_stem.witness",
+      "kind": "theorem",
+      "type": "∃ name suffix i, TempNames.bytes ('.' :: (TempNames.tempStem name suffix ++ i.text ++ suffix)) ≤ TempNames.NAME_MAX",
+      "typeHash": "848115a34639ebdb30be0433d22317b2d21b0f6073441583f6eed6dffff6dc16",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.publishTempPath_le",
+      "kind": "theorem",
+      "type": "∀ (name suffix : TempNames.Name) (i : TempNames.TempId), TempNames.bytes ('.' :: (i.text ++ suffix)) ≤ TempNames.NAME_MAX → ∀ (n : TempNames.Name), TempNames.publishTempPath name suffix i = some n → TempNames.bytes n ≤ TempNames.NAME_MAX",
+      "typeHash": "f098c0fcf67c88f5f588ff1cab2ccaa1fad067e9bab5c0082d94b757d802b2e1",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.publishTempPath_overlong",
+      "kind": "theorem",
+      "type": "∀ (name suffix : TempNames.Name) (i : TempNames.TempId), TempNames.NAME_MAX < TempNames.bytes ('.' :: (i.text ++ suffix)) → TempNames.publishTempPath name suffix i = some ('.' :: (i.text ++ suffix))",
+      "typeHash": "20f653ed9e8f85f032362fe388cdd3242b45865855ab3cc44a633afc457a27d4",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.publishTempPath_overlong.witness",
+      "kind": "theorem",
+      "type": "∃ _name suffix i, TempNames.NAME_MAX < TempNames.bytes ('.' :: (i.text ++ suffix))",
+      "typeHash": "51af9b4f4c9a61c6b1bcae155095416af6c8bef958ad9c7e044eef7ec88c1a9f",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.publishTempPath_returns",
+      "kind": "theorem",
+      "type": "∀ (name suffix : TempNames.Name) (i : TempNames.TempId), (TempNames.publishTempPath name suffix i).isSome = true",
+      "typeHash": "f8a4eee4eb1c9149577400aa84d8f5bd204ef73a79913708564f0f7dd781cf71",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.recoveryMatch",
+      "kind": "definition",
+      "type": "TempNames.Name → TempNames.Name → Bool",
+      "typeHash": "22444f2965582b48c905716e8f20d3edc1e5115a54c577d2cd0ea9ca47c9c1fa",
+      "valueHash": "3823fad1d1dc18117adf54a5fe58a3e82dcc4f0343a1259997491ea03e0891ce"
+    },
+    {
+      "name": "TempNames.recoveryMatch_family",
+      "kind": "theorem",
+      "type": "∀ (b n : TempNames.Name), TempNames.recoveryMatch b n = true → TempNames.FamilyTemp b n",
+      "typeHash": "51083329cd9fdad42774e0745219d1770647af91d25d4d24056d4a441dce9061",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.recoveryMatch_spec",
+      "kind": "theorem",
+      "type": "∀ (base n : TempNames.Name), TempNames.recoveryMatch base n = true → List.length base + 16 ≤ List.length n ∧ ∀ (w : List Char), w <+: TempNames.pathStem base → w <:+: n",
+      "typeHash": "bfdfe693f93d45faecef9e306e01cd920f368bd814f08306be34a85264f786f7",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.render",
+      "kind": "definition",
+      "type": "Option TempNames.Name → String",
+      "typeHash": "28e5d4fdc22ed364a2de4776455a0b4e8723ceaed8ac1dd1fc7d868cdfc04154",
+      "valueHash": "70d32ccbca87bb625a13defdd53259a68281550ae66f1883877c5114dd1deb58"
+    },
+    {
+      "name": "TempNames.rep",
+      "kind": "definition",
+      "type": "Nat → Char → TempNames.Name",
+      "typeHash": "48db96329541d5e00515b701913ebd85dd785c557f916501db031fe028abf27d",
+      "valueHash": "cdc3932b8b0a192dc395d9fe1aed4af1444132edcf4024c95d0cec8d42b915ae"
+    },
+    {
+      "name": "TempNames.shorten",
+      "kind": "definition",
+      "type": "Int → TempNames.Name → Option TempNames.Name",
+      "typeHash": "7c283b19421284920ffbf5b6c4ef6f1283e9bfdc4a49ac725c4ab5e30cc36062",
+      "valueHash": "de1eadcecf1f73cf3b2b1dd778b3b5a13a999964892ccf96f73bc16e74e07401"
+    },
+    {
+      "name": "TempNames.shortenRev",
+      "kind": "definition",
+      "type": "Int → TempNames.Name → Option TempNames.Name",
+      "typeHash": "027e0962d3645d9d76e5e098fa1d804973043571410cee071b420a497ef8c5ea",
+      "valueHash": "d0768a30f2699709a2bcde11afe78ae12ad24273f2bcbff1387b05a65c6dc08a"
+    },
+    {
+      "name": "TempNames.shortenRev_empties",
+      "kind": "theorem",
+      "type": "∀ (room : Int), room < 0 → ∀ (r : TempNames.Name), TempNames.shortenRev room r = some []",
+      "typeHash": "39f0cb2dd27806b4ece0458713e470ef248b611064b08030a6613a999c0878e7",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.shortenRev_fits",
+      "kind": "theorem",
+      "type": "∀ (room : Int), 0 ≤ room → ∀ (r : TempNames.Name), ∃ s, TempNames.shortenRev room r = some s ∧ ↑(TempNames.bytes s) ≤ room",
+      "typeHash": "0ca124a83ee6371205820bff7ccd5ca3bbb87a0401422e46be8e5696e52fef81",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.shortenRev_isSome",
+      "kind": "theorem",
+      "type": "∀ (room : Int) (r : TempNames.Name), (TempNames.shortenRev room r).isSome = true",
+      "typeHash": "04a09ee5eb8424884af479f2c5b1ea5e767c65ab899f6abeb3c0e0f853be1712",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.shortenRev_keeps",
+      "kind": "theorem",
+      "type": "∀ (room : Int) (r : TempNames.Name), ↑(TempNames.bytes r) ≤ room → TempNames.shortenRev room r = some r",
+      "typeHash": "b406596e46c254543dc44d720e354805442f4096332d9e88b2aa80aa553f9da5",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.splitLastDot",
+      "kind": "definition",
+      "type": "TempNames.Name → Option (TempNames.Name × TempNames.Name)",
+      "typeHash": "3c46f4e0b197cdfdf6a0faf1367912a9139635f992ce7b650584eb1131142f17",
+      "valueHash": "617d4b8705a48cc47495f51f205ef3aee04682451387d230643fc54fc5a8fed3"
+    },
+    {
+      "name": "TempNames.splitLastDot_append",
+      "kind": "theorem",
+      "type": "∀ (a t : TempNames.Name), ¬'.' ∈ t → TempNames.splitLastDot (a ++ '.' :: t) = some (a, t)",
+      "typeHash": "ed6ad09f7392bcd37fd9d1c90aa616f7b6e85f7d6ae53f5a67ceac4523d95f6d",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.splitLastDot_none",
+      "kind": "theorem",
+      "type": "∀ (t : TempNames.Name), ¬'.' ∈ t → TempNames.splitLastDot t = none",
+      "typeHash": "2b0232380b5387fe04897796be71250b379cda6d8664be2a871d24de2dbd22c0",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.splitLastDot_spec",
+      "kind": "theorem",
+      "type": "∀ (n a t : TempNames.Name), TempNames.splitLastDot n = some (a, t) → n = a ++ '.' :: t ∧ ¬'.' ∈ t",
+      "typeHash": "3730657227f138763b3fbaf416033cfd7db4451f08eb31dc02e00096f8fab529",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.splitMix",
+      "kind": "definition",
+      "type": "Nat → UInt64",
+      "typeHash": "21aa7cbeb3046825f7bf3548e6b85ea8c4eaa109561acd3eae606ae525d10395",
+      "valueHash": "d37dcc212722396797d661c1c520f14620d4b81ae64fbca67e6257fab3d979f6"
+    },
+    {
+      "name": "TempNames.split_valid",
+      "kind": "theorem",
+      "type": "∀ (a t : TempNames.Name), a ≠ [] → t ≠ [] → ¬'.' ∈ t → TempNames.pathSuffix (a ++ '.' :: t) = '.' :: t ∧ TempNames.pathStem (a ++ '.' :: t) = a",
+      "typeHash": "0d1d5c83e121dabf5984442bd11e03f89a789ece966e584fc1e5a1f0462558d7",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.stageName",
+      "kind": "definition",
+      "type": "(TempNames.Name → TempNames.Name) → TempNames.Name → TempNames.TempId → Option TempNames.Name",
+      "typeHash": "03aeb1a4ad4aa52bf66145319735a5dcef6bcece5ab4fe2323f3275c1f07cd1b",
+      "valueHash": "86fea491d4add4a780afca358f206cbcfe25eace11dbe1534005dd9539284498"
+    },
+    {
+      "name": "TempNames.stage_exact",
+      "kind": "theorem",
+      "type": "∀ (digest : TempNames.Name → TempNames.Name) (target : TempNames.Name) (i : TempNames.TempId), TempNames.IsHexDigest (digest target) → TempNames.IdShape i → List.length i.pid ≤ 10 → TempNames.stageName digest target i = some ('.' :: (TempNames.pathStem (TempNames.familyBase digest target) ++ (i.text ++ TempNames.pathSuffix (TempNames.familyBase digest target))))",
+      "typeHash": "614ad1d199f3865f64be13231a009a95810ea9ad7c2e0ea9f46f5a0361c8413f",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.stem_append_suffix",
+      "kind": "theorem",
+      "type": "∀ (n : TempNames.Name), TempNames.pathStem n ++ TempNames.pathSuffix n = n",
+      "typeHash": "d984adb8a8a358a1188ae69761737c696752ff56f8f22cbe243e7f6f2c5865d0",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.stem_of_no_suffix",
+      "kind": "theorem",
+      "type": "∀ (n : TempNames.Name), TempNames.pathSuffix n = [] → TempNames.pathStem n = n",
+      "typeHash": "2079127a08b5dcc1e529b2691eda4c04a26d62f521fe3e0b25bb61805a46ee8e",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.suffix_shape",
+      "kind": "theorem",
+      "type": "∀ (n : TempNames.Name), TempNames.pathSuffix n = [] ∨ ∃ t, TempNames.pathSuffix n = '.' :: t ∧ t ≠ [] ∧ ¬'.' ∈ t",
+      "typeHash": "4821b3ab6a99c5b3c048fec2ae6557fbbb3b0bb4c8701c6d04e6953b312eb9fb",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.takeWhile_digits",
+      "kind": "theorem",
+      "type": "∀ (d rest : TempNames.Name), List.all d Char.isDigit = true → List.takeWhile Char.isDigit (d ++ '.' :: rest) = d",
+      "typeHash": "46fbf70c229ac61652f8b20382d3aec2d55fac0b6eb629f8f1080be6f000c862",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.target_not_named",
+      "kind": "theorem",
+      "type": "∀ (digest : TempNames.Name → TempNames.Name) (target : TempNames.Name), TempNames.IsHexDigest (digest target) → (TempNames.NAME_MAX - 2 * TempNames.TEMP_OVERHEAD < TempNames.bytes target → ¬digest target <:+: target) → TempNames.leftoverMatch digest target target = false",
+      "typeHash": "d0986f68f70edeb0c64d766f45603e312a83933f514742cc9f9ea94f4a230d5f",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.target_not_named.witness",
+      "kind": "theorem",
+      "type": "∃ digest target, TempNames.IsHexDigest (digest target) ∧ (TempNames.NAME_MAX - 2 * TempNames.TEMP_OVERHEAD < TempNames.bytes target → ¬digest target <:+: target)",
+      "typeHash": "8749068316900f4f6887f56f2312e0679ae993e1e1cfb6011a62ea135c89b0d6",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.tempNames",
+      "kind": "definition",
+      "type": "(TempNames.Name → TempNames.Name) → TempNames.Name → TempNames.TempId → TempNames.TempId → TempNames.TempId → TempNames.Name → List TempNames.Name",
+      "typeHash": "4875049544ac7ce9bc7684a30c0b0662cbcca5d962e76f6b1d492d0fa35c4c1c",
+      "valueHash": "3c86199c269fc13a5938a253d04ee260aefd6bedf9fd3e06a99922a6c70bdbaf"
+    },
+    {
+      "name": "TempNames.tempNames_fit",
+      "kind": "theorem",
+      "type": "∀ (digest : TempNames.Name → TempNames.Name) (target writer : TempNames.Name) (i j k : TempNames.TempId), TempNames.IsHexDigest (digest target) → TempNames.IdShape i → List.length i.pid ≤ 10 → TempNames.IdShape j → List.length j.pid ≤ 10 → TempNames.IdShape k → List.length k.pid ≤ 10 → writer = [] ∨ writer = TempNames.npy → ∀ (n : TempNames.Name), n ∈ TempNames.tempNames digest target i j k writer → TempNames.bytes n ≤ TempNames.NAME_MAX",
+      "typeHash": "ab6e92abe94fb2314f14b4a8deda9af67a8f43f65ca58336d017f37d4e1e74ac",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.tempNames_fit.witness",
+      "kind": "theorem",
+      "type": "∃ digest target writer i j k n, TempNames.IsHexDigest (digest target) ∧ TempNames.IdShape i ∧ List.length i.pid ≤ 10 ∧ TempNames.IdShape j ∧ List.length j.pid ≤ 10 ∧ TempNames.IdShape k ∧ List.length k.pid ≤ 10 ∧ (writer = [] ∨ writer = TempNames.npy) ∧ n ∈ TempNames.tempNames digest target i j k writer",
+      "typeHash": "c9ed42ea86a8fcd4cc173d636f80402ab22066b6e15192f25872218a13649a8b",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.tempNames_named",
+      "kind": "theorem",
+      "type": "∀ (digest : TempNames.Name → TempNames.Name) (target writer : TempNames.Name) (i j k : TempNames.TempId), TempNames.IsHexDigest (digest target) → TempNames.IdShape i → List.length i.pid ≤ 10 → TempNames.IdShape j → List.length j.pid ≤ 10 → TempNames.IdShape k → List.length k.pid ≤ 10 → writer = [] ∨ writer = TempNames.npy ∧ TempNames.pathSuffix target = TempNames.npy → ∀ (n : TempNames.Name), n ∈ TempNames.tempNames digest target i j k writer → TempNames.leftoverMatch digest target n = true",
+      "typeHash": "580c2c56bcfff8185f35cef8bcc81fa84291cf00c4bb27f4757e5c98c30892ed",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.tempNames_named.witness",
+      "kind": "theorem",
+      "type": "∃ digest target writer i j k n, TempNames.IsHexDigest (digest target) ∧ TempNames.IdShape i ∧ List.length i.pid ≤ 10 ∧ TempNames.IdShape j ∧ List.length j.pid ≤ 10 ∧ TempNames.IdShape k ∧ List.length k.pid ≤ 10 ∧ (writer = [] ∨ writer = TempNames.npy ∧ TempNames.pathSuffix target = TempNames.npy) ∧ n ∈ TempNames.tempNames digest target i j k writer",
+      "typeHash": "ad88259fa628f284443354723a6817929fe27ab9aa8e5d7c99f1012aeefc8c81",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.tempStem",
+      "kind": "definition",
+      "type": "TempNames.Name → TempNames.Name → TempNames.Name",
+      "typeHash": "7dd92db5ecc6e4a963897c8f60f99fa545365b13f2e70007053cf5c35b44dfba",
+      "valueHash": "772e80c1f237dbb7d9ad35f0a4a8c656bc2ab26aae079db8fffe6e6f1d3c11d0"
+    },
+    {
+      "name": "TempNames.tempStem_own",
+      "kind": "theorem",
+      "type": "∀ (n : TempNames.Name), TempNames.tempStem n (TempNames.pathSuffix n) = TempNames.pathStem n",
+      "typeHash": "f6d1b938d143058c873fef6898ec216a886a9c8981f4ea42395ebd58576eb70e",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.text_bytes",
+      "kind": "theorem",
+      "type": "∀ (i : TempNames.TempId), TempNames.IdShape i → TempNames.bytes i.text = 14 + List.length i.pid",
+      "typeHash": "03953b7a93326783370a110c85ed0cd53dba90b3d5ee21e77bc635499f339e76",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.tmpMark",
+      "kind": "definition",
+      "type": "TempNames.Name",
+      "typeHash": "ced7343e23a87aef01fcb84db8d2d397b8e81b7983cb6a25214b3812adb8aa93",
+      "valueHash": "d0f25cb61a5f41b1a47583b931df100d5610198cbdcad8f477db827d2c5235ab"
+    },
+    {
+      "name": "TempNames.truncatedDirect",
+      "kind": "definition",
+      "type": "List TempNames.Name",
+      "typeHash": "1bc65a814b03c3c953d58bc4593e236e0b3049a9beba0c3ce6d98aaae90e12a9",
+      "valueHash": "cf89c031f811dd79e65ee9d025305298cbb838011b5619ae2c8eb09849dc34ae"
+    },
+    {
+      "name": "TempNames.vectors",
+      "kind": "definition",
+      "type": "List TempNames.Input",
+      "typeHash": "702d771bfbcfb2752d3ece250a5724ecbccfc74b183fa3495de16c66a2af7bf9",
+      "valueHash": "8fcb812a304ddf254afc91541544808fab8a50119f71bf89fec090c6d965a39d"
+    },
+    {
+      "name": "TempNames.wId",
+      "kind": "definition",
+      "type": "TempNames.TempId",
+      "typeHash": "d457ecb07a50b5b01e12a6673f6cdd32ed21d865c4d445339c2841b2e0a99567",
+      "valueHash": "073f4d61f2177a79e9d66df0c6d13c2c499e8799bcfb64c6a3615828e06c0e00"
+    },
+    {
+      "name": "TempNames.wholeTemp",
+      "kind": "definition",
+      "type": "TempNames.Name → TempNames.Name → TempNames.TempId → TempNames.Name",
+      "typeHash": "77b972669dc272233a8044cfb8cc993ae736fee6a17a54ebd6089d9b83878e80",
+      "valueHash": "9e0b268cf07c99a3f54024864c4fa18c93cf62152d285a1b331cd8a58c7963a8"
+    },
+    {
+      "name": "TempNames.wholeTemp_nested_own",
+      "kind": "theorem",
+      "type": "∀ (b : TempNames.Name) (i j : TempNames.TempId), TempNames.wholeTemp (TempNames.wholeTemp b (TempNames.pathSuffix b) i) (TempNames.pathSuffix b) j = '.' :: '.' :: (TempNames.pathStem b ++ (i.text ++ (j.text ++ TempNames.pathSuffix b)))",
+      "typeHash": "152b0a75aca6d29a79a2f4b6dbc8b3087bc73c9b6e1eb351a117ec418e0b9f1e",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.wholeTemp_none",
+      "kind": "theorem",
+      "type": "∀ (b : TempNames.Name) (i : TempNames.TempId), TempNames.wholeTemp b [] i = '.' :: (b ++ i.text)",
+      "typeHash": "e349d231369aad5d397870c78cf6228e3fdc0272fc2a031d8e5454cda278413a",
+      "valueHash": null
+    },
+    {
+      "name": "TempNames.wholeTemp_own",
+      "kind": "theorem",
+      "type": "∀ (b : TempNames.Name) (i : TempNames.TempId), TempNames.wholeTemp b (TempNames.pathSuffix b) i = '.' :: (TempNames.pathStem b ++ (i.text ++ TempNames.pathSuffix b))",
+      "typeHash": "d46fa77fe0250f64bfd7abdac06bcec531bdd8517d87cfa333bfb3ea785b38c5",
+      "valueHash": null
+    }
+  ]
+}

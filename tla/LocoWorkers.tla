@@ -2,8 +2,10 @@
 (* Copyright (c) 2026 Michael Denyer
    SPDX-License-Identifier: GPL-3.0-only
 
-   Caller protocol of solve_eigen_pairs, src/jamma/lmm/loco_workers.py:94-171,
-   and closing wrapper src/jamma/lmm/loco_eigen.py:402-419. Queue and Future
+   Caller protocol of solve_eigen_pairs, src/jamma/lmm/loco_workers.py:96-173,
+   and closing wrapper src/jamma/lmm/loco_eigen.py:691-718, which an
+   OutputBatch for kinship files encloses; only the consumer thread touches
+   that batch. Source read at d07f0d64. Queue and Future
    critical sections are library-owned atomic actions, not a model of their
    locks or memory ordering. Queue waits have explicit worker pc="wait";
    enqueue wakes them, and awakened workers recheck queue contents. Future
@@ -15,12 +17,12 @@
    are metadata; while solving the worker owns K, after settlement the Future
    owns the result, and after yield the caller owns it. External retained
    outputs and exception tracebacks are outside the pool's ownership claim.
-   Worker deletion of Future/K (:137) is part of settlement; its short Python
+   Worker deletion of Future/K (:136) is part of settlement; its short Python
    reference-release lag is omitted. Inputs and numerical solves terminate,
    unless the consumer intentionally abandons workers on KeyboardInterrupt.
    No user mutex is held during an allocation or exit. Internal SimpleQueue
    and Future allocation failure is not modelled. Setup failures at start
-   (:148) and scope entry (:145) are modelled, with cleanup covering both
+   (:147) and scope entry (:144) are modelled, with cleanup covering both
    phases. LocoWorkers.mutations lists the bugs the properties detect,
    including the setup order whose failures escaped cleanup.
 

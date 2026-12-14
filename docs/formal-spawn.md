@@ -22,9 +22,9 @@ that dependency is confined to this caller and tested with real spawn workers.
 
 `Acquire` maps to the library task dispatch from `_parallel_text.py:121`.
 `Finish`, `Fail` and `Die` map to the worker functions passed by
-`matrix_reader.py:228` and `matrix_writer.py:181`. `Receive` maps to
-`_parallel_text.py:130`. `Poll` maps to the process checks at lines 127-132;
-`Terminate` and `Join` map to lines 140-141. The original failing trace claims
+`matrix_reader.py:236` and `matrix_writer.py:180`. `Receive` maps to
+`_parallel_text.py:130`. `Poll` maps to the process checks at lines 123-132;
+`Terminate` and `Join` map to lines 136-137. The original failing trace claims
 items 1 and 2, completes item 1, loses item 2 when its worker exits, consumes
 item 1, and then stutters waiting for item 2 forever. No other worker can
 supply that result. The new timeout/health check escapes that wait.

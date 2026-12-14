@@ -5,7 +5,7 @@
 # the matrix checks needs a mutation.
 
 # The calling code before it polled the worker processes.
-mutation parent never polls for a dead worker
+mutation 8763cdc8 parent never polls for a dead worker
 detects Closed
 only items=1
 - Poll == (\E w \in W : worker[w] = "dead") /\ Abort

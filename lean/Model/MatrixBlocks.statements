@@ -1,0 +1,126 @@
+{
+  "format": 2,
+  "toolchain": "leanprover/lean4:v4.34.1",
+  "module": "Model.MatrixBlocks",
+  "declarations": [
+    {
+      "name": "MatrixBlocks.StepOK",
+      "kind": "definition",
+      "type": "Nat → Nat → Nat → Prop",
+      "typeHash": "e0f67d4bbb89c8f1ed387c3f2f7e13b3f2aebde68a43a8b1408e5c25181069f5",
+      "valueHash": "a174f93bf5c8b5500ef08d228d3f57d1a662591a11478cc41e1dc6c9dd3a4d4e"
+    },
+    {
+      "name": "MatrixBlocks.badBlockSizes",
+      "kind": "definition",
+      "type": "List Nat",
+      "typeHash": "80b301ef6c9d59c7d03cad6e3c50ce9efd0b17f8713597f3eed7c178ee58ff1a",
+      "valueHash": "a84e0454846e4794c09652e4319098b89d100084e4711203e4e33dfb0d2dc659"
+    },
+    {
+      "name": "MatrixBlocks.badSteps",
+      "kind": "definition",
+      "type": "List (Nat × Nat × Nat)",
+      "typeHash": "6af7935ec7e0bfb761bda01786cb141911e1959f37acfab1c603b60db7e59124",
+      "valueHash": "b8869d69016d5e57f5fa10428ebaaed497adfbe346bc6dc3de20a81ebced29a4"
+    },
+    {
+      "name": "MatrixBlocks.badWorkerCounts",
+      "kind": "definition",
+      "type": "List (Nat × Nat × Nat)",
+      "typeHash": "6af7935ec7e0bfb761bda01786cb141911e1959f37acfab1c603b60db7e59124",
+      "valueHash": "0fcdda31ccd63a2cf3482ea606d00fb5e833b680a403b02aefc7c7750464d144"
+    },
+    {
+      "name": "MatrixBlocks.block_rows",
+      "kind": "definition",
+      "type": "Nat → Nat → Nat",
+      "typeHash": "6857ded299d0f628d2a90f6e0be4cd06d0904b3c64c241f8f979fffc861b16e2",
+      "valueHash": "e639487c9d66d94dc80d308cf16f352bbe1ceda6dfae72f6cf935a035f3c757e"
+    },
+    {
+      "name": "MatrixBlocks.block_rows_positive",
+      "kind": "theorem",
+      "type": "∀ (values columns : Nat), 0 < MatrixBlocks.block_rows values columns",
+      "typeHash": "3592edd540029d7c165ef249292428f93ee7bbd2cb76c43c43a9c60296c2d60f",
+      "valueHash": null
+    },
+    {
+      "name": "MatrixBlocks.block_step",
+      "kind": "theorem",
+      "type": "∀ (rows block start : Nat), 0 < block → start ≤ rows → MatrixBlocks.StepOK rows block start",
+      "typeHash": "ad8fed7141762da4f70d727182d7c775c55738a349f9750214ce2988c7bbef1a",
+      "valueHash": null
+    },
+    {
+      "name": "MatrixBlocks.buffers_bounded",
+      "kind": "theorem",
+      "type": "∀ (rows block requested : Nat), 2 * MatrixBlocks.workers rows block requested ≤ 2 * requested",
+      "typeHash": "811054a901f1a48b0631b6e592a5d992fba9a469eb2de2ffdbaa1ab541e778b3",
+      "valueHash": null
+    },
+    {
+      "name": "MatrixBlocks.capacity",
+      "kind": "definition",
+      "type": "Nat → Nat → Nat → Nat → Nat",
+      "typeHash": "918f7e765ccdd83507405a164358e7b061772bc1cc0add80994e9f93d54dd232",
+      "valueHash": "9ccc1d06f4b43d2f11d5899a59216f92e0e50355e1ff38b3adc2381637384959"
+    },
+    {
+      "name": "MatrixBlocks.instDecidableStepOK",
+      "kind": "definition",
+      "type": "(rows block start : Nat) → Decidable (MatrixBlocks.StepOK rows block start)",
+      "typeHash": "c6e1c006d029cd5f31e2284032caa5b52b751927a4d1c41d0ec635cd759cca2a",
+      "valueHash": "9d744f380cccb2a779800a74b85abb68aea090c74ec30df0f55092665ad24b9d"
+    },
+    {
+      "name": "MatrixBlocks.next_start",
+      "kind": "definition",
+      "type": "Nat → Nat → Nat → Nat",
+      "typeHash": "8a2f5f9a5a75d72c15eda6bb4bf29a92883f42050e80cbdae52d94f89f5ae10f",
+      "valueHash": "ea7282b0b5d680c98fd6980b2737ad4a1eae9251ce1e7e39a6321aaebf0eabb7"
+    },
+    {
+      "name": "MatrixBlocks.remaining_decreases",
+      "kind": "theorem",
+      "type": "∀ (rows block start : Nat), 0 < block → start < rows → rows - MatrixBlocks.next_start rows block start < rows - start",
+      "typeHash": "eb2f48d3d40585b58cd65c45650da2baf28eef55408f0ecfc2289f03ee3953c9",
+      "valueHash": null
+    },
+    {
+      "name": "MatrixBlocks.slice_fits_capacity",
+      "kind": "theorem",
+      "type": "∀ (rows block start columns bytes : Nat), start ≤ rows → MatrixBlocks.slice_rows rows block start * columns * bytes ≤ MatrixBlocks.capacity rows block columns bytes",
+      "typeHash": "80219a05e4e7e89283fe2623bc409f2dcbc4a320cc8393d6773ee91e66ab3567",
+      "valueHash": null
+    },
+    {
+      "name": "MatrixBlocks.slice_rows",
+      "kind": "definition",
+      "type": "Nat → Nat → Nat → Nat",
+      "typeHash": "8a2f5f9a5a75d72c15eda6bb4bf29a92883f42050e80cbdae52d94f89f5ae10f",
+      "valueHash": "9cd5e6cefe9955b4904cca69d27b88631bd0d9f246ce95d05496bf53e9ee481c"
+    },
+    {
+      "name": "MatrixBlocks.workers",
+      "kind": "definition",
+      "type": "Nat → Nat → Nat → Nat",
+      "typeHash": "b1a238508b38fced996e02b0a3f80ea9ed2291a5c7491f1f07168c0e3f79d86c",
+      "valueHash": "ddbe63f932c68421bc43b34c8ba48426185ead6cae66313283db849c6aa4ce0a"
+    },
+    {
+      "name": "MatrixBlocks.workers_bounded",
+      "kind": "theorem",
+      "type": "∀ (rows block requested : Nat), MatrixBlocks.workers rows block requested ≤ requested",
+      "typeHash": "d070647516dfa2481b54a6aa6f5f6f3fc74abd59575565d7e307601373c398e3",
+      "valueHash": null
+    },
+    {
+      "name": "MatrixBlocks.workers_positive",
+      "kind": "theorem",
+      "type": "∀ (rows block requested : Nat), 0 < rows → 0 < block → 0 < requested → 0 < MatrixBlocks.workers rows block requested",
+      "typeHash": "8f456016abdb56cc5a8612f98c82ba8e7bf3bf95d39b79cd5cbaa8304df8c0d4",
+      "valueHash": null
+    }
+  ]
+}

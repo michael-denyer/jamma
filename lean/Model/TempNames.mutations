@@ -1,0 +1,79 @@
+# Mutations for mutate.py. Each one swaps a piece of TempNames.lean for a plausible
+# bug or restores the code before a fix commit (short hash in the label). The text
+# after `- ` must occur exactly once in the model; `+ ` lines replace it.
+
+mutation 67ae8996 shorten without the empty-stem exit, so a suffix longer than the room loops forever
+-   | [] => some []
++   | [] => if room < 0 then none else some []
+
+mutation 438c73d8 publish_temp_path never shortens the stem
+-   (shorten room (tempStem name suffix)).map fun stem => '.' :: (stem ++ tail)
++   (some (tempStem name suffix)).map fun stem => '.' :: (stem ++ tail)
+
+mutation c7e181f1 restore the startswith/endswith scan that misses a writer temp ending in its own id
+-   let stem := pathStem base
+-   let suffix := pathSuffix base
+-   let one := (dropPrefix ('.' :: stem) n).bind dropTempId
+-   let two := (dropPrefix ('.' :: '.' :: stem) n).bind dropTempId
+-   one.bind (dropPrefix suffix) == some [] ||
+-   ((dropPrefix ('.' :: base) n).bind dropTempId) == some [] ||
+-   ((two.bind (dropPrefix suffix)).bind dropTempId) == some [] ||
+-   ((two.bind dropTempId).bind (dropPrefix suffix)) == some []
++   let bare := n.dropWhile (· == '.')
++   bare != n &&
++     ((pathStem base ++ tmpMark).isPrefixOf bare && (pathSuffix base).isSuffixOf bare ||
++       (base ++ tmpMark).isPrefixOf bare)
+
+mutation c002c098 scan only the base pattern, not the long target's full-name pattern
+-   recoveryMatch base n || (base != target && recoveryMatch target n)
++   recoveryMatch base n
+
+mutation shorten a stem that fits exactly
+-   | c :: r => if room < bytes (c :: r) then shortenRev room r else some (c :: r)
++   | c :: r => if room ≤ bytes (c :: r) then shortenRev room r else some (c :: r)
+
+mutation count the room without the leading dot
+-   let room : Int := NAME_MAX - bytes ('.' :: tail)
++   let room : Int := NAME_MAX - bytes tail
+
+mutation keep the original stem when shortening empties it
+-   (shorten room (tempStem name suffix)).map fun stem => '.' :: (stem ++ tail)
++   (shorten room (tempStem name suffix)).map fun stem =>
++     '.' :: ((if stem = [] then tempStem name suffix else stem) ++ tail)
+
+mutation family base reserves room for one temp id instead of two
+-   let limit := NAME_MAX - 2 * TEMP_OVERHEAD
++   let limit := NAME_MAX - TEMP_OVERHEAD
+
+mutation family base keeps a suffix too long to fit
+-     if bytes (short ++ pathSuffix name) ≤ limit then short ++ pathSuffix name else short
++     short ++ pathSuffix name
+
+mutation family base cuts the name instead of hashing it
+-     let short := jamma ++ digest name
++     let short := name.take 24
+
+mutation scan without the NumPy nested temp alternative
+-   ((two.bind (dropPrefix suffix)).bind dropTempId) == some [] ||
+-   ((two.bind dropTempId).bind (dropPrefix suffix)) == some []
++   ((two.bind (dropPrefix suffix)).bind dropTempId) == some []
+
+mutation always use path.stem, even without a suffix
+- def tempStem (name suffix : Name) : Name := if suffix = [] then name else pathStem name
++ def tempStem (name suffix : Name) : Name := pathStem name
+
+mutation backup keeps the target's own suffix, which _family_base does not bound
+-   publishTempPath (familyBase digest target) [] k
++   publishTempPath (familyBase digest target) (pathSuffix target) k
+
+mutation backup named after the whole target instead of its family base
+-   publishTempPath (familyBase digest target) [] k
++   publishTempPath target [] k
+
+mutation review: Q scan also names another format's temps with the same stem (x.txt scan names .x.tmp.N.hex, the temp of target x)
+-   recoveryMatch base n || (base != target && recoveryMatch target n)
++   recoveryMatch base n || (base != target && recoveryMatch target n) || (n != target && recoveryMatch (pathStem target) n)
+
+mutation review: Q2 scan names a temp-shaped name with trailing text after the backup id (exact layout check lost)
+-   recoveryMatch base n || (base != target && recoveryMatch target n)
++   recoveryMatch base n || (base != target && recoveryMatch target n) || (n != target && ((dropPrefix ('.' :: base) n).bind dropTempId).isSome)

@@ -2,8 +2,8 @@
 (* Copyright (c) 2026 Michael Denyer
    SPDX-License-Identifier: GPL-3.0-only
 
-   src/jamma/lmm/chunk_pipeline.py:98-186 and
-   src/jamma/lmm/chunk_runner_numpy.py:265-370.
+   src/jamma/lmm/chunk_pipeline.py:98-185 and
+   src/jamma/lmm/chunk_runner_numpy.py:266-374. Source read at d07f0d64.
    LmmChunkPlan derives two buffers from use_pipeline (chunk_sizing.py:141-148),
    so no plan pairs a pipeline with one buffer. Slots=1 checks the unsafe boundary.
 

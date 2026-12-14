@@ -1,0 +1,107 @@
+spec OutputBatch.tla
+check INVARIANTS TypeOK NoSilentLoss AllOrNothing FailedBodyPublishesNothing NoForeignClobber CleanupNamed LeftoversNamed FailsOnlyForCause
+# No options: one target with an original and one without, then three.
+run plain-n2 | N=2 HasOrig={1} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={} MaxInts=0 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
+run plain-n3 | N=3 HasOrig={1,3} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={} MaxInts=0 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
+# One option, each bound at 2. Every fault site but fstat and scanstat,
+# every interrupt phase but entry, reserve and cleanup: see the cex runs.
+run faults2-link | N=2 HasOrig={1,2} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={"list","capture","verify","savestat","link","linkperm","open","aside","publish","rsstat","rsverify","rsreplace","rsunlink","dverify","dunlink","clunlink"} MaxFaults=2 IntAt={} MaxInts=0 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
+run ints2-link | N=2 HasOrig={1,2} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={"scan","capture","commit","aside","resdiscard","rollback","discard"} MaxInts=2 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
+run env2-link | N=2 HasOrig={1,2} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={} MaxInts=0 EnvOps=2 EnvKinds={"create","publish","del"} EnvIn={"T","S","B","L"} EnvInWindows=FALSE Kill=FALSE
+# Pairs of options. A fault at the link site that took effect and an
+# interrupt are kept apart here; run cex-linkperm-int has them together.
+# Interrupts meet an environment that deletes a backup in cex-backup-deleted.
+run faults2-nolink | N=2 HasOrig={1,2} LinkOK=FALSE BodyFails=FALSE Leftovers=0 FailAt={"list","capture","verify","savestat","link","linkperm","open","aside","publish","rsstat","rsverify","rsreplace","rsunlink","dverify","dunlink","clunlink"} MaxFaults=2 IntAt={} MaxInts=0 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
+run ints2-nolink | N=2 HasOrig={2} LinkOK=FALSE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={"scan","capture","commit","aside","resdiscard","rollback","discard"} MaxInts=2 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
+run env2-nolink | N=2 HasOrig={1,2} LinkOK=FALSE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={} MaxInts=0 EnvOps=2 EnvKinds={"create","publish","del"} EnvIn={"T","S","B","L"} EnvInWindows=FALSE Kill=FALSE
+run faults2-ints2-n3 | N=3 HasOrig={1,3} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={"list","capture","verify","savestat","link","open","aside","publish","rsstat","rsverify","rsreplace","rsunlink","dverify","dunlink","clunlink"} MaxFaults=2 IntAt={"scan","capture","commit","aside","resdiscard","rollback","discard"} MaxInts=2 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
+run faults2-env2 | N=2 HasOrig={2} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={"list","capture","verify","savestat","link","linkperm","open","aside","publish","rsstat","rsverify","rsreplace","rsunlink","dverify","dunlink","clunlink"} MaxFaults=2 IntAt={} MaxInts=0 EnvOps=2 EnvKinds={"create","publish","del"} EnvIn={"T","S","B","L"} EnvInWindows=FALSE Kill=FALSE
+run ints2-env2 | N=2 HasOrig={1,2} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={"scan","capture","commit","aside","resdiscard","rollback","discard"} MaxInts=2 EnvOps=2 EnvKinds={"create","publish","del"} EnvIn={"T","S","L"} EnvInWindows=FALSE Kill=FALSE
+run ints2-envcreateB | N=2 HasOrig={1,2} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={"scan","capture","commit","aside","resdiscard","rollback","discard"} MaxInts=2 EnvOps=2 EnvKinds={"create"} EnvIn={"B"} EnvInWindows=FALSE Kill=FALSE
+# FailedBodyPublishesNothing: the with-body raises with no fault, interrupt
+# or other actor, so nothing but the early return (:260-261) keeps the
+# commit from running.
+run body-plain | N=2 HasOrig={1} LinkOK=TRUE BodyFails=TRUE Leftovers=0 FailAt={} MaxFaults=0 IntAt={} MaxInts=0 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
+run body-faults | N=2 HasOrig={1,2} LinkOK=TRUE BodyFails=TRUE Leftovers=0 FailAt={"list","capture","verify","savestat","link","linkperm","open","aside","publish","rsstat","rsverify","rsreplace","rsunlink","dverify","dunlink","clunlink"} MaxFaults=2 IntAt={} MaxInts=0 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
+run body-ints | N=2 HasOrig={1,2} LinkOK=TRUE BodyFails=TRUE Leftovers=0 FailAt={} MaxFaults=0 IntAt={"scan","capture","commit","aside","resdiscard","rollback","discard"} MaxInts=2 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
+run body-env | N=2 HasOrig={1,2} LinkOK=TRUE BodyFails=TRUE Leftovers=0 FailAt={} MaxFaults=0 IntAt={} MaxInts=0 EnvOps=2 EnvKinds={"create","publish","del"} EnvIn={"T","S","B","L"} EnvInWindows=FALSE Kill=FALSE
+run scan-faults | N=2 HasOrig={1} LinkOK=TRUE BodyFails=FALSE Leftovers=2 FailAt={"list","capture","verify","savestat","link","linkperm","open","aside","publish","rsstat","rsverify","rsreplace","rsunlink","dverify","dunlink","clunlink"} MaxFaults=2 IntAt={} MaxInts=0 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
+run scan-ints | N=2 HasOrig={1} LinkOK=TRUE BodyFails=FALSE Leftovers=2 FailAt={} MaxFaults=0 IntAt={"scan","capture","commit","aside","resdiscard","rollback","discard"} MaxInts=2 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
+run scan-env | N=2 HasOrig={1} LinkOK=TRUE BodyFails=FALSE Leftovers=2 FailAt={} MaxFaults=0 IntAt={} MaxInts=0 EnvOps=2 EnvKinds={"create","publish","del"} EnvIn={"T","S","B","L"} EnvInWindows=FALSE Kill=FALSE
+run kill-faults | N=2 HasOrig={1,2} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={"list","capture","verify","savestat","link","linkperm","open","aside","publish","rsstat","rsverify","rsreplace","rsunlink","dverify","dunlink","clunlink"} MaxFaults=2 IntAt={} MaxInts=0 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=TRUE
+run kill-ints | N=2 HasOrig={1,2} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={"scan","capture","commit","aside","resdiscard","rollback","discard"} MaxInts=2 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=TRUE
+run kill-env | N=2 HasOrig={1,2} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={} MaxInts=0 EnvOps=2 EnvKinds={"create","publish","del"} EnvIn={"T","S","B","L"} EnvInWindows=FALSE Kill=TRUE
+run kill-nolink | N=2 HasOrig={1,2} LinkOK=FALSE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={} MaxInts=0 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=TRUE
+# Deleting an entry between a check and the act that relies on it.
+run window-del | N=2 HasOrig={1,2} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={} MaxInts=0 EnvOps=2 EnvKinds={"del"} EnvIn={"T","S","B"} EnvInWindows=TRUE Kill=FALSE
+run window-del-nolink | N=2 HasOrig={1,2} LinkOK=FALSE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={} MaxInts=0 EnvOps=2 EnvKinds={"del"} EnvIn={"T","S","B"} EnvInWindows=TRUE Kill=FALSE
+# Counter-examples. CleanupNamed: nothing records the backup name between
+# del undo[target] (:398) and undo[target] = backup (:402). An interrupt
+# after open("xb") or a failing fstat leaves the reservation; an interrupt
+# after a link that took effect but reported an errno in _LINK_UNAVAILABLE
+# leaves that link. Neither is named by this run.
+run cex-reserve-int | N=1 HasOrig={1} LinkOK=FALSE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={"reserve"} MaxInts=1 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
+run cex-fstat | N=1 HasOrig={1} LinkOK=FALSE BodyFails=FALSE Leftovers=0 FailAt={"fstat"} MaxFaults=1 IntAt={} MaxInts=0 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
+run cex-linkperm-int | N=1 HasOrig={1} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={"linkperm"} MaxFaults=1 IntAt={"commit"} MaxInts=1 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
+# LeftoversNamed: except OSError: continue (:357-358) drops a leftover whose
+# lstat fails for any reason, not only one removed during the scan.
+run cex-scanstat | N=1 HasOrig={} LinkOK=TRUE BodyFails=FALSE Leftovers=2 FailAt={"scanstat"} MaxFaults=1 IntAt={} MaxInts=0 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
+# AllOrNothing: after an interrupted rollback, _warn_unsettled_outputs skips
+# a target whose backup is gone (:319-322), as if restored. If another actor
+# removed that backup, the target keeps the new file and nothing names it.
+run cex-backup-deleted | N=2 HasOrig={1,2} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={"commit","rollback"} MaxInts=2 EnvOps=1 EnvKinds={"del"} EnvIn={"B"} EnvInWindows=FALSE Kill=FALSE
+# CleanupNamed: an interrupt at __exit__ entry (:257-258, before its try) or
+# inside the cleanup loop (:271-275) leaves stages that only the next run's
+# scan names.
+run cex-entry-int | N=1 HasOrig={1} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={"entry"} MaxInts=1 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
+run cex-cleanup-int | N=1 HasOrig={1} LinkOK=TRUE BodyFails=TRUE Leftovers=0 FailAt={} MaxFaults=0 IntAt={"cleanup"} MaxInts=1 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
+# NoForeignClobber: another actor replaces or creates an entry between a
+# check and the act that relies on it (assumption 6). Restore: between
+# backup.verify() (:424) and the rename onto the target (:425), and onto a
+# target found absent (:416). Discard: between verify (:217) and
+# unlink_quietly (:223). Rename aside: between open("xb") (:399) and
+# target.replace(backup) (:403). Unlink: between the identity check
+# (:416-422) and target.unlink() (:427).
+run cex-window-restore | N=2 HasOrig={1} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={"publish"} MaxFaults=1 IntAt={} MaxInts=0 EnvOps=1 EnvKinds={"publish"} EnvIn={"T"} EnvInWindows=TRUE Kill=FALSE
+run cex-window-target | N=2 HasOrig={1} LinkOK=FALSE BodyFails=FALSE Leftovers=0 FailAt={"publish"} MaxFaults=1 IntAt={} MaxInts=0 EnvOps=1 EnvKinds={"create"} EnvIn={"T"} EnvInWindows=TRUE Kill=FALSE
+run cex-window-discard | N=1 HasOrig={1} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={} MaxInts=0 EnvOps=2 EnvKinds={"create","del"} EnvIn={"B"} EnvInWindows=TRUE Kill=FALSE
+run cex-window-aside | N=1 HasOrig={1} LinkOK=FALSE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={} MaxInts=0 EnvOps=2 EnvKinds={"create","del"} EnvIn={"B"} EnvInWindows=TRUE Kill=FALSE
+run cex-window-unlink | N=2 HasOrig={2} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={"publish"} MaxFaults=1 IntAt={} MaxInts=0 EnvOps=2 EnvKinds={"publish"} EnvIn={"T"} EnvInWindows=TRUE Kill=FALSE
+# AllOrNothing: another actor deletes the stage after stage.verify() (:288)
+# and creates a file at its name before the rename onto the target (:290),
+# which publishes that file and returns.
+run cex-window-stage | N=1 HasOrig={} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={} MaxInts=0 EnvOps=2 EnvKinds={"create","del"} EnvIn={"S"} EnvInWindows=TRUE Kill=FALSE
+# Boundary states the properties rely on, each in its own small run.
+run reach-aside | N=1 HasOrig={1} LinkOK=FALSE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={} MaxInts=0 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
+run reach-killaside | N=1 HasOrig={1} LinkOK=FALSE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={} MaxInts=0 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=TRUE
+run reach-restore | N=2 HasOrig={1,2} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={"publish"} MaxFaults=1 IntAt={} MaxInts=0 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
+run reach-nolinkrestore | N=2 HasOrig={1} LinkOK=FALSE BodyFails=FALSE Leftovers=0 FailAt={"publish"} MaxFaults=1 IntAt={} MaxInts=0 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
+run reach-unlinknew | N=2 HasOrig={} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={"publish"} MaxFaults=1 IntAt={} MaxInts=0 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
+run reach-foreign | N=2 HasOrig={1,2} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={"publish"} MaxFaults=1 IntAt={} MaxInts=0 EnvOps=1 EnvKinds={"publish"} EnvIn={"T"} EnvInWindows=FALSE Kill=FALSE
+run reach-keptdiscard | N=2 HasOrig={1,2} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={"discard"} MaxInts=1 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
+run reach-vanished | N=1 HasOrig={} LinkOK=TRUE BodyFails=FALSE Leftovers=2 FailAt={} MaxFaults=0 IntAt={} MaxInts=0 EnvOps=1 EnvKinds={"del"} EnvIn={"L"} EnvInWindows=FALSE Kill=FALSE
+reach AsideHeld | reach-aside
+reach KilledAside | reach-killaside
+reach RestoredAfterPublish | reach-restore
+reach RestoredAfterPublish | reach-nolinkrestore
+reach UnlinkedNewTarget | reach-unlinknew
+reach ForeignLeftAlone | reach-foreign
+reach KeptAfterInterruptedDiscard | reach-keptdiscard
+reach ScanSkippedVanished | reach-vanished
+
+spec OutputBatch.tla
+check PROPERTIES Terminates
+# Terminates: __exit__ returns or raises under each option alone, with every
+# fault site and interrupt phase, including those the invariant runs leave out.
+run term-plain | N=2 HasOrig={1,2} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={} MaxInts=0 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
+run term-faults | N=2 HasOrig={1} LinkOK=TRUE BodyFails=FALSE Leftovers=2 FailAt={"list","scanstat","capture","verify","savestat","link","linkperm","open","fstat","aside","publish","rsstat","rsverify","rsreplace","rsunlink","dverify","dunlink","clunlink"} MaxFaults=2 IntAt={} MaxInts=0 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
+run term-ints | N=2 HasOrig={1,2} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={"scan","entry","capture","commit","reserve","aside","resdiscard","rollback","discard","cleanup"} MaxInts=2 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
+run term-env | N=2 HasOrig={1,2} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={} MaxInts=0 EnvOps=2 EnvKinds={"create","publish","del"} EnvIn={"T","S","B","L"} EnvInWindows=TRUE Kill=FALSE
+run term-nolink | N=2 HasOrig={1,2} LinkOK=FALSE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={} MaxInts=0 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
+run term-body | N=2 HasOrig={1,2} LinkOK=TRUE BodyFails=TRUE Leftovers=0 FailAt={} MaxFaults=0 IntAt={} MaxInts=0 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
+run term-scan | N=2 HasOrig={1} LinkOK=TRUE BodyFails=FALSE Leftovers=2 FailAt={} MaxFaults=0 IntAt={} MaxInts=0 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
+run term-kill | N=2 HasOrig={1,2} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={} MaxInts=0 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=TRUE
+# Terminates: faults and interrupts on the rename-aside path, the only one
+# that reaches the reservation's fstat and the reserve phase.
+run term-faults-nolink | N=2 HasOrig={1,2} LinkOK=FALSE BodyFails=FALSE Leftovers=0 FailAt={"list","scanstat","capture","verify","savestat","link","linkperm","open","fstat","aside","publish","rsstat","rsverify","rsreplace","rsunlink","dverify","dunlink","clunlink"} MaxFaults=2 IntAt={} MaxInts=0 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
+run term-ints-nolink | N=2 HasOrig={1,2} LinkOK=FALSE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={"scan","entry","capture","commit","reserve","aside","resdiscard","rollback","discard","cleanup"} MaxInts=2 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE

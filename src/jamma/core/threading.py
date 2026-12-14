@@ -203,29 +203,22 @@ def blas_threads(n_threads: int | None = None) -> Generator[None, None, None]:
 
 
 @contextmanager
-def eigen_worker_threads(n_threads: int, backend: str) -> Generator[None, None, None]:
-    """Apply thread-local MKL limits on the thread that calls LAPACK.
+def local_mkl_threads(n_threads: int) -> Generator[None, None, None]:
+    """Apply thread-local MKL limits on the thread that calls BLAS or LAPACK.
 
-    The caller owns all process-wide controls. Progress and LOCO workers
-    do not inherit the local setter used by newer threadpoolctl versions.
-    Select only those MKL controllers so that a worker never restores a
-    shared pool over an association running on the consumer thread.
+    The caller owns all process-wide controls. Worker threads do not inherit
+    the local setter used by newer threadpoolctl versions. Select only those
+    MKL controllers so that a worker never restores a shared pool over work
+    running on the caller's thread. Does nothing unless threadpoolctl names
+    ``MKL_Set_Num_Threads_Local`` for every loaded MKL, since its older
+    process-wide setter already reaches every thread.
     """
-    blas = ThreadpoolController().select(user_api="blas")
-    mkl = blas.select(internal_api="mkl")
+    mkl = ThreadpoolController().select(internal_api="mkl")
     uses_thread_local_mkl = bool(mkl.lib_controllers) and all(
         "MKL_Set_Num_Threads_Local" in getattr(lib, "check_symbols", ())
         for lib in mkl.lib_controllers
     )
     with mkl.limit(limits=n_threads) if uses_thread_local_mkl else nullcontext():
-        if blas.lib_controllers:
-            detected = ", ".join(
-                f"{lib['internal_api']}({lib['num_threads']}t)" for lib in blas.info()
-            )
-            logger.debug(
-                f"BLAS active={backend}, detected in solver: {detected}, "
-                f"target={n_threads}t"
-            )
         yield
 
 

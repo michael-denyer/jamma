@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, cast
 
 import numpy as np
 from loguru import logger
+from threadpoolctl import threadpool_info
 
 from jamma import jlinalg
 from jamma.core import memory
@@ -26,8 +27,8 @@ from jamma.core.progress import timed_progress
 from jamma.core.threading import (
     blas_thread_label,
     blas_threads,
-    eigen_worker_threads,
     get_blas_thread_count,
+    local_mkl_threads,
 )
 from jamma.jlinalg._eigh_factored import MIN_SAMPLES as _FACTORED_MIN_SAMPLES
 from jamma.lmm.eigen_plan import (
@@ -86,6 +87,19 @@ def _warn_if_asymmetric(K: np.ndarray) -> None:
             "Kinship matrix is not symmetric (max asymmetry: %.2e). "
             "jlinalg.eigh will use lower triangle only.",
             np.max(np.abs(K - K.T)),
+        )
+
+
+def _log_solver_blas(n_threads: int) -> None:
+    """Log the BLAS pools as the thread running LAPACK sees them."""
+    blas_libs = [lib for lib in threadpool_info() if lib.get("user_api") == "blas"]
+    if blas_libs:
+        detected = ", ".join(
+            f"{lib.get('internal_api')}({lib.get('num_threads')}t)" for lib in blas_libs
+        )
+        logger.debug(
+            f"BLAS active={jlinalg.blas_backend}, detected in solver: {detected}, "
+            f"target={n_threads}t"
         )
 
 
@@ -321,7 +335,8 @@ def eigendecompose_kinship_in_scope(
     start_time = time.perf_counter()
 
     def solve() -> tuple[np.ndarray, Eigenvectors, str]:
-        with eigen_worker_threads(n_threads, jlinalg.blas_backend):
+        with local_mkl_threads(n_threads):
+            _log_solver_blas(n_threads)
             if plan.factored:
                 values, q_t, s_t = jlinalg.eigh_factored(K)
                 return values, FactoredEigenvectors(q_t, s_t), "dsyrdb+dstedc"

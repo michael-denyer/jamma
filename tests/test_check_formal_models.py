@@ -49,7 +49,7 @@ def _problems(model: str, returncode: int, *lines: str) -> list[str]:
 
 
 def test_expected_failure_alone_is_clean():
-    assert _problems("ChunkPipeline", 1, PASS_ROW, EXPECTED_ROW, ONE_FAILED) == []
+    assert _problems("ChunkPipeline.cex", 1, PASS_ROW, EXPECTED_ROW, ONE_FAILED) == []
 
 
 def test_model_without_expected_failures_passes_clean():
@@ -61,29 +61,29 @@ def test_unexpected_failing_row_is_reported():
         "FAIL ChunkPipeline slots=2 items=3 failure=none workers=1 in 0.0s: "
         "Error: Invariant Order is violated."
     )
-    problems = _problems("ChunkPipeline", 1, EXPECTED_ROW, extra, TWO_FAILED)
+    problems = _problems("ChunkPipeline.cex", 1, EXPECTED_ROW, extra, TWO_FAILED)
     assert problems == [
-        "ChunkPipeline: 2 runs failed, expected 1",
-        f"ChunkPipeline: unexpected {extra}",
+        "ChunkPipeline.cex: 2 runs failed, expected 1",
+        f"ChunkPipeline.cex: unexpected {extra}",
     ]
 
 
 def test_expected_row_that_passes_is_reported():
-    problems = _problems("ChunkPipeline", 0, PASS_ROW, NONE_FAILED)
+    problems = _problems("ChunkPipeline.cex", 0, PASS_ROW, NONE_FAILED)
     assert problems == [
-        "ChunkPipeline: tlc-matrix.sh exited 0",
-        "ChunkPipeline: 0 runs failed, expected 1",
-        "ChunkPipeline: row 'slots=1 items=3 unsafe-boundary workers=1' "
+        "ChunkPipeline.cex: tlc-matrix.sh exited 0",
+        "ChunkPipeline.cex: 0 runs failed, expected 1",
+        "ChunkPipeline.cex: row 'slots=1 items=3 unsafe-boundary workers=1' "
         "should violate Ownership and did not",
     ]
 
 
 def test_expected_row_breaking_another_invariant_is_reported():
     other = EXPECTED_ROW.replace("Ownership", "Partition")
-    problems = _problems("ChunkPipeline", 1, other, ONE_FAILED)
+    problems = _problems("ChunkPipeline.cex", 1, other, ONE_FAILED)
     assert problems == [
-        f"ChunkPipeline: unexpected {other}",
-        "ChunkPipeline: row 'slots=1 items=3 unsafe-boundary workers=1' "
+        f"ChunkPipeline.cex: unexpected {other}",
+        "ChunkPipeline.cex: row 'slots=1 items=3 unsafe-boundary workers=1' "
         "should violate Ownership and did not",
     ]
 
@@ -93,14 +93,16 @@ def test_failure_that_is_not_a_violation_is_reported():
         "FAIL ChunkPipeline slots=1 items=3 unsafe-boundary workers=1 in 0.0s: "
         "Error: parse error in ChunkPipeline.tla"
     )
-    problems = _problems("ChunkPipeline", 1, crash, ONE_FAILED)
-    assert f"ChunkPipeline: unexpected {crash}" in problems
+    problems = _problems("ChunkPipeline.cex", 1, crash, ONE_FAILED)
+    assert f"ChunkPipeline.cex: unexpected {crash}" in problems
     assert any("should violate Ownership" in p for p in problems)
 
 
 def test_missing_summary_is_reported():
-    problems = _problems("ChunkPipeline", 1, EXPECTED_ROW)
-    assert problems == ["ChunkPipeline: no SUMMARY line, so the matrix did not finish"]
+    problems = _problems("ChunkPipeline.cex", 1, EXPECTED_ROW)
+    assert problems == [
+        "ChunkPipeline.cex: no SUMMARY line, so the matrix did not finish"
+    ]
 
 
 def test_clean_model_failing_without_fail_line_is_reported():
@@ -113,18 +115,43 @@ def test_clean_model_failing_without_fail_line_is_reported():
 
 
 def test_tool_error_exit_is_reported():
-    problems = _problems("ChunkPipeline", 2, PASS_ROW, EXPECTED_ROW, ONE_FAILED)
-    assert problems == ["ChunkPipeline: tlc-matrix.sh exited 2"]
+    problems = _problems("ChunkPipeline.cex", 2, PASS_ROW, EXPECTED_ROW, ONE_FAILED)
+    assert problems == ["ChunkPipeline.cex: tlc-matrix.sh exited 2"]
 
 
 def test_failed_reach_check_is_reported():
     summary = "SUMMARY 1 of 2 runs passed, 7 of 8 reach checks passed, 9 states"
-    problems = _problems("ChunkPipeline", 1, PASS_ROW, EXPECTED_ROW, summary)
-    assert problems == ["ChunkPipeline: a reach check failed"]
+    problems = _problems("ChunkPipeline.cex", 1, PASS_ROW, EXPECTED_ROW, summary)
+    assert problems == ["ChunkPipeline.cex: a reach check failed"]
+
+
+def test_pinned_row_in_the_main_matrix_is_reported():
+    problems = _problems("ChunkPipeline", 1, PASS_ROW, EXPECTED_ROW, ONE_FAILED)
+    assert problems == [
+        "ChunkPipeline: tlc-matrix.sh exited 1",
+        "ChunkPipeline: 1 runs failed, expected 0",
+        f"ChunkPipeline: unexpected {EXPECTED_ROW}",
+    ]
 
 
 def test_every_expected_failure_names_a_listed_model():
     assert {model for model, _ in checker.EXPECTED_FAILURES} <= set(checker.TLA_MODELS)
+
+
+def test_cex_matrices_match_expected_failures():
+    specs = {spec for spec, _ in checker.EXPECTED_FAILURES}
+    found = {path.name for path in (checker.ROOT / "tla").glob("*.cex.matrix")}
+    assert found == {f"{spec}.cex.matrix" for spec in specs}
+
+
+@pytest.mark.parametrize("spec", sorted({s for s, _ in checker.EXPECTED_FAILURES}))
+def test_main_matrix_holds_no_pinned_row(spec):
+    rows = {
+        line.removeprefix("run ").split(" | ")[0]
+        for line in (checker.ROOT / "tla" / f"{spec}.matrix").read_text().splitlines()
+        if line.startswith("run ")
+    }
+    assert not rows & {row for s, row in checker.EXPECTED_FAILURES if s == spec}
 
 
 @pytest.mark.parametrize(
@@ -150,3 +177,14 @@ def test_every_expected_failure_names_a_listed_model():
 )
 def test_lean_pass_needs_kernel_replay_and_every_witness(output, passes):
     assert bool(checker.LEAN_PASS.search(output)) is passes
+
+
+@pytest.mark.parametrize("spec", sorted({s for s, _ in checker.EXPECTED_FAILURES}))
+def test_cex_matrix_checks_what_the_main_matrix_checks(spec):
+    def first_block(name: str) -> list[str]:
+        lines = (checker.ROOT / "tla" / name).read_text().splitlines()
+        heads = [line for line in lines if line.startswith(("spec ", "check "))]
+        second = [i for i, line in enumerate(heads) if line.startswith("spec ")][1:]
+        return heads[: second[0]] if second else heads
+
+    assert first_block(f"{spec}.cex.matrix") == first_block(f"{spec}.matrix")

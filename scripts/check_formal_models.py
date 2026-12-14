@@ -4,9 +4,11 @@
 Usage: check_formal_models.py --tla | --lean
 
 FORMAL_VERIFY_DIR names the formal-verify skill directory of agent-formal-verify.
-TLA+ runs on everystate. Three matrices hold rows that fail on purpose;
-EXPECTED_FAILURES pins each to the invariant it breaks, and any other FAIL line,
-or an expected row that passes, fails the check. Every mutation must be detected.
+TLA+ runs on everystate. Every tla/<Spec>.matrix must pass in full. The rows
+that fail on purpose sit in tla/<Spec>.cex.matrix, apart from the passing rows,
+so tlc.py still checks that every action of <Spec> fired. EXPECTED_FAILURES pins
+each of those rows to the invariant it breaks; any other FAIL line, or a pinned
+row that passes, fails the check. Every mutation must be detected.
 
 Exit 0 when every check passed, 1 when one failed, 3 when a tool is missing.
 """
@@ -59,7 +61,7 @@ SUMMARY_LINE = re.compile(
 )
 
 
-def matrix_problems(model: str, output: str, returncode: int) -> list[str]:
+def matrix_problems(matrix: str, output: str, returncode: int) -> list[str]:
     """Compare one tlc-matrix.sh run against EXPECTED_FAILURES.
 
     A matrix with no expected failure must exit 0, which also covers verdicts
@@ -68,41 +70,48 @@ def matrix_problems(model: str, output: str, returncode: int) -> list[str]:
     rows as failed and every reach check as passed.
 
     Args:
-        model: Matrix name, such as ``OutputBatch``.
+        matrix: Matrix file name without ``.matrix``, such as ``OutputBatch``
+            or ``OutputBatch.cex``. Only a ``.cex`` matrix has expected failures.
         output: Everything tlc-matrix.sh printed.
         returncode: The exit code of tlc-matrix.sh.
 
     Returns:
         One message per problem; empty when the run is as expected.
     """
+    spec, _, kind = matrix.partition(".")
+    pinned = {
+        key: invariant
+        for key, invariant in EXPECTED_FAILURES.items()
+        if kind == "cex" and key[0] == spec
+    }
     lines = output.splitlines()
     problems = []
-    expected = sum(1 for key in EXPECTED_FAILURES if key[0] == model)
+    expected = len(pinned)
     if returncode != (1 if expected else 0):
-        problems.append(f"{model}: tlc-matrix.sh exited {returncode}")
+        problems.append(f"{matrix}: tlc-matrix.sh exited {returncode}")
     summary = next(filter(None, map(SUMMARY_LINE.match, lines)), None)
     if summary is None:
-        problems.append(f"{model}: no SUMMARY line, so the matrix did not finish")
+        problems.append(f"{matrix}: no SUMMARY line, so the matrix did not finish")
     else:
         failed_runs = int(summary["runs"]) - int(summary["passed"])
         if failed_runs != expected:
-            problems.append(f"{model}: {failed_runs} runs failed, expected {expected}")
+            problems.append(f"{matrix}: {failed_runs} runs failed, expected {expected}")
         if summary["reaches"] and summary["reached"] != summary["reaches"]:
-            problems.append(f"{model}: a reach check failed")
+            problems.append(f"{matrix}: a reach check failed")
     failed = set()
     for line in lines:
         if not line.startswith("FAIL "):
             continue
         match = FAIL_LINE.match(line)
         key = (match["model"], match["row"]) if match else None
-        if match and EXPECTED_FAILURES.get(key) == match["invariant"]:
+        if match and pinned.get(key) == match["invariant"]:
             failed.add(key)
         else:
-            problems.append(f"{model}: unexpected {line}")
-    for key, invariant in EXPECTED_FAILURES.items():
-        if key[0] == model and key not in failed:
+            problems.append(f"{matrix}: unexpected {line}")
+    for key, invariant in pinned.items():
+        if key not in failed:
             problems.append(
-                f"{model}: row '{key[1]}' should violate {invariant} and did not"
+                f"{matrix}: row '{key[1]}' should violate {invariant} and did not"
             )
     return problems
 
@@ -137,6 +146,12 @@ def check_tla(scripts: Path) -> list[str]:
         )
         if mutations.returncode != 0:
             problems.append(f"{model}: mutate.py exited {mutations.returncode}")
+    for spec in sorted({spec for spec, _ in EXPECTED_FAILURES}):
+        result = run(
+            "bash", scripts / "tlc-matrix.sh", ROOT / "tla" / f"{spec}.cex.matrix"
+        )
+        output = result.stdout + result.stderr
+        problems += matrix_problems(f"{spec}.cex", output, result.returncode)
     return problems
 
 

@@ -11,19 +11,22 @@ import pytest
 from threadpoolctl import ThreadpoolController
 
 from jamma import jlinalg
-from jamma.core.threading import local_mkl_threads
-from jamma.lmm import chunk_pipeline
+from jamma.core.threading import blas_threads, local_mkl_threads
 from jamma.lmm.eigen import eigendecompose_kinship_in_scope
 from jamma.lmm.eigen_plan import EigenDriver, EigenDriverPlan, factored_peak_gb
 from jamma.lmm.loco_workers import solve_eigen_pairs
+from tests.fakes.blas import observe_rotation_limits
 
-pytestmark = pytest.mark.tier0
-
-_requires_mkl = pytest.mark.skipif(
-    "mkl"
-    not in str(np.show_config("dicts")["Build Dependencies"]["blas"]["name"]).lower(),
-    reason="needs NumPy built against MKL",
-)
+pytestmark = [
+    pytest.mark.tier0,
+    pytest.mark.skipif(
+        "mkl"
+        not in str(
+            np.show_config("dicts")["Build Dependencies"]["blas"]["name"]
+        ).lower(),
+        reason="needs NumPy built against MKL",
+    ),
+]
 _requires_dsyrdb = pytest.mark.skipif(
     not jlinalg.blas_has_eigh_factored,
     reason="needs vendor DSYRDB, which only MKL ILP64 provides",
@@ -43,21 +46,36 @@ def _limits_on_fresh_thread():
     return seen[0]
 
 
-@_requires_mkl
+def _target():
+    """Use a distinct limit where possible, including on a one-thread default."""
+    default = _limits_on_fresh_thread()
+    assert default
+    if default == {1}:
+        with blas_threads(2):
+            if _mkl_limits() == {2}:
+                return 2
+    return 1
+
+
 def test_local_limit_stays_on_its_own_thread():
     """A worker's limit must reach neither the caller nor an unlimited thread.
 
-    Fails if threadpoolctl lists the per-thread setter but calls the
-    process-wide one, or stops listing it while still limiting per thread.
+    Probe inheritance independently of the controller's symbol list. With
+    a process-wide setter, the worker must leave the default alone. With
+    a local setter, only the worker should see the requested limit.
     """
+    target = _target()
     default = _limits_on_fresh_thread()
-    assert min(default) > 1, default
     before = _mkl_limits()
+    with blas_threads(target):
+        assert _mkl_limits() == {target}
+        inherited = _limits_on_fresh_thread()
+    expected = default if inherited == {target} else {target}
     held, release = threading.Event(), threading.Event()
     inside = []
 
     def worker():
-        with local_mkl_threads(1):
+        with local_mkl_threads(target):
             inside.append(_mkl_limits())
             held.set()
             release.wait(timeout=10)
@@ -71,13 +89,13 @@ def test_local_limit_stays_on_its_own_thread():
     finally:
         release.set()
         thread.join()
-    assert inside == [{1}]
+    assert inside == [expected]
 
 
 @_requires_dsyrdb
 def test_factored_loco_worker_limits_native_mkl(monkeypatch):
     """Read the real MKL limit inside the worker just before vendor dispatch."""
-    assert min(_limits_on_fresh_thread()) > 1
+    target = _target()
     caller = threading.get_ident()
     vendor = jlinalg.eigh_factored
     plan = EigenDriverPlan(EigenDriver.DSYRDB_FACTORED, factored_peak_gb(32), "LOCO")
@@ -90,57 +108,22 @@ def test_factored_loco_worker_limits_native_mkl(monkeypatch):
 
     def solve(k):
         return eigendecompose_kinship_in_scope(
-            k, eigen_plan=plan, n_threads=1, show_progress=False
+            k, eigen_plan=plan, n_threads=target, show_progress=False
         )
 
     # allow-patch: read the worker's native MKL limit and run the real factored solve.
     monkeypatch.setattr(jlinalg, "eigh_factored", observe)
     before = _mkl_limits()
     inputs = [("1", np.eye(32)), ("2", np.eye(32))]
-    pairs = list(solve_eigen_pairs(inputs, solve, workers=2, n_threads=1))
+    pairs = list(solve_eigen_pairs(inputs, solve, workers=2, n_threads=target))
     assert len(pairs) == 2
-    assert observed == [{1}, {1}]
+    assert observed == [{target}, {target}]
     assert _mkl_limits() == before
 
 
-class _LimitReadingEngine:
-    """Yield ``n`` chunks, recording the thread and MKL limit each prepare sees."""
-
-    def __init__(self, n: int):
-        self._remaining = n
-        self.seen: list[tuple[int, set[int]]] = []
-
-    def prepare(self):
-        self.seen.append((threading.get_ident(), _mkl_limits()))
-        if not self._remaining:
-            return None
-        self._remaining -= 1
-        return self._remaining
-
-    def compute_and_write(self, chunk: int) -> None:
-        pass
-
-
-@_requires_mkl
 def test_background_rotation_limits_native_mkl():
     """Read the real MKL limit on the executor that rotates the next chunk."""
-    assert min(_limits_on_fresh_thread()) > 1
-    caller = threading.get_ident()
-    engine = _LimitReadingEngine(3)
+    target = _target()
     before = _mkl_limits()
-
-    chunk_pipeline._drive_pipeline(
-        engine,  # ty: ignore[invalid-argument-type]
-        n_chunks=3,
-        rotation_threads=1,
-        n_samples=4,
-        n_filtered=3,
-        show_progress=False,
-        progress_label="test",
-    )
-
-    threads = [ident for ident, _ in engine.seen]
-    assert threads[0] == caller
-    assert caller not in threads[1:]
-    assert [limits for _, limits in engine.seen] == [{1}] * 4
+    assert observe_rotation_limits(_mkl_limits, target) == [{target}] * 4
     assert _mkl_limits() == before

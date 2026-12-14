@@ -4,13 +4,11 @@ import threading
 
 import numpy as np
 import pytest
-from threadpoolctl import ThreadpoolController
 
 from jamma import jlinalg
-from jamma.core import threading as core_threading
 from jamma.lmm.eigen import eigendecompose_kinship, eigendecompose_kinship_in_scope
 from jamma.lmm.loco_workers import solve_eigen_pairs
-from tests.fakes.blas import FakeBlasPool
+from tests.fakes.blas import install_blas_pools
 
 pytestmark = pytest.mark.tier0
 
@@ -19,15 +17,8 @@ pytestmark = pytest.mark.tier0
 @pytest.mark.parametrize("mode", ["progress", "inline", "loco"])
 def test_solver_sees_limit_without_resetting_shared_pools(monkeypatch, local, mode):
     """Mixed MKL and pthreads OpenBLAS must not acquire competing global scopes."""
-    mkl = FakeBlasPool("mkl", local=local)
-    shared = FakeBlasPool("openblas", local=False)
+    mkl, shared = install_blas_pools(monkeypatch, local=local)
     caller = threading.get_ident()
-
-    def discover(controller):
-        controller.lib_controllers = [mkl, shared]
-
-    monkeypatch.setattr(ThreadpoolController, "__init__", discover)
-    monkeypatch.setattr(core_threading, "is_blas_controllable", lambda: True)
     monkeypatch.setenv("JAMMA_BLAS_THREADS", "1")
     observed = []
     original = jlinalg.eigh

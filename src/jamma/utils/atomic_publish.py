@@ -341,18 +341,18 @@ def _warn_unsettled_outputs(
         try:
             backup.verify()
         except FileNotFoundError:
+            if committed:
+                continue
             try:
                 current = _entry(target)
-            except OSError:
-                current = None
-            if committed or (
-                current is not None and os.path.samestat(current, backup.identity)
-            ):
+            except OSError as failure:
+                logger.warning(f"Could not confirm {target} was restored: {failure}")
                 continue
-            logger.warning(
-                f"Previous output for {target} was not restored; "
-                f"its backup {backup.path} is gone"
-            )
+            if current is None or not os.path.samestat(current, backup.identity):
+                logger.warning(
+                    f"Previous output for {target} was not restored; "
+                    f"its backup {backup.path} is gone"
+                )
         except OSError as failure:
             logger.warning(f"Check backup {backup.path} for {target}: {failure}")
         else:
@@ -446,7 +446,7 @@ def _save_original(target: Path, undo: dict[Path, _TrackedFile | None]) -> None:
         if reservation is not None:
             reservation.discard()
         elif _may_exist(backup.path):
-            logger.warning(f"Check backup {backup.path} for {target}")
+            logger.warning(f"Check {backup.path}, left while backing up {target}")
         raise
 
 

@@ -351,6 +351,37 @@ class TestOutputBatch:
             _publish(targets)
         assert all(_original_survives(target) for target in targets)
         assert _kept_backups_are_named(tmp_path, "\n".join(messages))
+        assert not any(str(targets[2]) in m for m in messages)
+
+    def test_a_restore_that_cannot_be_checked_is_not_reported_as_lost(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        targets = _family(tmp_path, existing=True)
+        replace, lstat = Path.replace, os.lstat
+        interrupted = False
+
+        def interrupt(source: Path, target: Path) -> Path:
+            nonlocal interrupted
+            if _is_staged(source) and target == targets[2]:
+                raise OSError("third publish fails")
+            if not _is_staged(source) and target == targets[1]:
+                interrupted = True
+                raise KeyboardInterrupt
+            return replace(source, target)
+
+        def unreadable(path, *args, **kwargs):
+            if interrupted and Path(path) == targets[2]:
+                raise PermissionError(errno.EACCES, "denied", str(path))
+            return lstat(path, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "replace", interrupt)
+        monkeypatch.setattr(os, "lstat", unreadable)
+        with _captured_warnings() as messages, pytest.raises(KeyboardInterrupt):
+            _publish(targets)
+        assert targets[2].read_text() == "old"
+        reports = [m for m in messages if str(targets[2]) in m]
+        assert reports
+        assert not any("not restored" in m for m in reports)
 
     def test_a_failed_restore_stays_named_when_its_note_is_interrupted(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

@@ -10,7 +10,7 @@ Source: src/jamma/utils/atomic_publish.py lines 32-34 (`_NAME_MAX`, `_TEMP_OVERH
 src/jamma/io/_native_matrix_writer.py:54, src/jamma/io/matrix_writer.py:121 and 188,
 src/jamma/lmm/assoc_output.py:149 and src/jamma/lmm/eigen_io.py:347 and 524, and
 `AtomicOutput(stage, suffix=".npy")` at src/jamma/utils/npy_cache.py:127 and 177.
-Source read at 3163f6ae.
+Source read at 86d8fdcb.
 
 Abstraction and assumptions:
 - A name is the `List Char` of `path.name`; the parent directory never enters a name.

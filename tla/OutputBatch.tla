@@ -11,7 +11,7 @@
    _LINK_UNAVAILABLE :32-44. Callers: staged_outputs :474-481 from
    pipeline_phenotype_loop.py:103 and lmm/runner_numpy.py, kinship/io.py:290
    and the LOCO eigen writers in lmm/loco_eigen.py:414-424 and :691-728.
-   Source read at 3163f6ae.
+   Source read at 86d8fdcb.
 
    One publishing thread runs __exit__ for N targets. dir maps each name to
    a file identity: target T, stage S, and one backup name B per target that

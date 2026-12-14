@@ -276,11 +276,17 @@ class OutputBatch:
                 ready[target] = stage
             self._commit(ready)
         finally:
-            for target, temp in self._staged.items():
-                if target in ready:
-                    ready[target].discard()
-                else:
-                    unlink_quietly(temp)
+            try:
+                for target, temp in self._staged.items():
+                    if target in ready:
+                        ready[target].discard()
+                    else:
+                        unlink_quietly(temp)
+            except BaseException:
+                kept = [str(p) for p in self._staged.values() if _may_exist(p)]
+                if kept:
+                    logger.warning(f"Cleanup interrupted. Check {', '.join(kept)}")
+                raise
 
     @staticmethod
     def _commit(ready: dict[Path, _TrackedFile]) -> None:

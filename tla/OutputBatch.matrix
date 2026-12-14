@@ -4,7 +4,7 @@ check INVARIANTS TypeOK NoSilentLoss AllOrNothing FailedBodyPublishesNothing NoF
 run plain-n2 | N=2 HasOrig={1} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={} MaxInts=0 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
 run plain-n3 | N=3 HasOrig={1,3} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={} MaxInts=0 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
 # One option, each bound at 2. Every fault site, and every interrupt phase
-# but entry: see run cex-entry-int.
+# but entry: see run cex-entry-int in OutputBatch.cex.matrix.
 run faults2-link | N=2 HasOrig={1,2} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={"list","scanstat","capture","verify","savestat","link","linkperm","open","fstat","aside","publish","rsstat","rsverify","rsreplace","rsunlink","dverify","dunlink","clunlink"} MaxFaults=2 IntAt={} MaxInts=0 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
 run ints2-link | N=2 HasOrig={1,2} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={"scan","capture","commit","reserve","aside","resdiscard","rollback","discard","cleanup"} MaxInts=2 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
 run env2-link | N=2 HasOrig={1,2} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={} MaxInts=0 EnvOps=2 EnvKinds={"create","publish","del"} EnvIn={"T","S","B","L"} EnvInWindows=FALSE Kill=FALSE
@@ -45,27 +45,7 @@ run scan-stat | N=1 HasOrig={} LinkOK=TRUE BodyFails=FALSE Leftovers=2 FailAt={"
 # AllOrNothing: after an interrupted rollback, _warn_unsettled_outputs names
 # a target whose backup another actor removed.
 run backup-deleted | N=2 HasOrig={1,2} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={"commit","rollback"} MaxInts=2 EnvOps=1 EnvKinds={"del"} EnvIn={"B"} EnvInWindows=FALSE Kill=FALSE
-# Counter-examples. CleanupNamed: an interrupt at __exit__ entry (:265-266,
-# before its try) leaves stages that only the next run's scan names. Run
-# cleanup-int passes: the cleanup loop's handler names the stages left.
-run cex-entry-int | N=1 HasOrig={1} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={"entry"} MaxInts=1 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
 run cleanup-int | N=1 HasOrig={1} LinkOK=TRUE BodyFails=TRUE Leftovers=0 FailAt={} MaxFaults=0 IntAt={"cleanup"} MaxInts=1 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
-# NoForeignClobber: another actor replaces or creates an entry between a
-# check and the act that relies on it (assumption 6). Restore: between
-# backup.verify() (:468) and the rename onto the target (:469), and onto a
-# target found absent (:460). Discard: between verify (:225) and
-# unlink_quietly (:231). Rename aside: between open("xb") (:441) and
-# target.replace(backup) (:444). Unlink: between the identity check
-# (:460-466) and target.unlink() (:471).
-run cex-window-restore | N=2 HasOrig={1} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={"publish"} MaxFaults=1 IntAt={} MaxInts=0 EnvOps=1 EnvKinds={"publish"} EnvIn={"T"} EnvInWindows=TRUE Kill=FALSE
-run cex-window-target | N=2 HasOrig={1} LinkOK=FALSE BodyFails=FALSE Leftovers=0 FailAt={"publish"} MaxFaults=1 IntAt={} MaxInts=0 EnvOps=1 EnvKinds={"create"} EnvIn={"T"} EnvInWindows=TRUE Kill=FALSE
-run cex-window-discard | N=1 HasOrig={1} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={} MaxInts=0 EnvOps=2 EnvKinds={"create","del"} EnvIn={"B"} EnvInWindows=TRUE Kill=FALSE
-run cex-window-aside | N=1 HasOrig={1} LinkOK=FALSE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={} MaxInts=0 EnvOps=2 EnvKinds={"create","del"} EnvIn={"B"} EnvInWindows=TRUE Kill=FALSE
-run cex-window-unlink | N=2 HasOrig={2} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={"publish"} MaxFaults=1 IntAt={} MaxInts=0 EnvOps=2 EnvKinds={"publish"} EnvIn={"T"} EnvInWindows=TRUE Kill=FALSE
-# AllOrNothing: another actor deletes the stage after stage.verify() (:303)
-# and creates a file at its name before the rename onto the target (:305),
-# which publishes that file and returns.
-run cex-window-stage | N=1 HasOrig={} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={} MaxInts=0 EnvOps=2 EnvKinds={"create","del"} EnvIn={"S"} EnvInWindows=TRUE Kill=FALSE
 # Boundary states the properties rely on, each in its own small run.
 run reach-aside | N=1 HasOrig={1} LinkOK=FALSE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={} MaxInts=0 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
 run reach-killaside | N=1 HasOrig={1} LinkOK=FALSE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={} MaxInts=0 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=TRUE

@@ -4,8 +4,9 @@
 # optional `only <label-substring>` line limits the matrix runs. Every property
 # the matrix checks needs a mutation.
 #
-# Every mutation is limited to two-buffer runs. The one-buffer run fails
-# Ownership without any mutation, so it would count as a detection of anything.
+# Every mutation is limited to two-buffer runs, the configuration the code
+# ships. The one-buffer run, which fails Ownership without any mutation, is in
+# ChunkPipeline.cex.matrix, which mutate.py does not read.
 
 mutation chunk counter skips an item
 detects TypeOK

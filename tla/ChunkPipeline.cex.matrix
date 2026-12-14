@@ -1,0 +1,8 @@
+# Counterexample rows: each must fail, with the invariant
+# scripts/check_formal_models.py pins. They sit apart from
+# ChunkPipeline.matrix so its runs still get the every-action-fired check.
+spec ChunkPipeline.tla
+check INVARIANTS TypeOK Ownership Partition Order NoDuplicate ErrorOrder BlasLifetime NoLeak
+check PROPERTIES NoOutputAfterTerminal BlockingReturns CloseTerminates UnwindTerminates NoCloseReachesEnd
+# Expected failing boundary: policy prohibits this pipeline configuration.
+run slots=1 items=3 unsafe-boundary workers=1 | Slots=1 Items=3 FailAt={} ComputeFailAt={} InterruptJoin=FALSE

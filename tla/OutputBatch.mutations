@@ -1,9 +1,10 @@
 # Each fix commit replayed as the behaviour the code had before it, then
 # plausible bugs. The name and pattern arithmetic of 438c73d8, c7e181f1,
 # c002c098 and part of 67ae8996 belongs to the Lean target. Mutations of
-# CleanupNamed, AllOrNothing and NoForeignClobber name their runs because a
-# cex run fails each of those on the original; those of LeftoversNamed name
-# runs that reach the scan.
+# CleanupNamed, AllOrNothing and NoForeignClobber name their runs; the cex
+# runs that fail each of those on the original are in OutputBatch.cex.matrix,
+# which mutate.py does not read. Those of LeftoversNamed name runs that reach
+# the scan.
 
 mutation bb280674 targets publish one by one with no family rollback
 detects AllOrNothing

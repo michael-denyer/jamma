@@ -362,8 +362,10 @@ def _warn_about_leftovers(path: Path, base: Path) -> None:
             if matches(candidate.name):
                 try:
                     size += candidate.lstat().st_size
-                except OSError:
+                except FileNotFoundError:
                     continue
+                except OSError:
+                    pass
                 leftovers.append(candidate.name)
     except OSError:
         return

@@ -341,9 +341,9 @@ rotates with the two factors in turn.
   The crossover between 4,000 and 25,000 samples is unmeasured.
 - No chromosome the run solves has more than `FACTORED_MAX_SNPS_PER_SAMPLE`
   (0.5) tested SNPs per analysed sample. With `-snps`, only the listed SNPs
-  count. Each rotated SNP column costs one extra matrix product; at 100,000
-  samples the skipped product took 523 s and the extra rotation 28.4 s per
-  4,553 SNPs, so the two cross near 0.84 SNPs per sample.
+  count. Each rotated SNP column costs one extra matrix product. In a matched
+  100,000-sample pair the factored solve saved 476.0 s and the extra rotation
+  cost 27.2 s per 4,546 SNPs, so the two cross near 0.80 SNPs per sample.
 - The run writes no eigenpairs. `write_eigen` and `--cache-eigen` store U,
   so they keep the matrix route. A read-only cache (`--eigen-dir` alone)
   reads its hits as matrices and solves its misses on either route. Cache

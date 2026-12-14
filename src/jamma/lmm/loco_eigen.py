@@ -66,9 +66,9 @@ FACTORED_MAX_SNPS_PER_SAMPLE = 0.5
 
 Factored eigenvectors skip one (n, n) by (n, n) product per chromosome and pay
 one extra (n, n) by (n, m) product per rotation of m SNP columns, so the two
-cost the same near m = n. Measured on MKL-ILP64 at 100,000 samples, the product
-took 523 s and the extra rotation 28.4 s per 4,553 SNPs, which puts the
-crossover near m = 0.84 n. The cutoff leaves margin below it.
+cost the same near m = n. In a matched 100,000-sample pair on MKL-ILP64 the
+factored solve saved 476.0 s and the extra rotation cost 27.2 s per 4,546 SNPs,
+which puts the crossover near m = 0.80 n. The cutoff leaves margin below it.
 """
 
 FACTORED_MIN_SAMPLES = 25_000

@@ -206,22 +206,26 @@ class TestLocoPlan:
         assert plan == plan_loco_eigen_driver(execution, available_gb)
         assert not plan.factored
 
-    def test_just_below_the_factored_threshold_the_plan_is_the_unasked_one(
+    def test_just_above_the_inplace_threshold_the_plan_is_the_unasked_one(
         self, monkeypatch
     ):
-        use_fake_jlinalg(monkeypatch, FakeJlinalg(blas_has_eigh_factored=1))
+        use_fake_jlinalg(
+            monkeypatch, FakeJlinalg(blas_has_eigh_factored=1, blas_has_dsyevr=1)
+        )
         execution = _loco_execution(monkeypatch, 30_000)
         low, high = 0.0, 512.0
         for _ in range(60):
             middle = (low + high) / 2
-            if plan_loco_eigen_driver(execution, middle, allow_factored=True).factored:
+            inplace = plan_loco_eigen_driver(execution, middle).driver
+            if inplace is EigenDriver.DSYEVD_INPLACE:
                 high = middle
             else:
                 low = middle
 
-        assert plan_loco_eigen_driver(execution, high, allow_factored=True).factored
-        asked = plan_loco_eigen_driver(execution, low, allow_factored=True)
-        assert asked == plan_loco_eigen_driver(execution, low)
+        assert plan_loco_eigen_driver(execution, low).driver is EigenDriver.DSYEVR
+        unasked = plan_loco_eigen_driver(execution, high)
+        assert unasked.driver is EigenDriver.DSYEVD_INPLACE
+        assert plan_loco_eigen_driver(execution, high, allow_factored=True) == unasked
 
     def test_matrix_plan_on_a_host_without_the_vendor_routines(self, monkeypatch):
         use_fake_jlinalg(monkeypatch, FakeJlinalg(blas_has_eigh_factored=0))

@@ -34,6 +34,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - LOCO cache writes check free space before computing kinship. A shortfall
   reports the estimated bytes required and available. Cached chromosomes
   need no additional space for reuse.
+- TLA+ models of staged output publication (`tla/OutputBatch`) and the eigen
+  cache manifests (`tla/EigenCache`), and a Lean model of the hidden temp
+  names and the leftover scan (`lean/Model/TempNames`). Runs named `cex`
+  fail on purpose: each records a failure the shipped code can reach, as
+  `docs/TESTING.md` §4 lists.
 
 ### Changed
 

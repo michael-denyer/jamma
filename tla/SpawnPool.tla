@@ -1,8 +1,9 @@
 ---------------------------- MODULE SpawnPool ----------------------------
 EXTENDS Naturals, Sequences, FiniteSets, TLC
 (***************************************************************************
-Source: src/jamma/io/_parallel_text.py:88-152, matrix_reader.py:222-245,
-matrix_writer.py:171-187. Model library-owned ordered imap and process handles
+Source: src/jamma/io/_parallel_text.py:57-140, matrix_reader.py:232-252,
+matrix_writer.py:158-187. Source read at 37a28545.
+Model library-owned ordered imap and process handles
 as atomic transitions, not library locks. Each worker borrows one disjoint
 memmap slice. Parent polling is a real timeout, not a fairness-free spurious
 wake. A fatal worker exit loses its result even if the library replaces it.

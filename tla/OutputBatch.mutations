@@ -1,0 +1,240 @@
+# Each fix commit replayed as the behaviour the code had before it, then
+# plausible bugs. The name and pattern arithmetic of 438c73d8, c7e181f1,
+# c002c098 and part of 67ae8996 belongs to the Lean target. Mutations of
+# CleanupNamed, LeftoversNamed, AllOrNothing and NoForeignClobber name their
+# runs because a cex run fails each of those on the original.
+
+mutation bb280674 targets publish one by one with no family rollback
+detects AllOrNothing
+only faults2-link
+-           /\ IF j = 0 THEN /\ undo' = [t \in Ts |-> Absent] /\ pc' = "warn"
+-              ELSE /\ pc' = "rsStat" /\ UNCHANGED undo
++           /\ undo' = [t \in Ts |-> Absent] /\ pc' = "warn"
+
+mutation 6e4fd7cf target registered only after its replace returns
+detects AllOrNothing
+only ints2-link
+-                       /\ RaiseTo("commit")
+-                       /\ UNCHANGED <<mem, diag, ghost>>
++                       /\ failed' = TRUE /\ pc' = "rbNext" /\ j' = Top(k - 1)
++                       /\ undo' = [undo EXCEPT ![k] = Absent]
++                       /\ UNCHANGED <<k, dctx, outcome, scanv, oid, ready, diag, ghost>>
+
+mutation 6e4fd7cf interrupted rollback still deletes every backup
+detects NoSilentLoss
+-              [] p \in {"rollback", "discard"} -> "warn"
+-              [] p \in {"entry", "cleanup"} -> "done"
+-   /\ k' = IF p \in {"scan", "capture"} THEN 1 ELSE k
+-   /\ j' = IF p \in {"commit", "reserve", "resdiscard"} THEN Top(k) ELSE j
++              [] p = "rollback" -> "elNext"
++              [] p = "discard" -> "warn"
++              [] p \in {"entry", "cleanup"} -> "done"
++   /\ k' = IF p \in {"scan", "capture"} THEN 1 ELSE k
++   /\ j' = CASE p \in {"commit", "reserve", "resdiscard"} -> Top(k)
++             [] p = "rollback" -> TopBak(N)
++             [] OTHER -> j
+
+mutation 6e4fd7cf copy instead of moving the original aside
+detects reach:AsideHeld
+- AsideOK == /\ pc = "aside" /\ dir[Tgt(k)] # None
+-            /\ dir' = Renamed(Tgt(k), Bak(k))
++ AsideOK == /\ pc = "aside" /\ dir[Tgt(k)] # None
++            /\ dir' = [dir EXCEPT ![Bak(k)] = dir[Tgt(k)]]
+
+mutation 6e4fd7cf no scan for leftovers of an earlier run
+detects LeftoversNamed
+only scan-
+-   /\ named' = named \cup {Lft(i) : i \in f}
++   /\ named' = named
+
+mutation 85b4714a a leftover removed during the scan aborts stage
+detects FailsOnlyForCause
+- ScanVanished == /\ pc = "lstat" /\ dir[Lft(Min(pending))] = None
+-                 /\ ScanNext(found) /\ NoFault
++ ScanVanished == /\ pc = "lstat" /\ dir[Lft(Min(pending))] = None
++                 /\ RaiseTo("scan") /\ NoFault
++                 /\ UNCHANGED <<dir, mem, diag, ghost>>
+
+mutation 67ae8996 interrupt while discarding backups names nothing
+detects CleanupNamed
+only ints2-link
+-              [] p \in {"rollback", "discard"} -> "warn"
+-              [] p \in {"entry", "cleanup"} -> "done"
+-   /\ k' = IF p \in {"scan", "capture"} THEN 1 ELSE k
++              [] p = "rollback" -> "warn"
++              [] p = "discard" -> "clNext"
++              [] p \in {"entry", "cleanup"} -> "done"
++   /\ k' = IF p \in {"scan", "capture", "discard"} THEN 1 ELSE k
+
+mutation 67ae8996 failed restore drops its backup before the note
+detects CleanupNamed
+only faults2-ints2
+- ToNote == /\ pc' = "rbNote"
+-           /\ UNCHANGED <<k, j, failed, dctx, outcome, dir, mem, scanv, diag, ghost>>
++ ToNote == /\ pc' = "rbNote"
++           /\ undo' = [undo EXCEPT ![j] = Absent]
++           /\ UNCHANGED <<k, j, failed, dctx, outcome, dir, oid, ready, scanv, diag, ghost>>
+
+mutation a8f85b62 occupied backup name falls through to the rename
+detects NoForeignClobber
+only env2-link
+- LinkExists == /\ pc = "link" /\ LinkOK /\ dir[Bak(k)] # None
+-               /\ pc' = "linkDel"
++ LinkExists == /\ pc = "link" /\ LinkOK /\ dir[Bak(k)] # None
++               /\ pc' = "aside"
+
+mutation a8f85b62 rollback removes whatever holds a new target
+detects NoForeignClobber
+only faults2-env2
+-                  act == CASE cur # None /\ undo[j] # Nil /\ cur = undo[j] -> "dVerify"
++                  act == CASE undo[j] = Nil /\ cur # None -> "rsUnlink"
++                           [] cur # None /\ undo[j] # Nil /\ cur = undo[j] -> "dVerify"
+
+mutation a8f85b62 unreadable target metadata reads as no original
+detects NoSilentLoss
+- SaveFails == /\ pc = "saveStat" /\ CanFault("savestat") /\ Fault
+-              /\ RaiseTo("commit")
+-              /\ UNCHANGED <<dir, mem, diag, ghost>>
++ SaveFails == /\ pc = "saveStat" /\ CanFault("savestat") /\ Fault
++              /\ undo' = [undo EXCEPT ![k] = Nil]
++              /\ pc' = "publish"
++              /\ UNCHANGED <<k, j, failed, dctx, outcome, dir, oid, ready, scanv, diag, ghost>>
+
+mutation a8f85b62 a vanished leftover ends the scan unnamed
+detects LeftoversNamed
+only scan-env
+- ScanVanished == /\ pc = "lstat" /\ dir[Lft(Min(pending))] = None
+-                 /\ ScanNext(found) /\ NoFault
++ ScanVanished == /\ pc = "lstat" /\ dir[Lft(Min(pending))] = None
++                 /\ FinishScan({}, "done") /\ NoFault
+
+mutation a8f85b62 unusable backup skips the restore silently
+detects AllOrNothing
+only faults2-link
+-                  /\ \/ dir[Bak(j)] # undo[j] /\ NoFault
+-                     \/ CanFault("rsverify") /\ Fault
+-                  /\ ToNote
++                  /\ \/ dir[Bak(j)] # undo[j] /\ NoFault
++                     \/ CanFault("rsverify") /\ Fault
++                  /\ pc' = "rbNext" /\ j' = Top(j - 1)
++                  /\ UNCHANGED <<k, failed, dctx, outcome, dir, mem, scanv, diag, ghost>>
+
+mutation e81d78b8 rollback unlinks a new target once its stage is gone
+detects NoForeignClobber
+only faults2-env2
+-                  act == CASE cur # None /\ undo[j] # Nil /\ cur = undo[j] -> "dVerify"
++                  act == CASE undo[j] = Nil /\ cur # None /\ dir[Stg(j)] = None -> "rsUnlink"
++                           [] cur # None /\ undo[j] # Nil /\ cur = undo[j] -> "dVerify"
+
+mutation e81d78b8 rollback replaces a target without checking it
+detects NoForeignClobber
+only env2-link
+-                           [] cur # None /\ cur # ready[j] -> "rbNote"
+
+mutation e81d78b8 cleanup unlinks every stage by name
+detects NoForeignClobber
+only env2-link
+-           /\ pc' = CASE k > staged -> "done" [] ready[k] # None -> "dVerify" [] OTHER -> "clUnlink"
+-           /\ dctx' = IF k <= staged /\ ready[k] # None THEN "cld" ELSE dctx
++           /\ pc' = IF k > staged THEN "done" ELSE "clUnlink"
++           /\ dctx' = dctx
+
+mutation e81d78b8 backups discarded by name without an identity check
+detects NoForeignClobber
+only env2-link
+- DVerifyOK == /\ pc = "dVerify" /\ dir[DName] = DId
++ DVerifyOK == /\ pc = "dVerify" /\ dir[DName] # None
+
+mutation e81d78b8 rename aside after an existence check, no reservation
+detects NoForeignClobber
+only env2-nolink
+- OpenOK == /\ pc = "open" /\ dir[Bak(k)] = None
+-           /\ dir' = [dir EXCEPT ![Bak(k)] = Resv(k)]
+-           /\ bput' = [bput EXCEPT ![k] = Resv(k)]
+-           /\ pc' = "reserved"
+-           /\ UNCHANGED <<k, j, failed, dctx, outcome, mem, scanv, named, budget, ghost>>
++ OpenOK == /\ pc = "open" /\ dir[Bak(k)] = None
++           /\ pc' = "reserved"
++           /\ UNCHANGED <<k, j, failed, dctx, outcome, dir, mem, scanv, diag, budget, ghost>>
+
+mutation e81d78b8 unsettled warning skips targets that had no original
+detects AllOrNothing
+only ints2-nolink
+- WarnFor(i) == IF undo[i] = Nil THEN {Tgt(i)}
++ WarnFor(i) == IF undo[i] = Nil THEN {}
+
+mutation unsettled warning omits the backup path
+detects CleanupNamed
+only ints2-link
+-               ELSE {Tgt(i), Bak(i)}
++               ELSE {Tgt(i)}
+
+mutation rollback registers the original after moving it aside
+detects AllOrNothing
+only faults2-nolink
+- Reserve == /\ pc = "reserved"
+-            /\ undo' = [undo EXCEPT ![k] = oid]
+-            /\ pc' = "aside"
+-            /\ UNCHANGED <<k, j, failed, dctx, outcome, dir, oid, ready, scanv, diag, budget, ghost>>
++ Reserve == /\ pc = "reserved"
++            /\ pc' = "aside"
++            /\ UNCHANGED <<k, j, failed, dctx, outcome, dir, mem, scanv, diag, budget, ghost>>
+
+mutation backup discard loop never advances
+detects Terminates
+-             [] dctx = "eld" -> TopBak(j - 1) [] OTHER -> j
++             [] dctx = "eld" -> j [] OTHER -> j
+
+mutation cleanup restarts at index zero
+detects TypeOK
+-         /\ pc' = "clNext" /\ k' = 1
++         /\ pc' = "clNext" /\ k' = 0
+
+# Proposed by the independent review.
+mutation review: failed rename aside discards the backup name unchecked
+detects NoSilentLoss
+only ints2-nolink
+- DVerifyOK == /\ pc = "dVerify" /\ dir[DName] = DId
++ DVerifyOK == /\ pc = "dVerify" /\ (dir[DName] = DId \/ dctx = "res")
+
+mutation review: successful commit keeps every backup
+detects CleanupNamed
+only plain-n2
+-           /\ IF j = 0 THEN /\ undo' = [t \in Ts |-> Absent] /\ pc' = "warn" /\ dctx' = dctx
+-              ELSE /\ pc' = "dVerify" /\ dctx' = "eld" /\ UNCHANGED undo
++           /\ undo' = [t \in Ts |-> Absent] /\ pc' = "warn" /\ dctx' = dctx
+
+mutation review: rollback skips removing a new target that had no original
+detects AllOrNothing
+only faults2-env2
+-                           [] cur # None -> "rsUnlink"
+
+mutation review: last target never published but the call returns
+detects AllOrNothing
+only plain-n2
+-              /\ pc' = IF k = N THEN "elNext" ELSE "verify"
++              /\ pc' = IF k = N - 1 THEN "elNext" ELSE "verify"
+
+mutation review: commit publishes although the with-body raised
+detects FailedBodyPublishesNothing
+only body-faults
+-          /\ pc' = IF BodyFails THEN "clNext" ELSE "capture"
++          /\ pc' = "capture"
+
+mutation review: stage identity not verified before publish
+detects AllOrNothing
+only env2-link
+- VerifyOK == /\ pc = "verify" /\ dir[Stg(k)] = ready[k]
++ VerifyOK == /\ pc = "verify" /\ dir[Stg(k)] # None
+
+mutation review: rollback only notes a new target that had no original
+detects AllOrNothing
+only faults2-env2
+-                           [] cur # None -> "rsUnlink"
++                           [] cur # None -> "rbNote"
+
+mutation review: rollback without hard links only notes and restores nothing
+detects reach:RestoredAfterPublish
+-                           [] undo[j] # Nil -> "rsVerify"
++                           [] undo[j] # Nil /\ ~LinkOK -> "rbNote"
++                           [] undo[j] # Nil -> "rsVerify"

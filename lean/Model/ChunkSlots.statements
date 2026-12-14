@@ -1,0 +1,56 @@
+{
+  "format": 2,
+  "toolchain": "leanprover/lean4:v4.34.1",
+  "module": "Model.ChunkSlots",
+  "declarations": [
+    {
+      "name": "ChunkSlots.Valid",
+      "kind": "definition",
+      "type": "Nat → Nat → Prop",
+      "typeHash": "39751b26c4997053837ae83e5683b4a989975e121c866affdab03a2617ef952c",
+      "valueHash": "af0b1b2254e432687178978b45675be2fb50c5f9968572bbc6e352c86be75fdf"
+    },
+    {
+      "name": "ChunkSlots.badPairs",
+      "kind": "definition",
+      "type": "List (Nat × Nat)",
+      "typeHash": "f36ec9eb1a6a03a4acca1f7bda790d433ce7445fb9242f15bbbbd83596b845d6",
+      "valueHash": "6cca3d469c3cb54eb134d465f5be378a001b5d6d0fc571b56c81c2a761d022e4"
+    },
+    {
+      "name": "ChunkSlots.consecutive_slots_distinct",
+      "kind": "theorem",
+      "type": "∀ (counter buffers : Nat), 2 ≤ buffers → ChunkSlots.slot counter buffers ≠ ChunkSlots.slot (counter + 1) buffers",
+      "typeHash": "490e8a1cf2ecb73b57aaa1be93c7951d6827578a47d28957961d313c641fbf32",
+      "valueHash": null
+    },
+    {
+      "name": "ChunkSlots.instDecidableValid",
+      "kind": "definition",
+      "type": "(counter buffers : Nat) → Decidable (ChunkSlots.Valid counter buffers)",
+      "typeHash": "0600dac64ef2c3e8ad9865f5f67719539839f7bed1f78ec48c21b6dd7b39549b",
+      "valueHash": "1f2f40f63d3ffe1192d56b000e9fe9f011b7bbd9bda6a51dc755828420fb4060"
+    },
+    {
+      "name": "ChunkSlots.slot",
+      "kind": "definition",
+      "type": "Nat → Nat → Nat",
+      "typeHash": "26c75bf2b2512e4958a20f5797632e17cb6ed18d50dc46c76553dd88b43f17d5",
+      "valueHash": "73d83554779d5de919d83300d7c11070e2c96843432c0be0bdc342e117d8b3a0"
+    },
+    {
+      "name": "ChunkSlots.slot_in_bounds",
+      "kind": "theorem",
+      "type": "∀ (counter buffers : Nat), 0 < buffers → ChunkSlots.slot counter buffers < buffers",
+      "typeHash": "a2d5abdfd59e4546a39998166dfc27c2d262c131d13b1b140b39c7d498c363f5",
+      "valueHash": null
+    },
+    {
+      "name": "ChunkSlots.valid_slot",
+      "kind": "theorem",
+      "type": "∀ (counter buffers : Nat), 0 < buffers → ChunkSlots.Valid counter buffers",
+      "typeHash": "1d5a9616fed87618fc9f46f7b92511347f465f2170ac619cab8df257e53facad",
+      "valueHash": null
+    }
+  ]
+}

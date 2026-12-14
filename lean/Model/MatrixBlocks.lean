@@ -1,6 +1,7 @@
 import Std.Tactic
 /-!
-Source: src/jamma/io/_native_matrix_writer.py:48-52,55-61,66-92.
+Source: src/jamma/io/_native_matrix_writer.py:48-52,55-63,65-95.
+Source read at 37a28545.
 Python integer arithmetic with rows >= 0, columns > 0, n_workers > 0.
 Rows and block sizes use Nat because callers reject negative dimensions.
 The native formatter's byte bound is an assumption, not proved here.
@@ -73,8 +74,9 @@ theorem workers_positive (rows block requested : Nat)
   unfold workers; omega
 
 theorem buffers_bounded (rows block requested : Nat) :
-    2 * workers rows block requested ≤ 2 * requested :=
-  Nat.mul_le_mul_left 2 (workers_bounded rows block requested)
+    2 * workers rows block requested ≤ 2 * requested := by
+  unfold workers
+  exact Nat.mul_le_mul_left 2 (Nat.min_le_left _ _)
 
 #guard workers 0 65536 3 = 0
 #guard workers 65537 65536 3 = 2
@@ -88,5 +90,22 @@ def badWorkerCounts : List (Nat × Nat × Nat) :=
         then some (rows, block, requested) else none
 #eval badWorkerCounts
 #guard badWorkerCounts.isEmpty
+
+private theorem block_step.witness :
+    ∃ (rows : Nat), ∃ (block : Nat), ∃ (start : Nat), 0 < block ∧ start ≤ rows :=
+  ⟨3, 65536, 0, by decide⟩
+
+private theorem slice_fits_capacity.witness :
+    ∃ (rows : Nat), ∃ (block : Nat), ∃ (start : Nat), ∃ (columns : Nat), ∃ (bytes : Nat),
+      start ≤ rows :=
+  ⟨3, 65536, 0, 1, 32, by decide⟩
+
+private theorem remaining_decreases.witness :
+    ∃ (rows : Nat), ∃ (block : Nat), ∃ (start : Nat), 0 < block ∧ start < rows :=
+  ⟨3, 65536, 0, by decide⟩
+
+private theorem workers_positive.witness :
+    ∃ (rows : Nat), ∃ (block : Nat), ∃ (requested : Nat), 0 < rows ∧ 0 < block ∧ 0 < requested :=
+  ⟨65537, 65536, 3, by decide⟩
 
 end MatrixBlocks

@@ -17,7 +17,7 @@ consumer interruption, and first-thread, later-thread and BLAS-entry failures.
 
 ## Confirmed startup cleanup bug
 
-Before the fix, workers started at `loco_workers.py:130-131`, followed by BLAS
+Before the fix, workers started at `loco_workers.py:131-132`, followed by BLAS
 scope entry at line 136. Cleanup did not begin until the inner `try` at line
 137. If the second `Thread.start()` raised `RuntimeError`, the first worker
 remained blocked at `SimpleQueue.get`, line 117. Closing the already-failed

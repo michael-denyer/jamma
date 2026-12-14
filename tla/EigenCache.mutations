@@ -1,0 +1,159 @@
+# Mutations for mutate.py. Each one swaps a piece of EigenCache.tla for a
+# plausible bug and names the one property that must fail on it. The text
+# after `- ` must occur exactly once in the spec; `+ ` lines replace it. An
+# optional `only <label-substring>` line limits the matrix runs. Labels that
+# start with a commit hash replay the behaviour before that fix.
+
+# #458 part 1: write_member did not fsync its members (eigen_io.py:453-454).
+mutation 2b55ca6a members are not fsynced before their manifest commits
+detects CommittedComplete
+only power
+- /\ mem' = [x \in Files |-> IF x \in {Here(w, "D"), Here(w, "U")} THEN [mem[x] EXCEPT !.st = Fsync(@)] ELSE mem[x]]
++ /\ mem' = mem
+
+# #458 part 2: publish_manifest did not fsync the directory first (eigen_io.py:522-523).
+mutation 2b55ca6a publish_manifest does not fsync the directory before the rename
+detects CommittedComplete
+only power
+- /\ mem' = [x \in Files |-> [mem[x] EXCEPT !.st = DirFlush(@)]]
+-   /\ mfDur' = mf
+-   /\ mfPend' = [s \in Slots |-> {}]
++ /\ UNCHANGED <<mem, mfDur, mfPend>>
+
+# #458 part 3: resolve_eigen_cache checked only that a member exists
+# (eigen_cache.py:265-269, 273-292), so a torn .npy failed on first read.
+mutation 2b55ca6a resolve_eigen_cache accepts any member that exists
+detects LocoFallsBack
+only torn
+- PreCheck(st) == IF Legacy THEN st # "none" ELSE Readable(st)
++ PreCheck(st) == st # "none"
+
+# #52: the manifest temp was renamed without an fsync (eigen_io.py:524-527).
+mutation 5c045bbe the manifest temp is renamed without an fsync
+detects ManifestWhole
+only power
+-                parts |-> Parts(w), sync |-> TRUE]
++                parts |-> Parts(w), sync |-> FALSE]
+
+# 406b1429: a legacy LOCO hit parsed text and stored the missing sidecar
+# (read_only at loco_eigen.py:563-569 and 640-643; npy_cache.py:265-270).
+mutation 406b1429 a legacy LOCO hit stores a missing sidecar
+detects ReadOnlyHits
+only legacy
+- ReadOnly == ~Whole
++ ReadOnly == FALSE
+
+# 11f582d7 introduced sample digests and per-chromosome manifests; before it
+# the reader validated only the cache key (loco_eigen.py:463-473).
+mutation 11f582d7 the reader checks no sample digest
+detects AcceptedSound
+only otherdig
+- \/ v.dig = RDig
++ \/ TRUE
+
+# Before 11f582d7 a hit came only from the full manifest, so a chromosome
+# published by a run that was killed before the next was recomputed.
+mutation 11f582d7 the reader ignores chromosome manifests
+detects reach:ChrReuseAfterKill
+- hit' = [hit EXCEPT ![rc] = IF Valid(v, rc) /\ Usable(v, rc) THEN v.gen ELSE NoHit]
++ hit' = [hit EXCEPT ![rc] = NoHit]
+
+# #50: a rewrite overwrote the members the committed manifest still named.
+# Generations replaced the unlink #50 added; this writes under the committed
+# generation instead of a fresh one (eigen_io.py:397, loco_eigen.py:272).
+mutation 6eefc5c6 a rewrite writes under the generation the manifest already names
+detects ManifestCoherent
+only prior
+- /\ gen' = [gen EXCEPT ![w] = w]
++ /\ gen' = [gen EXCEPT ![w] = IF mf[0].gen \in Gens THEN mf[0].gen ELSE w]
+
+mutation two runs share one generation id instead of a fresh uuid
+detects ManifestCoherent
+only writers
+- /\ gen' = [gen EXCEPT ![w] = w]
++ /\ gen' = [gen EXCEPT ![w] = 1]
+
+mutation an incremental run publishes a chromosome before its eigenvectors are written
+detects CommittedComplete
+only base w=1 c=1
+- WriteD(w) == wpc[w] = "d" /\ PutMember(w, "D", "u")
++ WriteD(w) == wpc[w] = "d" /\ PutMember(w, "D", "dir")
+
+mutation a full rewrite commits before its last chromosome is written
+detects CommittedComplete
+only full
+- /\ IF FullMode(w) /\ wc[w] < NChr
++ /\ IF FALSE
+
+mutation a chromosome manifest names every pair its run has written
+detects ManifestCoherent
+only c=2
+- Parts(w) == IF FullMode(w) THEN Chroms ELSE {wc[w]}
++ Parts(w) == IF FullMode(w) THEN Chroms ELSE 1..wc[w]
+
+mutation the reader skips the cache-key check
+detects AcceptedSound
+only otherkey
+- /\ v.key = RKey
++ /\ TRUE
+
+mutation the whole-genome reader ignores the sample digest in the generation name
+detects AcceptedSound
+only otherdig+whole
+- IF v.gen \in Gens /\ v.dig = RDig
++ IF v.gen \in Gens
+
+mutation a hit takes its generation from a second read of the full manifest
+detects AcceptedSound
+only otherkey
+- THEN hit' = [hit EXCEPT ![rc] = rfull.gen] /\ Advance
++ THEN hit' = [hit EXCEPT ![rc] = mf[0].gen] /\ Advance
+
+mutation a hit skips the member check before it is read
+detects LocoFallsBack
+only torn
+- /\ \A k \in Kinds : PreCheck(mem[<<v.gen, c, k>>].st)
++ /\ TRUE
+
+mutation an incremental run's loop runs past its last chromosome
+detects TypeOK
+only base w=1 c=1
+- IF FullMode(w) \/ wc[w] = NChr
++ IF FullMode(w)
+
+mutation the reader retries a chromosome manifest that does not validate
+detects ReaderEnds
+- /\ Advance
+-   /\ UNCHANGED <<disk, writers, rfull, got, rpost, crashed>>
++ /\ IF hit'[rc] = NoHit THEN UNCHANGED <<rpc, rc>> ELSE Advance
++   /\ UNCHANGED <<disk, writers, rfull, got, rpost, crashed>>
+
+mutation review: a chromosome manifest is accepted without the key and digest check
+detects AcceptedSound
+only writers+other
+- hit' = [hit EXCEPT ![rc] = IF Valid(v, rc) /\ Usable(v, rc) THEN v.gen ELSE NoHit]
++ hit' = [hit EXCEPT ![rc] = IF Usable(v, rc) THEN v.gen ELSE NoHit]
+
+mutation review: resolve_eigen_cache checks only the eigenvalue member
+detects LocoFallsBack
+only torn
+- /\ \A k \in Kinds : PreCheck(mem[<<v.gen, c, k>>].st)
++ /\ PreCheck(mem[<<v.gen, c, "D">>].st)
+
+mutation review: write_member fsyncs the eigenvalue file but not the eigenvector file
+detects CommittedComplete
+only power
+- /\ mem' = [x \in Files |-> IF x \in {Here(w, "D"), Here(w, "U")} THEN [mem[x] EXCEPT !.st = Fsync(@)] ELSE mem[x]]
++ /\ mem' = [x \in Files |-> IF x \in {Here(w, "D")} THEN [mem[x] EXCEPT !.st = Fsync(@)] ELSE mem[x]]
+
+mutation review: a writer stamps the reader's key on its manifest instead of its own
+detects ManifestCoherent
+only otherkey
+- v == [gen |-> gen[w], key |-> KeyOf(w), dig |-> DigOf(w),
++ v == [gen |-> gen[w], key |-> RKey, dig |-> DigOf(w),
+
+mutation review: a writer stamps the reader's sample digest on its manifest instead of its own
+detects ManifestCoherent
+only otherdig
+- v == [gen |-> gen[w], key |-> KeyOf(w), dig |-> DigOf(w),
++ v == [gen |-> gen[w], key |-> KeyOf(w), dig |-> RDig,

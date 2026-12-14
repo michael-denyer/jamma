@@ -11,7 +11,7 @@ only stdout-error
 - /\ Complete(Successful /\ ~cancelled, Succeeded /\ ~cancelled)
 + /\ Complete(box \notin {"error", "base"} /\ ~cancelled, Succeeded /\ ~cancelled)
 
-mutation finish redraws 100% on every exit
+mutation 8f1af201 finish redraws 100% on every exit
 detects HonestCompletion
 only exception
 - /\ Complete(Successful /\ ~cancelled, Succeeded /\ ~cancelled)

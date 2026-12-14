@@ -213,11 +213,11 @@ def eigen_worker_threads(n_threads: int, backend: str) -> Generator[None, None, 
     """
     blas = ThreadpoolController().select(user_api="blas")
     mkl = blas.select(internal_api="mkl")
-    local = bool(mkl.lib_controllers) and all(
+    uses_thread_local_mkl = bool(mkl.lib_controllers) and all(
         "MKL_Set_Num_Threads_Local" in getattr(lib, "check_symbols", ())
         for lib in mkl.lib_controllers
     )
-    with mkl.limit(limits=n_threads) if local else nullcontext():
+    with mkl.limit(limits=n_threads) if uses_thread_local_mkl else nullcontext():
         if blas.lib_controllers:
             detected = ", ".join(
                 f"{lib['internal_api']}({lib['num_threads']}t)" for lib in blas.info()

@@ -15,7 +15,7 @@ pytestmark = [
     pytest.mark.tier0,
     pytest.mark.skipif(
         not jlinalg.blas_has_eigh_factored,
-        reason="Vendor DSYRDB and DSTEDC are available on MKL ILP64",
+        reason="needs vendor DSYRDB, which only MKL ILP64 provides",
     ),
 ]
 

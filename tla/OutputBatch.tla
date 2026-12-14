@@ -3,14 +3,15 @@
    SPDX-License-Identifier: GPL-3.0-only
 
    Publication protocol of OutputBatch, src/jamma/utils/atomic_publish.py:
-   stage :243-255, __exit__ :257-275, _commit :277-310,
-   _warn_unsettled_outputs :313-326, _warn_about_leftovers :338-369,
-   _save_original :372-406, _restore :409-427, _TrackedFile capture, verify
-   and discard :195-223, _entry :182-187, unlink_quietly :147-162 and
-   _LINK_UNAVAILABLE :32-44. Callers: staged_outputs :430-437 from
+   stage :251-263, __exit__ :265-289, _commit :291-326,
+   _warn_unsettled_outputs :329-359, _warn_about_leftovers :375-408,
+   _save_original :411-450, _restore :453-471, _TrackedFile capture, verify
+   and discard :203-231, _entry :182-187, _may_exist :190-195,
+   unlink_quietly :147-162 and
+   _LINK_UNAVAILABLE :32-44. Callers: staged_outputs :474-481 from
    pipeline_phenotype_loop.py:103 and lmm/runner_numpy.py, kinship/io.py:290
    and the LOCO eigen writers in lmm/loco_eigen.py:414-424 and :691-728.
-   Source read at d07f0d64.
+   Source read at 3163f6ae.
 
    One publishing thread runs __exit__ for N targets. dir maps each name to
    a file identity: target T, stage S, and one backup name B per target that
@@ -29,7 +30,7 @@
    was, except a target a note or warning names whose restore a fault or
    interrupt disturbed or whose backup another actor touched;
    FailedBodyPublishesNothing, a with-body or stage() that raised leaves
-   every target as it was (:260-261); NoForeignClobber; CleanupNamed;
+   every target as it was (:268-269); NoForeignClobber; CleanupNamed;
    LeftoversNamed; FailsOnlyForCause; Terminates.
 
    Faults: an OSError at any step whose site is in FailAt, at most MaxFaults
@@ -43,21 +44,13 @@
    EnvOps times, only on the name kinds in EnvIn.
 
    The passing runs leave out the sites where the code breaks a property;
-   the matrix's cex runs fail on them. Between del undo[target] (:398)
-   and undo[target] = backup inside the try (:402), nothing records the
-   backup name: an interrupt or a failing fstat there leaves the
-   reservation, and an interrupt after a link that took effect but reported
-   an errno in _LINK_UNAVAILABLE leaves that link, unnamed by this run
-   (CleanupNamed). A failing lstat drops a leftover from the scan
-   (LeftoversNamed). After an interrupted rollback, a target whose backup
-   another actor removed is skipped as if restored (AllOrNothing). Another
-   actor that deletes a stage after stage.verify() (:288) and creates a file
-   at its name before the rename (:290) has that file published, and the
-   call returns normally (AllOrNothing, run cex-window-stage). The
-   passing runs also leave out an interrupt at __exit__ entry (:257-258,
-   before its try) or inside the cleanup loop (:271-275), which leaves
-   stages that only the next run's scan names; no try block in __exit__
-   can catch either. Terminates is checked with every site and phase.
+   the matrix's cex runs fail on them. Another actor that deletes a stage
+   after stage.verify() (:303) and creates a file at its name before the
+   rename (:305) has that file published, and the call returns normally
+   (AllOrNothing, run cex-window-stage). An interrupt at __exit__ entry
+   (:265-266, before its try) leaves stages that only the next run's scan
+   names (CleanupNamed, run cex-entry-int); no try block in __exit__ can
+   catch it. Terminates is checked with every site and phase.
 
    Assumptions. (1) Every hidden name this protocol creates, stage, backup,
    reservation and a writer's nested temp, matches _recovery_pattern of its
@@ -69,18 +62,19 @@
    captured its identity, since the batch adopts whatever it captures.
    (3) samestat compares file identity; inode numbers are not reused while
    the batch holds one. (4) The environment creates regular files only, so
-   the S_ISREG and is_dir checks never fire. (5) _warn_unsettled_outputs runs
-   as one step; an interrupt inside it would drop names, which no Python
-   code can prevent. (6) With EnvInWindows=FALSE the environment does not
+   the S_ISREG and is_dir checks never fire. (5) _warn_unsettled_outputs and
+   the handlers that name files in _save_original and the cleanup loop each
+   run as one step; an interrupt inside one would drop names, which no
+   Python code can prevent. (6) With EnvInWindows=FALSE the environment does not
    replace or create an entry between the batch's check and the act that
    relies on it: the rollback, discard and reservation windows, the target
    that rollback found absent before renaming the backup onto it, and the
-   stage between stage.verify() (:288) and its rename (:290), where it may
+   stage between stage.verify() (:303) and its rename (:305), where it may
    still delete the stage but not create a file at its name.
    POSIX has no conditional rename or unlink to close them; runs window-del
    let the environment delete in every window, and the cex-window runs let
    it replace or create there.
-   (7) The forward publish rename (:290) is outside NoForeignClobber: there
+   (7) The forward publish rename (:305) is outside NoForeignClobber: there
    is no conditional rename, so a concurrent publish between _save_original
    and that rename is overwritten, last writer wins. (8) The leftover scan
    is modelled for the last target, with Leftovers files of an earlier run;
@@ -182,7 +176,8 @@ RaiseTo(p) ==
   /\ pc' = CASE p \in {"scan", "capture"} -> "clNext"
              [] p \in {"commit", "reserve", "resdiscard"} -> "rbNext"
              [] p = "aside" -> "dVerify"
-             [] p \in {"rollback", "discard"} -> "warn"
+             [] p = "rollback" -> "warn"
+             [] p = "discard" -> "warnDone"
              [] p \in {"entry", "cleanup"} -> "done"
   /\ k' = IF p \in {"scan", "capture"} THEN 1 ELSE k
   /\ j' = IF p \in {"commit", "reserve", "resdiscard"} THEN Top(k) ELSE j
@@ -238,12 +233,12 @@ ScanFound == /\ pc = "lstat" /\ dir[Lft(Min(pending))] # None
 ScanVanished == /\ pc = "lstat" /\ dir[Lft(Min(pending))] = None
                 /\ ScanNext(found) /\ NoFault
 
-\* :357-358: except OSError: continue drops a leftover on any lstat error.
+\* :394-397: an lstat error other than FileNotFoundError still names it.
 ScanStatFails == /\ pc = "lstat" /\ CanFault("scanstat") /\ Fault
-                 /\ ScanNext(found)
+                 /\ ScanNext(found \cup {Min(pending)})
 
 ------------------------------------------------------------------------------
-\* __exit__ :257-270: capture each stage into ready.
+\* __exit__ :265-278: capture each stage into ready.
 Enter == /\ pc = "enter"
          /\ pc' = IF BodyFails THEN "clNext" ELSE "capture"
          /\ failed' = BodyFails /\ k' = 1
@@ -262,7 +257,7 @@ CaptureFails == /\ pc = "capture"
                 /\ RaiseTo("capture")
                 /\ UNCHANGED <<dir, mem, bput, ghost>>
 
-\* _commit :288: stage.verify().
+\* _commit :303: stage.verify().
 VerifyOK == /\ pc = "verify" /\ dir[Stg(k)] = ready[k]
             /\ pc' = "saveStat"
             /\ UNCHANGED <<k, j, failed, dctx, outcome, dir, mem, scanv, diag, budget, ghost>>
@@ -274,7 +269,7 @@ VerifyFails == /\ pc = "verify"
                /\ RaiseTo("commit")
                /\ UNCHANGED <<dir, mem, bput, ghost>>
 
-\* _save_original :380-385: record the original before any rename.
+\* _save_original :420-425: record the original before any rename.
 SaveAbsent == /\ pc = "saveStat" /\ dir[Tgt(k)] = None
               /\ undo' = [undo EXCEPT ![k] = Nil]
               /\ pc' = "publish"
@@ -293,7 +288,7 @@ SaveFails == /\ pc = "saveStat" /\ CanFault("savestat") /\ Fault
              /\ RaiseTo("commit")
              /\ UNCHANGED <<dir, mem, diag, ghost>>
 
-\* :386-396: os.link(target, backup).
+\* :426-436: os.link(target, backup).
 LinkMade == /\ pc = "link" /\ LinkOK /\ dir[Bak(k)] = None /\ dir[Tgt(k)] # None
             /\ dir' = [dir EXCEPT ![Bak(k)] = dir[Tgt(k)]]
             /\ bput' = [bput EXCEPT ![k] = dir[Tgt(k)]]
@@ -332,13 +327,13 @@ LinkPerm == /\ pc = "link" /\ LinkOK /\ CanFault("linkperm") /\ Fault
             /\ pc' = "open"
             /\ UNCHANGED <<k, j, failed, dctx, outcome, oid, ready, scanv, named, ghost>>
 
-\* :392-398: links unavailable; del undo[target].
+\* :432-440: links unavailable; del undo[target].
 LinkUnavailable == /\ pc = "link" /\ ~LinkOK
                    /\ undo' = [undo EXCEPT ![k] = Absent]
                    /\ pc' = "open"
                    /\ UNCHANGED <<k, j, failed, dctx, outcome, dir, oid, ready, scanv, diag, budget, ghost>>
 
-\* :399: claim the backup name exclusively.
+\* :441: claim the backup name exclusively.
 OpenOK == /\ pc = "open" /\ dir[Bak(k)] = None
           /\ dir' = [dir EXCEPT ![Bak(k)] = Resv(k)]
           /\ bput' = [bput EXCEPT ![k] = Resv(k)]
@@ -355,17 +350,22 @@ OpenFails == /\ pc = "open" /\ dir[Bak(k)] = None /\ CanFault("open") /\ Fault
              /\ RaiseTo("commit")
              /\ UNCHANGED <<dir, mem, diag, ghost>>
 
-\* :400-402: fstat and close, then inside the try register the backup.
+\* :442-443: fstat and close, then register the backup.
 Reserve == /\ pc = "reserved"
            /\ undo' = [undo EXCEPT ![k] = oid]
            /\ pc' = "aside"
            /\ UNCHANGED <<k, j, failed, dctx, outcome, dir, oid, ready, scanv, diag, budget, ghost>>
 
-ReserveFails == /\ pc = "reserved" /\ CanFault("fstat") /\ Fault
-                /\ RaiseTo("reserve")
-                /\ UNCHANGED <<dir, mem, diag, ghost>>
+\* Before a reservation identity exists, the handler names whatever holds
+\* the backup name: a reservation, or a link that took effect.
+HeldName == IF pc \in {"open", "reserved"} /\ dir[Bak(k)] # None THEN {Bak(k)} ELSE {}
 
-\* :403-406: rename the original onto its reservation.
+ReserveFails == /\ pc = "reserved" /\ CanFault("fstat") /\ Fault
+                /\ named' = named \cup HeldName
+                /\ RaiseTo("reserve")
+                /\ UNCHANGED <<dir, mem, bput, ghost>>
+
+\* :444-450: rename the original onto its reservation.
 AsideOK == /\ pc = "aside" /\ dir[Tgt(k)] # None
            /\ dir' = Renamed(Tgt(k), Bak(k))
            /\ bput' = [bput EXCEPT ![k] = dir[Tgt(k)]]
@@ -387,7 +387,7 @@ AsideFails == /\ pc = "aside"
               /\ RaiseTo("aside")
               /\ UNCHANGED <<dir, mem, diag, ghost>>
 
-\* :290: stage.path.replace(target), outside NoForeignClobber (assumption 7).
+\* :305: stage.path.replace(target), outside NoForeignClobber (assumption 7).
 PublishOK == /\ pc = "publish" /\ dir[Stg(k)] # None
              /\ dir' = Renamed(Stg(k), Tgt(k))
              /\ pc' = IF k = N THEN "elNext" ELSE "verify"
@@ -410,13 +410,13 @@ PublishFails == /\ pc = "publish"
                 /\ UNCHANGED <<dir, mem, diag, ghost>>
 
 ------------------------------------------------------------------------------
-\* except BaseException :291-303: _restore each registered target in reverse.
+\* except BaseException :306-318: _restore each registered target in reverse.
 RbNext == /\ pc = "rbNext"
           /\ IF j = 0 THEN /\ undo' = [t \in Ts |-> Absent] /\ pc' = "warn"
              ELSE /\ pc' = "rsStat" /\ UNCHANGED undo
           /\ UNCHANGED <<k, j, failed, dctx, outcome, dir, oid, ready, scanv, diag, budget, ghost>>
 
-\* _restore :416-427 reads the target, then acts in a later step.
+\* _restore :460-471 reads the target, then acts in a later step.
 RsStat == /\ pc = "rsStat"
           /\ LET cur == dir[Tgt(j)]
                  act == CASE cur # None /\ undo[j] # Nil /\ cur = undo[j] -> "dVerify"
@@ -467,14 +467,14 @@ RsUnlinkFails == /\ pc = "rsUnlink"
                     \/ CanFault("rsunlink") /\ Fault
                  /\ ToNote
 
-\* :296-301: error.add_note and logger.warning, interruptible on their own.
+\* :311-316: error.add_note and logger.warning, interruptible on their own.
 RbNote == /\ pc = "rbNote"
           /\ named' = named \cup {Tgt(j)} \cup (IF undo[j] = Nil THEN {} ELSE {Bak(j)})
           /\ pc' = "rbNext" /\ j' = Top(j - 1)
           /\ UNCHANGED <<k, failed, dctx, outcome, dir, mem, scanv, bput, budget, ghost>>
 
 ------------------------------------------------------------------------------
-\* _TrackedFile.discard :215-223 for a reservation, a restored or published
+\* _TrackedFile.discard :223-231 for a reservation, a restored or published
 \* family's backup, or a ready stage; verify then unlink are two steps.
 DName == CASE dctx = "res" -> Bak(k) [] dctx \in {"rsd", "eld"} -> Bak(j) [] OTHER -> Stg(k)
 DId == CASE dctx = "res" -> Resv(k) [] dctx \in {"rsd", "eld"} -> undo[j] [] OTHER -> ready[k]
@@ -520,23 +520,27 @@ DUnlinkFails == /\ pc = "dUnlink" /\ CanFault("dunlink") /\ Fault
                 /\ UNCHANGED <<dir, mem, scanv, bput, ghost>>
 
 ------------------------------------------------------------------------------
-\* else :304-307: discard each backup after a complete commit.
+\* else :319-323: discard each backup after a complete commit.
 ElNext == /\ pc = "elNext"
           /\ IF j = 0 THEN /\ undo' = [t \in Ts |-> Absent] /\ pc' = "warn" /\ dctx' = dctx
              ELSE /\ pc' = "dVerify" /\ dctx' = "eld" /\ UNCHANGED undo
           /\ UNCHANGED <<k, j, failed, outcome, dir, oid, ready, scanv, diag, budget, ghost>>
 
-\* finally :309-310 and _warn_unsettled_outputs :313-326.
+\* finally :325-326 and _warn_unsettled_outputs :329-359. A missing backup
+\* is silent after a finished commit (pc "warnDone") or once the target
+\* holds the original again.
 WarnFor(i) == IF undo[i] = Nil THEN {Tgt(i)}
-              ELSE IF undo[i] = Absent \/ dir[Bak(i)] = None THEN {}
+              ELSE IF undo[i] = Absent THEN {}
+              ELSE IF dir[Bak(i)] = None
+                   THEN IF pc = "warnDone" \/ dir[Tgt(i)] = undo[i] THEN {} ELSE {Tgt(i)}
               ELSE {Tgt(i), Bak(i)}
 
-Warn == /\ pc = "warn"
+Warn == /\ pc \in {"warn", "warnDone"}
         /\ named' = named \cup UNION {WarnFor(i) : i \in Ts}
         /\ pc' = "clNext" /\ k' = 1
         /\ UNCHANGED <<j, failed, dctx, outcome, dir, mem, scanv, bput, budget, ghost>>
 
-\* __exit__ finally :271-275: discard ready stages, unlink the others by name.
+\* __exit__ finally :278-289: discard ready stages, unlink the others by name.
 ClNext == /\ pc = "clNext"
           /\ pc' = CASE k > staged -> "done" [] ready[k] # None -> "dVerify" [] OTHER -> "clUnlink"
           /\ dctx' = IF k <= staged /\ ready[k] # None THEN "cld" ELSE dctx
@@ -559,11 +563,17 @@ ClUnlinkFails == /\ pc = "clUnlink" /\ CanFault("clunlink") /\ Fault
                  /\ UNCHANGED <<j, failed, dctx, outcome, dir, mem, scanv, bput, ghost>>
 
 ------------------------------------------------------------------------------
+\* The cleanup loop's handler names every stage still on disk.
+CleanupKept == IF Phase = "cleanup"
+               THEN {Stg(t) : t \in {i \in Ts : i <= staged /\ dir[Stg(i)] # None}}
+               ELSE {}
+
 \* A KeyboardInterrupt between two steps of a phase in IntAt.
 Interrupt == /\ outcome = "running" /\ CanInt(Phase)
              /\ IntHit
+             /\ named' = named \cup HeldName \cup CleanupKept
              /\ RaiseTo(Phase)
-             /\ UNCHANGED <<dir, mem, diag, ghost>>
+             /\ UNCHANGED <<dir, mem, bput, ghost>>
 
 KillNow == /\ Kill /\ outcome = "running"
            /\ outcome' = "killed" /\ pc' = "killed"
@@ -575,7 +585,7 @@ Checked == CASE pc \in {"rsVerify", "rsUnlink"} -> {Tgt(j)}
              [] pc = "dUnlink" -> {DName}
              [] pc \in {"reserved", "aside"} -> {Bak(k)}
              [] OTHER -> {}
-\* The stage between stage.verify() (:288) and its rename onto the target (:290).
+\* The stage between stage.verify() (:303) and its rename onto the target (:305).
 StageWindow == IF pc \in {"saveStat", "link", "open", "reserved", "aside", "publish"}
                THEN {Stg(k)} ELSE {}
 Guarded(kind) == IF kind = "create" THEN {n \in Checked : n[1] = "T"} \cup StageWindow
@@ -634,7 +644,7 @@ Spec == Init /\ [][Next]_vars /\ WF_vars(Batch)
 PCs == {"list", "lstat", "enter", "capture", "verify", "saveStat", "link", "linkDel",
         "open", "reserved", "aside", "publish", "rbNext", "rsStat", "rsVerify",
         "rsReplace", "rsUnlink", "rbNote", "dVerify", "dUnlink", "elNext", "warn",
-        "clNext", "clUnlink", "done", "killed"}
+        "warnDone", "clNext", "clUnlink", "done", "killed"}
 Undo == Files \cup {None, Absent, Nil}
 
 TypeOK == /\ dir \in [Names -> Files \cup {None}]
@@ -662,7 +672,7 @@ NoSilentLoss == \A x \in owed \ envHurt :
                   \E n \in Names : dir[n] = x /\ (n[1] = "T" \/ Recoverable(n))
 
 \* 2. A normal return publishes the batch's own file at every target, also
-\* one whose stage another actor touched (stage.verify() :288 refuses a
+\* one whose stage another actor touched (stage.verify() :303 refuses a
 \* replaced stage); a raise leaves the whole family new or each target as it
 \* was. Rollback may leave a target otherwise only if a note or warning names
 \* it and a fault or interrupt disturbed its restore, or another actor
@@ -677,7 +687,7 @@ AllOrNothing ==
        \/ \A t \in Ts : Mine(t) => dir[Tgt(t)] = Before(t) \/ (Tgt(t) \in named /\ Excused(t))
 
 \* 2b. A with-body that raised, or a stage() whose leftover scan raised,
-\* publishes nothing: __exit__ returns before the commit (:260-261), so in
+\* publishes nothing: __exit__ returns before the commit (:268-269), so in
 \* every state each target keeps its original or stays absent.
 BodyRaised == BodyFails \/ scanState = "aborted"
 FailedBodyPublishesNothing == BodyRaised => \A t \in Ts : Mine(t) => dir[Tgt(t)] = Before(t)

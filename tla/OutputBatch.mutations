@@ -1,8 +1,9 @@
 # Each fix commit replayed as the behaviour the code had before it, then
 # plausible bugs. The name and pattern arithmetic of 438c73d8, c7e181f1,
 # c002c098 and part of 67ae8996 belongs to the Lean target. Mutations of
-# CleanupNamed, LeftoversNamed, AllOrNothing and NoForeignClobber name their
-# runs because a cex run fails each of those on the original.
+# CleanupNamed, AllOrNothing and NoForeignClobber name their runs because a
+# cex run fails each of those on the original; those of LeftoversNamed name
+# runs that reach the scan.
 
 mutation bb280674 targets publish one by one with no family rollback
 detects AllOrNothing
@@ -22,12 +23,13 @@ only ints2-link
 
 mutation 6e4fd7cf interrupted rollback still deletes every backup
 detects NoSilentLoss
--              [] p \in {"rollback", "discard"} -> "warn"
+-              [] p = "rollback" -> "warn"
+-              [] p = "discard" -> "warnDone"
 -              [] p \in {"entry", "cleanup"} -> "done"
 -   /\ k' = IF p \in {"scan", "capture"} THEN 1 ELSE k
 -   /\ j' = IF p \in {"commit", "reserve", "resdiscard"} THEN Top(k) ELSE j
 +              [] p = "rollback" -> "elNext"
-+              [] p = "discard" -> "warn"
++              [] p = "discard" -> "warnDone"
 +              [] p \in {"entry", "cleanup"} -> "done"
 +   /\ k' = IF p \in {"scan", "capture"} THEN 1 ELSE k
 +   /\ j' = CASE p \in {"commit", "reserve", "resdiscard"} -> Top(k)
@@ -58,7 +60,8 @@ detects FailsOnlyForCause
 mutation 67ae8996 interrupt while discarding backups names nothing
 detects CleanupNamed
 only ints2-link
--              [] p \in {"rollback", "discard"} -> "warn"
+-              [] p = "rollback" -> "warn"
+-              [] p = "discard" -> "warnDone"
 -              [] p \in {"entry", "cleanup"} -> "done"
 -   /\ k' = IF p \in {"scan", "capture"} THEN 1 ELSE k
 +              [] p = "rollback" -> "warn"
@@ -238,3 +241,27 @@ detects reach:RestoredAfterPublish
 -                           [] undo[j] # Nil -> "rsVerify"
 +                           [] undo[j] # Nil /\ ~LinkOK -> "rbNote"
 +                           [] undo[j] # Nil -> "rsVerify"
+
+mutation c1c9bdfd a reservation or link left before registration goes unnamed
+detects CleanupNamed
+only reserve-int
+- HeldName == IF pc \in {"open", "reserved"} /\ dir[Bak(k)] # None THEN {Bak(k)} ELSE {}
++ HeldName == {}
+
+mutation c0a8d76c an unreadable leftover is dropped from the scan
+detects LeftoversNamed
+only scan-stat
+-                  /\ ScanNext(found \cup {Min(pending)})
++                  /\ ScanNext(found)
+
+mutation 3e7fbfe6 a missing backup reads as restored during rollback
+detects AllOrNothing
+only backup-deleted
+-                    THEN IF pc = "warnDone" \/ dir[Tgt(i)] = undo[i] THEN {} ELSE {Tgt(i)}
++                    THEN {}
+
+mutation 00012c2e an interrupted cleanup names no stage
+detects CleanupNamed
+only cleanup-int
+- CleanupKept == IF Phase = "cleanup"
++ CleanupKept == IF FALSE

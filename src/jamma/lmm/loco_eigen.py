@@ -62,7 +62,10 @@ EigenPairs = Generator[tuple[str, np.ndarray, Eigenvectors], None, None]
 """``(chr_name, eigenvalues, U)`` per chromosome, in the run's chromosome order."""
 
 FACTORED_MAX_SNPS_PER_SAMPLE = 0.5
-"""Most tested SNPs on one chromosome, per sample, that rotate with two factors.
+"""Most SNPs on one chromosome, per sample, that rotate with two factors.
+
+The planner runs before the statistics pass, so it counts SNPs before MAF and
+missingness filtering: an upper bound on the SNPs association tests.
 
 Factored eigenvectors skip one (n, n) by (n, n) product per chromosome and pay
 one extra (n, n) by (n, m) product per rotation of m SNP columns, so the two
@@ -160,10 +163,11 @@ def factored_rotation_pays(tested: dict[str, np.ndarray], n_samples: int) -> boo
     """Whether two factors rotate this run faster than their product.
 
     The kinship needs ``FACTORED_MIN_SAMPLES`` samples, and no chromosome more
-    than ``FACTORED_MAX_SNPS_PER_SAMPLE`` tested SNPs per sample.
+    than ``FACTORED_MAX_SNPS_PER_SAMPLE`` SNPs per sample.
 
     Args:
-        tested: chr_name -> indices of the SNPs association rotates there.
+        tested: chr_name -> indices of the SNPs association may rotate there,
+            before MAF and missingness filtering.
         n_samples: Analysed samples.
     """
     if n_samples < FACTORED_MIN_SAMPLES:
@@ -177,7 +181,7 @@ def _tested_snps(
     solved: Iterable[str],
     snps_indices: np.ndarray | None,
 ) -> dict[str, np.ndarray]:
-    """The SNPs association rotates on each chromosome the run solves."""
+    """The SNPs association may rotate on each solved chromosome, before filtering."""
     if snps_indices is None:
         return {c: chromosomes[c] for c in solved}
     return {c: np.intersect1d(chromosomes[c], snps_indices) for c in solved}
@@ -239,7 +243,8 @@ def eigen_pairs_for(
     Args:
         run: The resolved run.
         chromosomes: chr_name -> global SNP indices, in the order the run
-            iterates them. The indices only feed progress output.
+            iterates them. The indices feed progress output and the width
+            gate of ``factored_rotation_pays``.
     """
     loco, config = run.loco, run.config
     rows = run.analysed_rows

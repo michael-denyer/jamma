@@ -340,8 +340,10 @@ rotates with the two factors in turn.
   255.8 s, and a 100,000-sample scan on 48 threads took 11.6% less wall time.
   The crossover between 4,000 and 25,000 samples is unmeasured.
 - No chromosome the run solves has more than `FACTORED_MAX_SNPS_PER_SAMPLE`
-  (0.5) tested SNPs per analysed sample. With `-snps`, only the listed SNPs
-  count. Each rotated SNP column costs one extra matrix product. In a matched
+  (0.5) SNPs per analysed sample. With `-snps`, only the listed SNPs count.
+  The planner runs before the statistics pass, so the count comes before MAF
+  and missingness filtering and can only overstate the SNPs association
+  tests. Each rotated SNP column costs one extra matrix product. In a matched
   100,000-sample pair the factored solve saved 476.0 s and the extra rotation
   cost 27.2 s per 4,546 SNPs, so the two cross near 0.80 SNPs per sample.
 - The run writes no eigenpairs. `write_eigen` and `--cache-eigen` store U,

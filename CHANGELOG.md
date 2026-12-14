@@ -13,7 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as two factors and rotates with them in turn, which skips one n-cubed
   matrix product per chromosome. The route is taken when the run has at least
   25,000 analysed samples, no solved chromosome has more than half as many
-  tested SNPs as analysed samples, the run writes no eigenpairs, and
+  SNPs as analysed samples before MAF and missingness filtering, the run
+  writes no eigenpairs, and
   association still fits with a second n-by-n matrix. The memory plan quotes
   that matrix. A cold 100,000-sample chromosome-1 scan took 11.6% less wall
   time, and its association file was byte-identical to the stock route's.

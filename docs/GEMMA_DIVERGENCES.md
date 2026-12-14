@@ -384,8 +384,8 @@ increase the maximum sample count by ~40% for a given machine size.
 
 **Two-factor eigenvectors in LOCO:** on MKL-ILP64, a LOCO run with at least
 25,000 analysed samples, whose solved chromosomes have at most half as many
-tested SNPs as samples, reduces each kinship with DSYRDB, solves the
-tridiagonal problem with DSTEDC, and rotates with the two factors in place of
+SNPs as samples before MAF and missingness filtering, reduces each kinship
+with DSYRDB, solves the tridiagonal problem with DSTEDC, and rotates with the two factors in place of
 their product. The eigenvalues and the rotated vectors
 agree with the DSYEVD route to backward-error rounding, and association output
 stays inside `ToleranceConfig`. It is not bit-identical to the DSYEVD route.

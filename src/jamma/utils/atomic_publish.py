@@ -187,6 +187,14 @@ def _entry(path: Path) -> os.stat_result | None:
         return None
 
 
+def _may_exist(path: Path) -> bool:
+    """Count an entry that cannot be read as present, so a warning names it."""
+    try:
+        return _entry(path) is not None
+    except OSError:
+        return True
+
+
 def _require_unused(path: Path) -> None:
     if _entry(path) is not None:
         raise FileExistsError(path)
@@ -375,7 +383,8 @@ def _save_original(target: Path, undo: dict[Path, _TrackedFile | None]) -> None:
     A link can succeed even if an interrupt prevents its return. Record the
     original identity first. If links are unavailable, claim a fresh name
     exclusively before registering the move so a collision cannot be undone
-    as though it were our own link.
+    as though it were our own link. A failure before that registration names
+    any file left at the backup name.
     """
     original = _entry(target)
     if original is None:
@@ -395,14 +404,18 @@ def _save_original(target: Path, undo: dict[Path, _TrackedFile | None]) -> None:
         if failure.errno not in _LINK_UNAVAILABLE:
             raise
 
-    del undo[target]
-    with backup.path.open("xb") as handle:
-        reservation = _TrackedFile(backup.path, os.fstat(handle.fileno()))
+    reservation = None
     try:
+        del undo[target]
+        with backup.path.open("xb") as handle:
+            reservation = _TrackedFile(backup.path, os.fstat(handle.fileno()))
         undo[target] = backup
         target.replace(backup.path)
     except BaseException:
-        reservation.discard()
+        if reservation is not None:
+            reservation.discard()
+        elif _may_exist(backup.path):
+            logger.warning(f"Check backup {backup.path} for {target}")
         raise
 
 

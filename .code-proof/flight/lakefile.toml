@@ -11,7 +11,7 @@ defaultTargets = ["Overlay", "Translated", "Props", "ProofsLib"]
 # names a semantics repository). Before a milestone, pin a published commit (`git`/`rev`).
 [[require]]
 name = "LeanSemantics"
-path = "/home/user/facebookresearch/code-proof/skills/code-proof/semantics"
+path = "../../../facebookresearch/code-proof/skills/code-proof/semantics"
 
 # Project overlay: environment contracts for this project's own APIs, macros, markers.
 [[lean_lib]]

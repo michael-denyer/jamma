@@ -25,6 +25,15 @@ This file gathers design notes, decisions by the human, TODOs, and findings. Con
   unavailable** → D1.
 - Language status: C ready (the shipped C17 slice; "ready" says nothing about this file, see
   below).
+- Repository lint adaptations (jamma's pre-commit hooks run over `.code-proof/`):
+  - `check.sh` is the skill's `templates/project/check.sh` with its comments removed, because
+    jamma bans new code comments. The step-by-step explanation stays in that template.
+  - `check.sh` finds the skill at `$CODE_PROOF_SKILL`, defaulting to
+    `~/facebookresearch/code-proof/skills/code-proof`.
+  - The `LeanSemantics` path in `lakefile.toml` is relative. It assumes the skill checkout sits
+    next to the repository (`../facebookresearch/code-proof`), as in this session. Tracked
+    files may not name a home directory. A published `git`/`rev` pin replaces this before a
+    milestone.
 
 ## Reference pin (step 2) — pending D3
 
@@ -103,8 +112,9 @@ Drafts: `.code-proof/drafts/pab-properties.md`.
 
 - Encoding of `get_pab_index` plus the index part of `build_pab_table` (sequential `wp`).
   The spec freezes S1-S7, the scout's version of FP2 with coverage reading R1. Final frozen
-  hash `6ba40cdb...`. It was re-frozen twice before any proof attempt, for a checker form
-  rule and then the compile error that followed (see the ledger).
+  hash `6ba40cdb5cad0758c7a494dfcdf96d244d6e274a980e51c10c6e824c60cf021b`.
+  It was re-frozen twice before any proof attempt, for a checker form rule and then the
+  compile error that followed (see the ledger).
 - Outcome: **inconclusive**. No theorem; the scout time-boxed. There is no `_not_ok`, so no
   step 7 candidate.
 - Native evidence (a lead for FP2, not a flight result): the frozen properties and

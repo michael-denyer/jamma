@@ -1,0 +1,69 @@
+# The proof obligations, written in step 3 (survey) and extended as the call graph grows.
+# scripts/status.py reads it, asks Lean for each theorem's axioms and writes STATUS.md,
+# STATUS.json and one line of status-history.jsonl (see references/progress-visuals.md).
+# A node turns green only when its theorem exists and depends on Lean's three axioms alone;
+# nobody marks anything done by hand.
+#
+# Survey of the Pab index table (jamma 31ebfe5c). No function translates yet: the C frontend
+# rejects src/jamma/lmm/_lmm_support.c (NOTES.md "Translation gap"; DECISIONS.md D2).
+
+imports = []
+
+[[fn]]
+name = "get_pab_index"
+theorem = "PabVerify.get_pab_index_eq_model"
+calls = []
+source = "../../src/jamma/lmm/_lmm_support.c:248"
+
+[[fn]]
+name = "pab_entry_count"
+theorem = "PabVerify.pab_entry_count_eq_model"
+calls = []
+source = "../../src/jamma/lmm/_lmm_support.c:26"
+
+[[fn]]
+name = "pab_table_bytes"
+theorem = "PabVerify.pab_table_bytes_eq_model"
+calls = ["pab_entry_count"]
+source = "../../src/jamma/lmm/_lmm_support.c:32"
+
+[[fn]]
+name = "free_pab_table"
+theorem = "PabVerify.free_pab_table_eq_model"
+calls = []
+source = "../../src/jamma/lmm/_lmm_support.c:325"
+assumes = ["libc_free_memset"]
+
+[[fn]]
+name = "build_pab_table"
+theorem = "PabVerify.build_pab_table_eq_model"
+calls = ["get_pab_index", "pab_entry_count", "free_pab_table"]
+source = "../../src/jamma/lmm/_lmm_support.c:256"
+assumes = ["libc_malloc", "libc_free_memset", "cpython_pyerr"]
+
+[[assumption]]
+name = "libc_malloc"
+kind = "contract"
+replaces = "malloc (libc), via ALLOC_FIELD"
+where = "not yet written"
+statement = "Returns NULL, or a fresh object of the requested size with indeterminate contents."
+evidence = "C17 7.22.3.4; to be modelled once the semantics has a heap (D2)"
+status = "unreviewed"
+
+[[assumption]]
+name = "libc_free_memset"
+kind = "contract"
+replaces = "free, memset (libc)"
+where = "not yet written"
+statement = "free(NULL) is a no-op; free releases a live malloc object; memset writes n bytes."
+evidence = "C17 7.22.3.3, 7.24.6.1"
+status = "unreviewed"
+
+[[assumption]]
+name = "cpython_pyerr"
+kind = "contract"
+replaces = "PyErr_Format, PyErr_NoMemory (CPython C API)"
+where = "not yet written"
+statement = "Sets the thread's error indicator; touches no pab_table_t field; returns NULL."
+evidence = "CPython C API docs; failure paths only"
+status = "unreviewed"

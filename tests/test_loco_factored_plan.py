@@ -187,6 +187,12 @@ class TestLocoPlan:
         assert plan.driver is EigenDriver.DSYRDB_FACTORED
 
     def test_matrix_plan_when_only_the_second_matrix_does_not_fit(self, monkeypatch):
+        """Free RAM sits midway between the two routes' margined peaks.
+
+        Either raw peak would be the wrong place: under the NumPy fallback
+        the association quote is large enough that the matrix route's 10%
+        margin is wider than the gap between the two routes.
+        """
         use_fake_jlinalg(monkeypatch, FakeJlinalg(blas_has_eigh_factored=1))
         execution = _loco_execution(monkeypatch, 4_000)
         retained_gb = loco_retained_set_for(execution).while_consuming_gb
@@ -194,7 +200,10 @@ class TestLocoPlan:
         asked = plan_loco_eigen_driver(execution, 512.0, allow_factored=True)
         with_factors_gb = retained_gb + execution.price(eigen=asked).association_gb
         with_matrix_gb = retained_gb + execution.price(eigen=unasked).association_gb
-        available_gb = with_factors_gb
+        available_gb = (
+            sum(gb + memory.margin_gb(gb) for gb in (with_matrix_gb, with_factors_gb))
+            / 2
+        )
 
         assert memory.admits(
             retained_gb + asked.required_gb, available_gb=available_gb

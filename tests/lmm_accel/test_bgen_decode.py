@@ -260,3 +260,126 @@ def test_decode_handles_list_mutating_buffer_provider_safely():
     bufs = [MutatingBuffer(), v]
     res = accel.require().decode_bgen_probabilities_c(bufs, None, N, *_outputs(2), 1)
     assert res is None
+
+
+INFLATE = "zlib data does not inflate to the declared length"
+SIZE = "probability data length differs from 10 + N + ceil(2*N*B/8)"
+
+
+def _assert_matches_oracle(outputs, sums, j: int, block: bytes) -> None:
+    dosages, q11, q12, missing, bit_depth = outputs
+    e_dosage, e_q11, e_q12, e_missing, e_bits = decode_probabilities(block, N)
+    np.testing.assert_array_equal(
+        dosages[:, j].view(np.uint64), e_dosage.view(np.uint64)
+    )
+    np.testing.assert_array_equal(q11[:, j], e_q11, strict=True)
+    np.testing.assert_array_equal(q12[:, j], e_q12, strict=True)
+    np.testing.assert_array_equal(missing[:, j], e_missing, strict=True)
+    assert bit_depth[j] == e_bits
+    e = 2 * e_q11.astype(np.int64) + e_q12
+    w = ~e_missing
+    expected = [e @ w, (e * e) @ w, (e + 2 * e_q11.astype(np.int64)) @ w, w.sum()]
+    np.testing.assert_array_equal(sums[j], expected, err_msg=f"variant {j}")
+
+
+@pytest.mark.parametrize("zlib_input", [False, True])
+@pytest.mark.parametrize("n_threads", [1, 4])
+def test_decode_fills_ok_columns_beside_failing_variants(
+    zlib_input: bool, n_threads: int
+):
+    """A failing variant reports, and every other column is still decoded."""
+    from jamma.lmm import accel
+
+    rng = np.random.default_rng(37)
+    raw = [_variant(rng, bits) for bits in (8, 3, 16, 5, 12, 1)]
+    if zlib_input:
+        buffers = [zlib.compress(r) for r in raw]
+        lengths = np.array([len(r) for r in raw], dtype=np.int64)
+        lengths[1] += 1
+        lengths[4] = 10 + 9 * N + 1
+        first = (1, INFLATE)
+    else:
+        buffers = list(raw)
+        buffers[1] = raw[1][:9]
+        buffers[4] = raw[4] + b"\x00"
+        lengths = None
+        first = (1, "probability data is shorter than its 10 + N byte header")
+    outputs = _outputs(len(raw))
+    sums = np.zeros((len(raw), 4), dtype=np.int64)
+
+    failure = accel.require().decode_bgen_probabilities_c(
+        buffers, lengths, N, *outputs, n_threads, info_sums=sums
+    )
+
+    assert failure == first
+    for j in (0, 2, 3, 5):
+        _assert_matches_oracle(outputs, sums, j, raw[j])
+
+
+@pytest.mark.parametrize(
+    ("declared", "message"),
+    [
+        (10 + 9 * N, INFLATE),
+        (10 + 9 * N + 1, SIZE),
+        (2**32 - 1, SIZE),
+    ],
+)
+def test_decode_rejects_inflated_lengths_past_ten_plus_nine_n_as_size(
+    declared: int, message: str
+):
+    """No valid block is longer than 10 + 9N, so longer is SIZE, never inflated."""
+    from jamma.lmm import accel
+
+    raw = _variant(np.random.default_rng(41), 16)
+    failure = accel.require().decode_bgen_probabilities_c(
+        [zlib.compress(raw)],
+        np.array([declared], dtype=np.int64),
+        N,
+        *_outputs(1),
+        1,
+    )
+    assert failure == (0, message)
+
+
+@pytest.mark.parametrize("with_failures", [False, True])
+def test_decode_large_zlib_batch_is_the_same_at_any_thread_count(
+    with_failures: bool,
+):
+    """Per-thread scratch reused across blocks of every length decodes each
+    block alone, and the report is the first failure in batch order."""
+    from jamma.lmm import accel
+
+    rng = np.random.default_rng(43)
+    raw = [_variant(rng, bits) for bits in [16, 1, 9, 4, 13, 2] * 40]
+    buffers = [zlib.compress(r) for r in raw]
+    lengths = np.array([len(r) for r in raw], dtype=np.int64)
+    expected = None
+    if with_failures:
+        lengths[150] = 10 + 9 * N + 1
+        lengths[100] -= 1
+        expected = (100, INFLATE)
+    runs = {}
+    for n_threads in (1, 8):
+        outputs = _outputs(len(raw))
+        sums = np.zeros((len(raw), 4), dtype=np.int64)
+        failure = accel.require().decode_bgen_probabilities_c(
+            buffers, lengths, N, *outputs, n_threads, info_sums=sums
+        )
+        assert failure == expected
+        runs[n_threads] = (outputs, sums)
+
+    outputs, sums = runs[8]
+    for j, block in enumerate(raw):
+        if not with_failures or j not in (100, 150):
+            _assert_matches_oracle(outputs, sums, j, block)
+    for a, b in zip((*runs[1][0], runs[1][1]), (*outputs, sums), strict=True):
+        assert a.tobytes() == b.tobytes()
+
+
+def test_decode_of_an_empty_batch_succeeds():
+    from jamma.lmm import accel
+
+    assert (
+        accel.require().decode_bgen_probabilities_c([], None, N, *_outputs(0), 1)
+        is None
+    )

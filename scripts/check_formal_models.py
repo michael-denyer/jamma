@@ -33,7 +33,7 @@ TLA_MODELS = (
     "EigenCache",
     "OutputBatch",
 )
-LEAN_MODELS = ("ChunkSlots", "MatrixBlocks", "TempNames")
+LEAN_MODELS = ("ChunkSlots", "LogdetProduct", "MatrixBlocks", "TempNames")
 
 EXPECTED_FAILURES = {
     ("ChunkPipeline", "slots=1 items=3 unsafe-boundary workers=1"): "Ownership",

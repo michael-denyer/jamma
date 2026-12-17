@@ -319,7 +319,7 @@ double refine_lambda_general(
         return search->lambda_grid[0];
     }
 
-    double lambda_opt = exp(golden_section_log_lambda(
+    double lambda_opt = search_lambda(search, golden_section_log_lambda(
         reml_logl_general_fresh, reml_score_loglambda_general, snp,
         search, best_idx));
 
@@ -424,7 +424,7 @@ double refine_lambda_mle_general(
         return (double)NAN;
     }
 
-    double lambda_opt = exp(golden_section_log_lambda(
+    double lambda_opt = search_lambda(search, golden_section_log_lambda(
         mle_logl_general, mle_score_loglambda_general, snp, search, best_idx));
     *logl_out = mle_logl_general(snp, lambda_opt);
 

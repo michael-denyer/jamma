@@ -9,22 +9,6 @@
  * Multiplying instead costs one multiply and a few integer ops per element
  * and calls log() once at the end.
  *
- * Each v = lambda * ev + 1 splits into v = m * 2^e with m in [0.5, 1) by bit
- * manipulation. The mantissas multiply, the exponents add exactly as
- * integers, and log(v_1 ... v_n) = log(prod m) + (sum e) * ln 2. The running
- * product is renormalised every 16 elements per lane, so it stays in
- * (2^-16, 1] and cannot underflow. Four independent lanes keep the multiply
- * chains from serialising.
- *
- * Invariant: every v is a finite positive normal double. eigen.py zeroes
- * eigenvalues below its threshold, and validate_eigenvalues() rejects any
- * eigenvalue that is non-finite or makes l_max * ev + 1 <= 0 at the
- * workspace boundary; lambda never exceeds l_max, so v > 0 at every
- * evaluation. Round-off eigenvalues of order -1e-16 pass and give v just
- * below 1, which the split handles; a nonzero 1 + x is never subnormal. The
- * bit split is correct only for positive normal doubles; there is no sign,
- * zero, subnormal or NaN handling, and the invariant means none is needed.
- *
  * Measured against the per-element sum over eigenvalues spread 0..55 and
  * lambda in 1e-5..1e5 with n = 1410: max abs diff 3.6e-12 on values up to
  * 1.6e4, max relative diff 2.1e-14, 6.9x faster.
@@ -53,6 +37,25 @@ static inline double logdet_frexp_bits(double v, int64_t *e)
     return x.d;
 }
 
+/** logdet(H) = sum_i log(lambda * ev_i + 1) over n_samples eigenvalues.
+ *
+ * Each v = lambda * ev + 1 splits into v = m * 2^e with m in [0.5, 1) by bit
+ * manipulation. The mantissas multiply, the exponents add exactly as
+ * integers, and log(v_1 ... v_n) = log(prod m) + (sum e) * ln 2. Each of four
+ * lanes renormalises its running product every 16 of its elements, so the
+ * product stays in [2^-17, 1], or [2^-19, 1] for lane 0 after the tail loop,
+ * and cannot underflow. The four lanes keep the multiply chains from
+ * serialising.
+ *
+ * Every v must be a finite positive normal double. eigen.py zeroes
+ * eigenvalues below its threshold, validate_eigenvalues() rejects any
+ * eigenvalue that is non-finite or makes l_max * ev + 1 <= 0 at the
+ * workspace boundary, and search_lambda() clamps every lambda the search
+ * evaluates to l_max, so v > 0 at every evaluation. Round-off eigenvalues of
+ * order -1e-16 pass and give v just below 1, which the split handles; a
+ * nonzero 1 + x is never subnormal. The bit split has no sign, zero,
+ * subnormal or NaN handling, and the precondition means none is needed.
+ */
 static inline double logdet_h_lambda(const double *restrict eigenvalues,
                                      int n_samples, double lambda)
 {

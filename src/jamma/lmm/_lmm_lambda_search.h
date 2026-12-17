@@ -24,9 +24,20 @@
  * log(lambda) from log_l_min, then n_refine golden-section iterations. */
 typedef struct {
     double *lambda_grid;    /* (n_grid,) */
-    double log_l_min, step;
+    double log_l_min, step, l_max;
     int n_grid, n_refine;
 } lambda_search_t;
+
+/** The lambda a search evaluates at log_lambda, clamped to l_max.
+ *
+ * exp(log l_min + (n_grid - 1) * step) lands a few ulp above l_max, and
+ * validate_eigenvalues() admits an eigenvalue only for lambda up to l_max.
+ */
+static inline double search_lambda(const lambda_search_t *search,
+                                   double log_lambda)
+{
+    return fmin(exp(log_lambda), search->l_max);
+}
 
 typedef double (*lambda_objective_fn)(const void *ctx, double lambda);
 
@@ -48,17 +59,17 @@ static inline double golden_section_log_lambda(
 
     double c = b - phi * (b - a);
     double d = a + phi * (b - a);
-    double fc = objective(ctx, exp(c));
-    double fd = objective(ctx, exp(d));
+    double fc = objective(ctx, search_lambda(search, c));
+    double fd = objective(ctx, search_lambda(search, d));
     for (int iter = 0; iter < search->n_refine; iter++) {
         if (fc > fd) {
             b = d; d = c; fd = fc;
             c = b - phi * (b - a);
-            fc = objective(ctx, exp(c));
+            fc = objective(ctx, search_lambda(search, c));
         } else {
             a = c; c = d; fc = fd;
             d = a + phi * (b - a);
-            fd = objective(ctx, exp(d));
+            fd = objective(ctx, search_lambda(search, d));
         }
     }
 
@@ -69,15 +80,15 @@ static inline double golden_section_log_lambda(
         double delta = fmin(1e-3, 0.25 * (coarse_b - coarse_a));
         delta = fmin(delta, 0.5 * (log_opt - coarse_a));
         delta = fmin(delta, 0.5 * (coarse_b - log_opt));
-        double s = score(ctx, exp(log_opt));
-        double sm = score(ctx, exp(log_opt - delta));
-        double sp = score(ctx, exp(log_opt + delta));
+        double s = score(ctx, search_lambda(search, log_opt));
+        double sm = score(ctx, search_lambda(search, log_opt - delta));
+        double sp = score(ctx, search_lambda(search, log_opt + delta));
         double curvature = (sp - sm) / (2.0 * delta);
         if (isfinite(delta) && delta > 0.0 && isfinite(s)
             && isfinite(curvature) && curvature < 0.0) {
             double candidate = log_opt - s / curvature;
             if (isfinite(candidate) && candidate >= coarse_a && candidate <= coarse_b) {
-                double candidate_score = score(ctx, exp(candidate));
+                double candidate_score = score(ctx, search_lambda(search, candidate));
                 if (isfinite(candidate_score) && fabs(candidate_score) < fabs(s)) {
                     log_opt = candidate;
                     /* Score magnitude must be scaled by the local curvature. */
@@ -108,12 +119,12 @@ static inline void build_lambda_grid(
     double step = (log(l_max) - log_l_min) / (double)(n_grid - 1);
     *search = (lambda_search_t){
         .lambda_grid = lambda_grid,
-        .log_l_min = log_l_min, .step = step,
+        .log_l_min = log_l_min, .step = step, .l_max = l_max,
         .n_grid = n_grid, .n_refine = n_refine,
     };
 
     for (int g = 0; g < n_grid; g++)
-        lambda_grid[g] = exp(log_l_min + g * step);
+        lambda_grid[g] = search_lambda(search, log_l_min + g * step);
 
     for (int g = 0; g < n_grid; g++) {
         double lam = lambda_grid[g];

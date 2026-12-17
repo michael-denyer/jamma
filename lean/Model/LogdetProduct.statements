@@ -1,0 +1,1183 @@
+{
+  "format": 2,
+  "toolchain": "leanprover/lean4:v4.34.1",
+  "module": "Model.LogdetProduct",
+  "declarations": [
+    {
+      "name": "LogdetProduct.AdmitsPositive",
+      "kind": "definition",
+      "type": "Bool → Rat → Rat → LogdetProduct.Dbl → Bool",
+      "typeHash": "f7c07ebf96b8fc15bf91dfa87485b905f6423eea85294b13a990661eeb315309",
+      "valueHash": "14251d6ccef81b390626bc23d6569de5956e11f0ec96ddfe15aaad8c9605a5d4"
+    },
+    {
+      "name": "LogdetProduct.Dbl",
+      "kind": "inductive",
+      "type": "Type",
+      "typeHash": "7051ab654d793c216d744f7920d98d672357a0efa67248ee75d146d668f60997",
+      "valueHash": "1cc8e3c74bfcbc389f40d3f30212292dafdf4770d4ca0156575d56746ddcb7bf"
+    },
+    {
+      "name": "LogdetProduct.Dbl.casesOn",
+      "kind": "definition",
+      "type": "{motive : LogdetProduct.Dbl → Sort u} → (t : LogdetProduct.Dbl) → ((x : Rat) → motive (LogdetProduct.Dbl.fin x)) → ((neg : Bool) → motive (LogdetProduct.Dbl.inf neg)) → motive LogdetProduct.Dbl.nan → motive t",
+      "typeHash": "fc880327350520b70100df99fe546fc8684d5ef485ad4325afee4bbda081f580",
+      "valueHash": "cc8a2e9968110e3f6bb7e66024cbbaf16cb5bffa9e9579c126f6d5898cfc476f"
+    },
+    {
+      "name": "LogdetProduct.Dbl.ctorElim",
+      "kind": "definition",
+      "type": "{motive : LogdetProduct.Dbl → Sort u} → (ctorIdx : Nat) → (t : LogdetProduct.Dbl) → ctorIdx = t.ctorIdx → LogdetProduct.Dbl.ctorElimType ctorIdx → motive t",
+      "typeHash": "18002cfec65bc298848574d98037bbf3ea0f27575283dc154b364d872d46a927",
+      "valueHash": "b341fa4ff65564b484894461430ae6e543a345f79f9f5ad47806d30afeea78ea"
+    },
+    {
+      "name": "LogdetProduct.Dbl.ctorElimType",
+      "kind": "definition",
+      "type": "{motive : LogdetProduct.Dbl → Sort u} → Nat → Sort (max 1 u)",
+      "typeHash": "7516026ba5b9047eb0bd71d337e9af2408385f96a45efa5e121ce486ac1b70dc",
+      "valueHash": "a5c87dd4c223274c19ca0a105b82b3a63cb25bc8a38156d629e648add972893d"
+    },
+    {
+      "name": "LogdetProduct.Dbl.ctorIdx",
+      "kind": "definition",
+      "type": "LogdetProduct.Dbl → Nat",
+      "typeHash": "1a7b010c3d1552bf9bee1611ef43be064b3cd353d25e930fab4dabfcb5103b4b",
+      "valueHash": "fba1e0998e77daa8e9bcc0573134d6b7e685f05529afdc19ff750c68236b89cd"
+    },
+    {
+      "name": "LogdetProduct.Dbl.fin",
+      "kind": "constructor",
+      "type": "Rat → LogdetProduct.Dbl",
+      "typeHash": "9edfd3709a1fe1f40b810862e5743c513e7d6b3bfe9579eeafaee81791151408",
+      "valueHash": null
+    },
+    {
+      "name": "LogdetProduct.Dbl.fin.elim",
+      "kind": "definition",
+      "type": "{motive : LogdetProduct.Dbl → Sort u} → (t : LogdetProduct.Dbl) → t.ctorIdx = 0 → ((x : Rat) → motive (LogdetProduct.Dbl.fin x)) → motive t",
+      "typeHash": "0ec76cd3f3a2163629bd14fcc094acb90ba56be0825226a1afe705f5f18212f3",
+      "valueHash": "3b3b7351c455bedc7ff21dd5c77c7ee2769f3a120c39544752c08d48e8edf5bf"
+    },
+    {
+      "name": "LogdetProduct.Dbl.fin.inj",
+      "kind": "theorem",
+      "type": "∀ {x x_1 : Rat}, LogdetProduct.Dbl.fin x = LogdetProduct.Dbl.fin x_1 → x = x_1",
+      "typeHash": "7c9d8b460ca7260802ee0a4a3a1ea4fce2c4c485a98d65b1373b5808975a0fa6",
+      "valueHash": null
+    },
+    {
+      "name": "LogdetProduct.Dbl.fin.injEq",
+      "kind": "theorem",
+      "type": "∀ (x x_1 : Rat), (LogdetProduct.Dbl.fin x = LogdetProduct.Dbl.fin x_1) = (x = x_1)",
+      "typeHash": "686a537419aa265157b16fd0f4a1d20766b5c41250143550484d99947c770edf",
+      "valueHash": null
+    },
+    {
+      "name": "LogdetProduct.Dbl.fin.noConfusion",
+      "kind": "definition",
+      "type": "{P : Sort u} → {x x' : Rat} → LogdetProduct.Dbl.fin x = LogdetProduct.Dbl.fin x' → (x = x' → P) → P",
+      "typeHash": "430e01464f521227f2fee7a7bde90eadff2a2fca8619841a26a767e3e7a19c24",
+      "valueHash": "3544cf4fd05270751b5f52b9c84bd3a2a569ca5e69bfc2126e60213e62f703cc"
+    },
+    {
+      "name": "LogdetProduct.Dbl.fin.sizeOf_spec",
+      "kind": "theorem",
+      "type": "∀ (x : Rat), sizeOf (LogdetProduct.Dbl.fin x) = 1 + sizeOf x",
+      "typeHash": "990a63c3d98c0bbe37f4c6e6d7850e157d1cd7abc11407578b2d562fff697dd4",
+      "valueHash": null
+    },
+    {
+      "name": "LogdetProduct.Dbl.inf",
+      "kind": "constructor",
+      "type": "Bool → LogdetProduct.Dbl",
+      "typeHash": "4f5d49c1178f50e42f67ed7605e101c83ff683a195c00a377121fcc1a8d3398c",
+      "valueHash": null
+    },
+    {
+      "name": "LogdetProduct.Dbl.inf.elim",
+      "kind": "definition",
+      "type": "{motive : LogdetProduct.Dbl → Sort u} → (t : LogdetProduct.Dbl) → t.ctorIdx = 1 → ((neg : Bool) → motive (LogdetProduct.Dbl.inf neg)) → motive t",
+      "typeHash": "12feb2c493393617a5b80abb3270689c9c87d545c56b4476e20c6fcd98a8f087",
+      "valueHash": "9ff697accbce84e9d6463bc7597bfbb677e65752ceb287205a1be17467eeb8ad"
+    },
+    {
+      "name": "LogdetProduct.Dbl.inf.inj",
+      "kind": "theorem",
+      "type": "∀ {neg neg_1 : Bool}, LogdetProduct.Dbl.inf neg = LogdetProduct.Dbl.inf neg_1 → neg = neg_1",
+      "typeHash": "9d69b74226c54ebbbe0def99ce11edc062915fa057e07cad072213a3edf0562b",
+      "valueHash": null
+    },
+    {
+      "name": "LogdetProduct.Dbl.inf.injEq",
+      "kind": "theorem",
+      "type": "∀ (neg neg_1 : Bool), (LogdetProduct.Dbl.inf neg = LogdetProduct.Dbl.inf neg_1) = (neg = neg_1)",
+      "typeHash": "09e2256fb4a3d48003b0ae16b1e7a437df5711060be635cfe15b6a342de8e856",
+      "valueHash": null
+    },
+    {
+      "name": "LogdetProduct.Dbl.inf.noConfusion",
+      "kind": "definition",
+      "type": "{P : Sort u} → {neg neg' : Bool} → LogdetProduct.Dbl.inf neg = LogdetProduct.Dbl.inf neg' → (neg = neg' → P) → P",
+      "typeHash": "c3f11d2971af9e98e53cb2c1414cd24c227e8e9ee6596ee4f3276d080b6020f1",
+      "valueHash": "802c2cdd156be120a43cbc220816ac0bef0932ec2345c0baaf0f64b7b37c026c"
+    },
+    {
+      "name": "LogdetProduct.Dbl.inf.sizeOf_spec",
+      "kind": "theorem",
+      "type": "∀ (neg : Bool), sizeOf (LogdetProduct.Dbl.inf neg) = 1 + sizeOf neg",
+      "typeHash": "6572f0c8f6fc462c3b5eba1c5194d56c6564b2ecd719bc52070c4a885ff7f95d",
+      "valueHash": null
+    },
+    {
+      "name": "LogdetProduct.Dbl.isfinite",
+      "kind": "definition",
+      "type": "LogdetProduct.Dbl → Bool",
+      "typeHash": "fec0823ad18fb864ccf9eaf24b8cbe68eb27ef934ed4354c2f5691dba7a41cf0",
+      "valueHash": "77d46fe089c0c5272f6e560ef9c975cd5843ba9a35171af7278b1f8b59a0b5d4"
+    },
+    {
+      "name": "LogdetProduct.Dbl.le0",
+      "kind": "definition",
+      "type": "LogdetProduct.Dbl → Bool",
+      "typeHash": "fec0823ad18fb864ccf9eaf24b8cbe68eb27ef934ed4354c2f5691dba7a41cf0",
+      "valueHash": "93d81e0ae7601ead7585a645968c253fd493282f06d40d828cb0b2b3e9e0020a"
+    },
+    {
+      "name": "LogdetProduct.Dbl.nan",
+      "kind": "constructor",
+      "type": "LogdetProduct.Dbl",
+      "typeHash": "b60d9e02d54f2f02e3fce23a53a146ac47b7affc45b3d3f3157ed8a1a7746f82",
+      "valueHash": null
+    },
+    {
+      "name": "LogdetProduct.Dbl.nan.elim",
+      "kind": "definition",
+      "type": "{motive : LogdetProduct.Dbl → Sort u} → (t : LogdetProduct.Dbl) → t.ctorIdx = 2 → motive LogdetProduct.Dbl.nan → motive t",
+      "typeHash": "bf2ba081606fa9a832559991fa1f0f202c5ba6451ad5ad426e770592400943c4",
+      "valueHash": "4e434a60833b75280b5ae7df49d4379855a4c407ed27bc5bd1f1bf37d8064a9b"
+    },
+    {
+      "name": "LogdetProduct.Dbl.nan.sizeOf_spec",
+      "kind": "theorem",
+      "type": "sizeOf LogdetProduct.Dbl.nan = 1",
+      "typeHash": "0b1dea709b0c00744ed773cca68e9e438875489556e46451da25667e32cbba3a",
+      "valueHash": null
+    },
+    {
+      "name": "LogdetProduct.Dbl.noConfusion",
+      "kind": "definition",
+      "type": "{P : Sort u} → {t t' : LogdetProduct.Dbl} → t = t' → LogdetProduct.Dbl.noConfusionType P t t'",
+      "typeHash": "18ab81f90af4756e0361115e76b429d0e507f7104cee42d604058947d40e022b",
+      "valueHash": "0d158d631d1bbe8c27011c3a670fb88dc1e43cf4124dfa060405409dcdcfaab4"
+    },
+    {
+      "name": "LogdetProduct.Dbl.noConfusionType",
+      "kind": "definition",
+      "type": "Sort u → LogdetProduct.Dbl → LogdetProduct.Dbl → Sort u",
+      "typeHash": "f9d2341f8b21ea9aeb1a0556aa8000754187adde57e2b8406b2663eaa8226b0a",
+      "valueHash": "44aa3fc0f5dcfda48609b5f4f8b462ca3a967970b8dc279c86fc9c74ca9c471d"
+    },
+    {
+      "name": "LogdetProduct.Dbl.rec",
+      "kind": "recursor",
+      "type": "{motive : LogdetProduct.Dbl → Sort u} → ((x : Rat) → motive (LogdetProduct.Dbl.fin x)) → ((neg : Bool) → motive (LogdetProduct.Dbl.inf neg)) → motive LogdetProduct.Dbl.nan → (t : LogdetProduct.Dbl) → motive t",
+      "typeHash": "5621f0c0e47d142cc54d97add4473620eb66e9f1f9a8760e2f92870b7bdd8506",
+      "valueHash": null
+    },
+    {
+      "name": "LogdetProduct.Dbl.recOn",
+      "kind": "definition",
+      "type": "{motive : LogdetProduct.Dbl → Sort u} → (t : LogdetProduct.Dbl) → ((x : Rat) → motive (LogdetProduct.Dbl.fin x)) → ((neg : Bool) → motive (LogdetProduct.Dbl.inf neg)) → motive LogdetProduct.Dbl.nan → motive t",
+      "typeHash": "fc880327350520b70100df99fe546fc8684d5ef485ad4325afee4bbda081f580",
+      "valueHash": "3fde3fed50b9e625a5988de9e7289f679f49d8706aa746e856c8fa56b6c8940d"
+    },
+    {
+      "name": "LogdetProduct.Dbl.val",
+      "kind": "definition",
+      "type": "LogdetProduct.Dbl → Rat",
+      "typeHash": "0d0d5bfaa18adb1d45ce878b4cb4f0f0adc3f03d569f678ad1de383264a7332f",
+      "valueHash": "446bde4371895d0e87daef82e42f80110208eb16eb0435f4187dc9366535039c"
+    },
+    {
+      "name": "LogdetProduct.E2E",
+      "kind": "inductive",
+      "type": "Type",
+      "typeHash": "7051ab654d793c216d744f7920d98d672357a0efa67248ee75d146d668f60997",
+      "valueHash": "552bc35fb686ab46c990ffedec2d7348fcfaef061d261c0518c85668e1ae613f"
+    },
+    {
+      "name": "LogdetProduct.E2E.casesOn",
+      "kind": "definition",
+      "type": "{motive : LogdetProduct.E2E → Sort u} → (t : LogdetProduct.E2E) → ((lam : Nat) → (evs : List Nat) → motive { lam := lam, evs := evs }) → motive t",
+      "typeHash": "9e35c78812336b715bd8c1db41368a2480d2dde015fd5ced3e20435ba20fae19",
+      "valueHash": "bc07bccec4b8630966cad1f649f7d8e7acd6d635eec6d420be8fe086b5a72266"
+    },
+    {
+      "name": "LogdetProduct.E2E.ctorIdx",
+      "kind": "definition",
+      "type": "LogdetProduct.E2E → Nat",
+      "typeHash": "f4da5f82d0c1af39a30cd1cb7aa71027ff820124bdc0148c493b696fd1aebbb0",
+      "valueHash": "44f58d0350f59075636a7dca79924b9113ef63a44e4d950c94796451d7c8e96a"
+    },
+    {
+      "name": "LogdetProduct.E2E.evs",
+      "kind": "definition",
+      "type": "LogdetProduct.E2E → List Nat",
+      "typeHash": "0fd80a766d90ad866148877a0a44b02230efb20b02d7e6f2e7a292193c384f6b",
+      "valueHash": "12b0c69fd2c162bd82e232eebab34c88419758e089921b52171531d5fdd89a3b"
+    },
+    {
+      "name": "LogdetProduct.E2E.lam",
+      "kind": "definition",
+      "type": "LogdetProduct.E2E → Nat",
+      "typeHash": "85cc705996d3d70e9622e686ecb3556f27006fcdd78d3468387de6910c12e72e",
+      "valueHash": "d2e1b27796e45b60f2a571eccb8c1963821f3bcc545b1730a19895ed03ccc828"
+    },
+    {
+      "name": "LogdetProduct.E2E.mk",
+      "kind": "constructor",
+      "type": "Nat → List Nat → LogdetProduct.E2E",
+      "typeHash": "45cee15358434e67978baf3315d6172484a6e979cd5e90af4b2d1007b65ee715",
+      "valueHash": null
+    },
+    {
+      "name": "LogdetProduct.E2E.mk.inj",
+      "kind": "theorem",
+      "type": "∀ {lam : Nat} {evs : List Nat} {lam_1 : Nat} {evs_1 : List Nat}, { lam := lam, evs := evs } = { lam := lam_1, evs := evs_1 } → lam = lam_1 ∧ evs = evs_1",
+      "typeHash": "d6a9de81da3e1e7354140e1282d916cce26e46d9f5ac5e5dcd2019238c6eca54",
+      "valueHash": null
+    },
+    {
+      "name": "LogdetProduct.E2E.mk.injEq",
+      "kind": "theorem",
+      "type": "∀ (lam : Nat) (evs : List Nat) (lam_1 : Nat) (evs_1 : List Nat), ({ lam := lam, evs := evs } = { lam := lam_1, evs := evs_1 }) = (lam = lam_1 ∧ evs = evs_1)",
+      "typeHash": "77283c88f143361edf52c33e4d02278edf75e1167fb8259304474a8be3d52f52",
+      "valueHash": null
+    },
+    {
+      "name": "LogdetProduct.E2E.mk.noConfusion",
+      "kind": "definition",
+      "type": "{P : Sort u} → {lam : Nat} → {evs : List Nat} → {lam' : Nat} → {evs' : List Nat} → { lam := lam, evs := evs } = { lam := lam', evs := evs' } → (lam = lam' → evs = evs' → P) → P",
+      "typeHash": "ed113aad2a090515967e5643213627318875cc0f705d8ac79c11785bfba87383",
+      "valueHash": "aec9f54b0228486e978accd799c4cfb64e372c0e01639520c3ff2c6ebe29d8df"
+    },
+    {
+      "name": "LogdetProduct.E2E.mk.sizeOf_spec",
+      "kind": "theorem",
+      "type": "∀ (lam : Nat) (evs : List Nat), sizeOf { lam := lam, evs := evs } = 1 + sizeOf lam + sizeOf evs",
+      "typeHash": "a9ad6e1ae736ac5c4aa46f673c6ec8b5af5d9f421f4b4f098201d64d20be875e",
+      "valueHash": null
+    },
+    {
+      "name": "LogdetProduct.E2E.noConfusion",
+      "kind": "definition",
+      "type": "{P : Sort u} → {t t' : LogdetProduct.E2E} → t = t' → LogdetProduct.E2E.noConfusionType P t t'",
+      "typeHash": "dcff048ec73cd3ccc7ed19bdc4742684dcbc3c6ab650042b2eb7b8493327a401",
+      "valueHash": "1770a532574c40aa6f78de2f30ae150923d5d83bfa099686d015ee6f0759961f"
+    },
+    {
+      "name": "LogdetProduct.E2E.noConfusionType",
+      "kind": "definition",
+      "type": "Sort u → LogdetProduct.E2E → LogdetProduct.E2E → Sort u",
+      "typeHash": "3d5044da872ee6a6d581dc2875180d162bbbac99601c1e025b4307571fedc441",
+      "valueHash": "6abdcf9a3f7c8ea5dfa22f4de6d3ac0902d69ffc310941b54ba94c089ee60a94"
+    },
+    {
+      "name": "LogdetProduct.E2E.rec",
+      "kind": "recursor",
+      "type": "{motive : LogdetProduct.E2E → Sort u} → ((lam : Nat) → (evs : List Nat) → motive { lam := lam, evs := evs }) → (t : LogdetProduct.E2E) → motive t",
+      "typeHash": "351e34657def9a6d71ebb59dab2935875b01e86d3867f5f9b4ec2083c3381216",
+      "valueHash": null
+    },
+    {
+      "name": "LogdetProduct.E2E.recOn",
+      "kind": "definition",
+      "type": "{motive : LogdetProduct.E2E → Sort u} → (t : LogdetProduct.E2E) → ((lam : Nat) → (evs : List Nat) → motive { lam := lam, evs := evs }) → motive t",
+      "typeHash": "9e35c78812336b715bd8c1db41368a2480d2dde015fd5ced3e20435ba20fae19",
+      "valueHash": "d02331320ee52c9a56fd94805adb8777c04b32d647915f8971acf367c8ffa863"
+    },
+    {
+      "name": "LogdetProduct.ExpFits",
+      "kind": "definition",
+      "type": "LogdetProduct.Result → Prop",
+      "typeHash": "a2649627a5d940d5ad02178e455236a9b0346ac070bbcf5bfaa5777706be472f",
+      "valueHash": "7be11e23ea5512ca233135b14a2b3c5fbe34522eb7dca3bcd70649ec88edfeb1"
+    },
+    {
+      "name": "LogdetProduct.FixesDoubles",
+      "kind": "definition",
+      "type": "(Rat → Rat) → Prop",
+      "typeHash": "5454c6a5af8e00765fba9b9f6484b47c70c2ec81d63e61050ae270a41dc7253e",
+      "valueHash": "026cd8f496d5cacd0ca378de2b7da005c8b7bae32cc2b4ce6355294cb57b758c"
+    },
+    {
+      "name": "LogdetProduct.LaneRange",
+      "kind": "definition",
+      "type": "LogdetProduct.Result → Prop",
+      "typeHash": "a2649627a5d940d5ad02178e455236a9b0346ac070bbcf5bfaa5777706be472f",
+      "valueHash": "f96a1d717a71a652d84cf2ce58df967f375f3beb42bae8721d7461f5d0fe4755"
+    },
+    {
+      "name": "LogdetProduct.Lanes",
+      "kind": "inductive",
+      "type": "Type",
+      "typeHash": "7051ab654d793c216d744f7920d98d672357a0efa67248ee75d146d668f60997",
+      "valueHash": "2b73ba75d1419dfc9191ce56e70d7e0a5df2ef1d460c812de1dc1a192174a86f"
+    },
+    {
+      "name": "LogdetProduct.Lanes.casesOn",
+      "kind": "definition",
+      "type": "{motive : LogdetProduct.Lanes → Sort u} → (t : LogdetProduct.Lanes) → ((p0 p1 p2 p3 : Rat) → (e0 e1 e2 e3 : Int) → motive { p0 := p0, p1 := p1, p2 := p2, p3 := p3, e0 := e0, e1 := e1, e2 := e2, e3 := e3 }) → motive t",
+      "typeHash": "9b115c232b1b7fcab53d766f06f14046c80870ad25ab62ec990bf91fea5e620d",
+      "valueHash": "c2006ba89f389a6c9969596439a465f059611862a2f43e1691d600a0e957ec48"
+    },
+    {
+      "name": "LogdetProduct.Lanes.ctorIdx",
+      "kind": "definition",
+      "type": "LogdetProduct.Lanes → Nat",
+      "typeHash": "f0268c108abdea1742468df00de1a674e8227a4b36a36b8ff3cb1bee9fcf30fe",
+      "valueHash": "9aaa26c8bae2ac50a96b9b564b734990e46614e88bda9a1186779e121392c007"
+    },
+    {
+      "name": "LogdetProduct.Lanes.e0",
+      "kind": "definition",
+      "type": "LogdetProduct.Lanes → Int",
+      "typeHash": "eb62c2dd8c64546516111294aa28ff54847a4e58316ef5d5545f89f3b3b95011",
+      "valueHash": "cdf239f19a8191dcfaab6322974a4d766e575fdb6a00a6b687f587456c7bb539"
+    },
+    {
+      "name": "LogdetProduct.Lanes.e1",
+      "kind": "definition",
+      "type": "LogdetProduct.Lanes → Int",
+      "typeHash": "eb62c2dd8c64546516111294aa28ff54847a4e58316ef5d5545f89f3b3b95011",
+      "valueHash": "bdeb48ec15b2971e33ee0e9aacdbcd700cf00d3035799dff66e20215bedf7142"
+    },
+    {
+      "name": "LogdetProduct.Lanes.e2",
+      "kind": "definition",
+      "type": "LogdetProduct.Lanes → Int",
+      "typeHash": "eb62c2dd8c64546516111294aa28ff54847a4e58316ef5d5545f89f3b3b95011",
+      "valueHash": "9ca5fc120e074b379fc2c5201a66266b1bc061265bc286d272aa47b5f7e2d39f"
+    },
+    {
+      "name": "LogdetProduct.Lanes.e3",
+      "kind": "definition",
+      "type": "LogdetProduct.Lanes → Int",
+      "typeHash": "eb62c2dd8c64546516111294aa28ff54847a4e58316ef5d5545f89f3b3b95011",
+      "valueHash": "f6ff47f9292fbf64678841d1f407cc7b84e27ef9b2929bce682dbec6bd46bbb0"
+    },
+    {
+      "name": "LogdetProduct.Lanes.mk",
+      "kind": "constructor",
+      "type": "Rat → Rat → Rat → Rat → Int → Int → Int → Int → LogdetProduct.Lanes",
+      "typeHash": "faf80b0eb6ffe3b2f8f955b0a94ca04b64bcf9457cc7bb02b6fc76bd7be41868",
+      "valueHash": null
+    },
+    {
+      "name": "LogdetProduct.Lanes.mk.inj",
+      "kind": "theorem",
+      "type": "∀ {p0 p1 p2 p3 : Rat} {e0 e1 e2 e3 : Int} {p0_1 p1_1 p2_1 p3_1 : Rat} {e0_1 e1_1 e2_1 e3_1 : Int}, { p0 := p0, p1 := p1, p2 := p2, p3 := p3, e0 := e0, e1 := e1, e2 := e2, e3 := e3 } = { p0 := p0_1, p1 := p1_1, p2 := p2_1, p3 := p3_1, e0 := e0_1, e1 := e1_1, e2 := e2_1, e3 := e3_1 } → p0 = p0_1 ∧ p1 = p1_1 ∧ p2 = p2_1 ∧ p3 = p3_1 ∧ e0 = e0_1 ∧ e1 = e1_1 ∧ e2 = e2_1 ∧ e3 = e3_1",
+      "typeHash": "79f639c6b257644dd236807b36ea30154bc24dc9be18fb534e50b28c2dc6414c",
+      "valueHash": null
+    },
+    {
+      "name": "LogdetProduct.Lanes.mk.injEq",
+      "kind": "theorem",
+      "type": "∀ (p0 p1 p2 p3 : Rat) (e0 e1 e2 e3 : Int) (p0_1 p1_1 p2_1 p3_1 : Rat) (e0_1 e1_1 e2_1 e3_1 : Int), ({ p0 := p0, p1 := p1, p2 := p2, p3 := p3, e0 := e0, e1 := e1, e2 := e2, e3 := e3 } = { p0 := p0_1, p1 := p1_1, p2 := p2_1, p3 := p3_1, e0 := e0_1, e1 := e1_1, e2 := e2_1, e3 := e3_1 }) = (p0 = p0_1 ∧ p1 = p1_1 ∧ p2 = p2_1 ∧ p3 = p3_1 ∧ e0 = e0_1 ∧ e1 = e1_1 ∧ e2 = e2_1 ∧ e3 = e3_1)",
+      "typeHash": "e41eb16d8b64dc6c7071b34ae79a44de5f75872474969d26f4d49559cdfff4e1",
+      "valueHash": null
+    },
+    {
+      "name": "LogdetProduct.Lanes.mk.noConfusion",
+      "kind": "definition",
+      "type": "{P : Sort u} → {p0 p1 p2 p3 : Rat} → {e0 e1 e2 e3 : Int} → {p0' p1' p2' p3' : Rat} → {e0' e1' e2' e3' : Int} → { p0 := p0, p1 := p1, p2 := p2, p3 := p3, e0 := e0, e1 := e1, e2 := e2, e3 := e3 } = { p0 := p0', p1 := p1', p2 := p2', p3 := p3', e0 := e0', e1 := e1', e2 := e2', e3 := e3' } → (p0 = p0' → p1 = p1' → p2 = p2' → p3 = p3' → e0 = e0' → e1 = e1' → e2 = e2' → e3 = e3' → P) → P",
+      "typeHash": "af7e6283c87a7756a1eb41bc5ea478f240bc34f529f561b5c89beed04a5b53c3",
+      "valueHash": "3a2c729a73a4a95d1086445d1c829e6bc9136d08f46ca5f8716ec9f9a967964a"
+    },
+    {
+      "name": "LogdetProduct.Lanes.mk.sizeOf_spec",
+      "kind": "theorem",
+      "type": "∀ (p0 p1 p2 p3 : Rat) (e0 e1 e2 e3 : Int), sizeOf { p0 := p0, p1 := p1, p2 := p2, p3 := p3, e0 := e0, e1 := e1, e2 := e2, e3 := e3 } = 1 + sizeOf p0 + sizeOf p1 + sizeOf p2 + sizeOf p3 + sizeOf e0 + sizeOf e1 + sizeOf e2 + sizeOf e3",
+      "typeHash": "2cebbc407c8697592f254ae2017abee4084960cd3b2d706dffa5ec58c9f0541e",
+      "valueHash": null
+    },
+    {
+      "name": "LogdetProduct.Lanes.noConfusion",
+      "kind": "definition",
+      "type": "{P : Sort u} → {t t' : LogdetProduct.Lanes} → t = t' → LogdetProduct.Lanes.noConfusionType P t t'",
+      "typeHash": "7c2becd2ba92e6c9d45c5c4db1bb754a363a0c8f2b09a9aa1021c14d91bc86da",
+      "valueHash": "522906099a61522398e2a58c4d39ebba9bb6aea0f4a31dfb29ce65e8ab213415"
+    },
+    {
+      "name": "LogdetProduct.Lanes.noConfusionType",
+      "kind": "definition",
+      "type": "Sort u → LogdetProduct.Lanes → LogdetProduct.Lanes → Sort u",
+      "typeHash": "cf30015e7022c57691dd34b9d134cae545a93e91f00222af0b470f896d45ddef",
+      "valueHash": "5409c79e28b4aa92f1df9322ba3d6d6d42633e36082ad50919a7777d84123c57"
+    },
+    {
+      "name": "LogdetProduct.Lanes.p0",
+      "kind": "definition",
+      "type": "LogdetProduct.Lanes → Rat",
+      "typeHash": "6323520c61ea3948f38b22450c3d231e1bf3ddbd8d2e7f48fa0ced081dc67dd5",
+      "valueHash": "7a2deae22d5fef0ef6ad82d537d16c22d69b6834c050a3de3a6c5581a3e3d232"
+    },
+    {
+      "name": "LogdetProduct.Lanes.p1",
+      "kind": "definition",
+      "type": "LogdetProduct.Lanes → Rat",
+      "typeHash": "6323520c61ea3948f38b22450c3d231e1bf3ddbd8d2e7f48fa0ced081dc67dd5",
+      "valueHash": "6fd87f05165dfce8ea1fee68cb2ab433ea8559261991ccda1b58e529ac43d733"
+    },
+    {
+      "name": "LogdetProduct.Lanes.p2",
+      "kind": "definition",
+      "type": "LogdetProduct.Lanes → Rat",
+      "typeHash": "6323520c61ea3948f38b22450c3d231e1bf3ddbd8d2e7f48fa0ced081dc67dd5",
+      "valueHash": "5f685aadff28c982baa6d55c0e7f9c53f4de38b764c83894eb65014411e35504"
+    },
+    {
+      "name": "LogdetProduct.Lanes.p3",
+      "kind": "definition",
+      "type": "LogdetProduct.Lanes → Rat",
+      "typeHash": "6323520c61ea3948f38b22450c3d231e1bf3ddbd8d2e7f48fa0ced081dc67dd5",
+      "valueHash": "a8e24bdbc50be21d5d87d19e3dff65ed86f18ee08cb45046f9d3d9d276020041"
+    },
+    {
+      "name": "LogdetProduct.Lanes.rec",
+      "kind": "recursor",
+      "type": "{motive : LogdetProduct.Lanes → Sort u} → ((p0 p1 p2 p3 : Rat) → (e0 e1 e2 e3 : Int) → motive { p0 := p0, p1 := p1, p2 := p2, p3 := p3, e0 := e0, e1 := e1, e2 := e2, e3 := e3 }) → (t : LogdetProduct.Lanes) → motive t",
+      "typeHash": "0a180de09b1a82a2e6491fd3ba4ac151862be3fbfa5519040092cb55c955d451",
+      "valueHash": null
+    },
+    {
+      "name": "LogdetProduct.Lanes.recOn",
+      "kind": "definition",
+      "type": "{motive : LogdetProduct.Lanes → Sort u} → (t : LogdetProduct.Lanes) → ((p0 p1 p2 p3 : Rat) → (e0 e1 e2 e3 : Int) → motive { p0 := p0, p1 := p1, p2 := p2, p3 := p3, e0 := e0, e1 := e1, e2 := e2, e3 := e3 }) → motive t",
+      "typeHash": "9b115c232b1b7fcab53d766f06f14046c80870ad25ab62ec990bf91fea5e620d",
+      "valueHash": "86e986b881f501746f882d4b5294605054dd75ecb9e7cfc2033166f809d588fa"
+    },
+    {
+      "name": "LogdetProduct.MAXM",
+      "kind": "definition",
+      "type": "Nat",
+      "typeHash": "d38ea4c0b755428100ea00487f1413e32d3d5dd05a51e0e78c9de5d27dd99e38",
+      "valueHash": "e94beeba448aec10d6b6f870bdee9982b2775c266bf09ef7e52c8de435bdf11e"
+    },
+    {
+      "name": "LogdetProduct.MID",
+      "kind": "definition",
+      "type": "Nat",
+      "typeHash": "d38ea4c0b755428100ea00487f1413e32d3d5dd05a51e0e78c9de5d27dd99e38",
+      "valueHash": "22eecfafd167efa37ae3a8da5e45389ad3cc3f4d78cbf8f8c91582c076c21888"
+    },
+    {
+      "name": "LogdetProduct.Monotone",
+      "kind": "definition",
+      "type": "(Rat → Rat) → Prop",
+      "typeHash": "5454c6a5af8e00765fba9b9f6484b47c70c2ec81d63e61050ae270a41dc7253e",
+      "valueHash": "20be8a44a037d2604b9c5124a23f87777c12ad46428121af26da20225dfbfd7e"
+    },
+    {
+      "name": "LogdetProduct.ONE",
+      "kind": "definition",
+      "type": "Nat",
+      "typeHash": "d38ea4c0b755428100ea00487f1413e32d3d5dd05a51e0e78c9de5d27dd99e38",
+      "valueHash": "57850e410d31fee0bcda39991acd62dd11735ef8d4d1743edfbcdd2c86d631ca"
+    },
+    {
+      "name": "LogdetProduct.PosNormal",
+      "kind": "definition",
+      "type": "Nat → Prop",
+      "typeHash": "3967c8baa81ba2956fc2afb46fd7d9d7e0386825ecef1cf96e93adab6cd941f1",
+      "valueHash": "c4d34a75c1e409e15097b464e74a73ec96c3c225c8afd62cccbee42b074d4318"
+    },
+    {
+      "name": "LogdetProduct.RelErr",
+      "kind": "definition",
+      "type": "(Rat → Rat) → Prop",
+      "typeHash": "5454c6a5af8e00765fba9b9f6484b47c70c2ec81d63e61050ae270a41dc7253e",
+      "valueHash": "1e5d8ec59557e83893e816264e10de312cd26484d24b837f20656a04ae84fcb9"
+    },
+    {
+      "name": "LogdetProduct.Representable",
+      "kind": "definition",
+      "type": "Rat → Prop",
+      "typeHash": "4e706c63098d3783341ff7d51de12b9aaff39e066cccabdd5acceeec383587ee",
+      "valueHash": "9424e28c86f61d88858f434b84d64b8f1f7d58aae8ce115408a5a004af8e192f"
+    },
+    {
+      "name": "LogdetProduct.Result",
+      "kind": "inductive",
+      "type": "Type",
+      "typeHash": "7051ab654d793c216d744f7920d98d672357a0efa67248ee75d146d668f60997",
+      "valueHash": "bb187a3969a4837388427234ca3d7e9350e7e4b3a17f99cdae9489f97e0d8da1"
+    },
+    {
+      "name": "LogdetProduct.Result.casesOn",
+      "kind": "definition",
+      "type": "{motive : LogdetProduct.Result → Sort u} → (t : LogdetProduct.Result) → ((p : Rat) → (e : Int) → (mainVals tailVals combineVals : List Rat) → (exps : List Int) → motive { p := p, e := e, mainVals := mainVals, tailVals := tailVals, combineVals := combineVals, exps := exps }) → motive t",
+      "typeHash": "714bc4974c2a15020a0eae9d0bdee42ee6ceb60378114e33bb5103b0a6853c63",
+      "valueHash": "4cb829db2827a7364291676a347be9ef3c2806bd09f221445cf4a1b74919b0fb"
+    },
+    {
+      "name": "LogdetProduct.Result.combineVals",
+      "kind": "definition",
+      "type": "LogdetProduct.Result → List Rat",
+      "typeHash": "393a41e5d6214bf99aab425837fd89bb7483634cbcea5aa7769d20b13ca33905",
+      "valueHash": "3a7eeacc83a077f8947279b408296564be8a6ebe05a15b1d9eb7d77d22b93ac6"
+    },
+    {
+      "name": "LogdetProduct.Result.ctorIdx",
+      "kind": "definition",
+      "type": "LogdetProduct.Result → Nat",
+      "typeHash": "36ea5eed9408aed501192d1b8dada32dae67deffe6d00da466cd600d80f9d0e7",
+      "valueHash": "a9496a88af8b1511b63a0455f82788be1f1a2dfecbb8b2816c9309342f54fb49"
+    },
+    {
+      "name": "LogdetProduct.Result.e",
+      "kind": "definition",
+      "type": "LogdetProduct.Result → Int",
+      "typeHash": "b17adccdde8a0e78b7799abaae6aa7769819f2aa3a3e85c62fd69e4242e68a36",
+      "valueHash": "eb28af28c76e124cc6022a1d8a8ebb465d7952b33d161f85c4863367537890a2"
+    },
+    {
+      "name": "LogdetProduct.Result.exps",
+      "kind": "definition",
+      "type": "LogdetProduct.Result → List Int",
+      "typeHash": "b559bb1e7dd6dac63eb557fb92eb811611df9e808258d8645b6ef00ffe3b393b",
+      "valueHash": "1c96706b619be5eb932392b8506baa6e141280295ad25e0e85d0da270a71d7c9"
+    },
+    {
+      "name": "LogdetProduct.Result.mainVals",
+      "kind": "definition",
+      "type": "LogdetProduct.Result → List Rat",
+      "typeHash": "393a41e5d6214bf99aab425837fd89bb7483634cbcea5aa7769d20b13ca33905",
+      "valueHash": "87af05feb89d00e7b06519f8f76a0e16772a9d0cd480e5824256994809f104ed"
+    },
+    {
+      "name": "LogdetProduct.Result.mk",
+      "kind": "constructor",
+      "type": "Rat → Int → List Rat → List Rat → List Rat → List Int → LogdetProduct.Result",
+      "typeHash": "f2d7f7f963f532a6cd0eff466a355def23a386d50877b203ff63b479074d8587",
+      "valueHash": null
+    },
+    {
+      "name": "LogdetProduct.Result.mk.inj",
+      "kind": "theorem",
+      "type": "∀ {p : Rat} {e : Int} {mainVals tailVals combineVals : List Rat} {exps : List Int} {p_1 : Rat} {e_1 : Int} {mainVals_1 tailVals_1 combineVals_1 : List Rat} {exps_1 : List Int}, { p := p, e := e, mainVals := mainVals, tailVals := tailVals, combineVals := combineVals, exps := exps } = { p := p_1, e := e_1, mainVals := mainVals_1, tailVals := tailVals_1, combineVals := combineVals_1, exps := exps_1 } → p = p_1 ∧ e = e_1 ∧ mainVals = mainVals_1 ∧ tailVals = tailVals_1 ∧ combineVals = combineVals_1 ∧ exps = exps_1",
+      "typeHash": "e659680544cd50b8aea94f96cf77798f5772a09f69e422b2b412008b0d70262e",
+      "valueHash": null
+    },
+    {
+      "name": "LogdetProduct.Result.mk.injEq",
+      "kind": "theorem",
+      "type": "∀ (p : Rat) (e : Int) (mainVals tailVals combineVals : List Rat) (exps : List Int) (p_1 : Rat) (e_1 : Int) (mainVals_1 tailVals_1 combineVals_1 : List Rat) (exps_1 : List Int), ({ p := p, e := e, mainVals := mainVals, tailVals := tailVals, combineVals := combineVals, exps := exps } = { p := p_1, e := e_1, mainVals := mainVals_1, tailVals := tailVals_1, combineVals := combineVals_1, exps := exps_1 }) = (p = p_1 ∧ e = e_1 ∧ mainVals = mainVals_1 ∧ tailVals = tailVals_1 ∧ combineVals = combineVals_1 ∧ exps = exps_1)",
+      "typeHash": "46d14ddd3e7b1698adb60f1e5eedd922d3ba2bc8e8ab3a271ebb7863f4d5204d",
+      "valueHash": null
+    },
+    {
+      "name": "LogdetProduct.Result.mk.noConfusion",
+      "kind": "definition",
+      "type": "{P : Sort u} → {p : Rat} → {e : Int} → {mainVals tailVals combineVals : List Rat} → {exps : List Int} → {p' : Rat} → {e' : Int} → {mainVals' tailVals' combineVals' : List Rat} → {exps' : List Int} → { p := p, e := e, mainVals := mainVals, tailVals := tailVals, combineVals := combineVals, exps := exps } = { p := p', e := e', mainVals := mainVals', tailVals := tailVals', combineVals := combineVals', exps := exps' } → (p = p' → e = e' → mainVals = mainVals' → tailVals = tailVals' → combineVals = combineVals' → exps = exps' → P) → P",
+      "typeHash": "88a16416f4768d74b2d0414b7b48a8cbba965bea9456e809d7c229a5b87a4619",
+      "valueHash": "c93dfdbc7895e3890c5f8bfc9c2aa4d8a1f9a91003e6fda665ff936d1ede5054"
+    },
+    {
+      "name": "LogdetProduct.Result.mk.sizeOf_spec",
+      "kind": "theorem",
+      "type": "∀ (p : Rat) (e : Int) (mainVals tailVals combineVals : List Rat) (exps : List Int), sizeOf { p := p, e := e, mainVals := mainVals, tailVals := tailVals, combineVals := combineVals, exps := exps } = 1 + sizeOf p + sizeOf e + sizeOf mainVals + sizeOf tailVals + sizeOf combineVals + sizeOf exps",
+      "typeHash": "c8e17522b0ba16f8ccda9e6f635c7eb962aea8fbd891eb5084aaf9968223b242",
+      "valueHash": null
+    },
+    {
+      "name": "LogdetProduct.Result.noConfusion",
+      "kind": "definition",
+      "type": "{P : Sort u} → {t t' : LogdetProduct.Result} → t = t' → LogdetProduct.Result.noConfusionType P t t'",
+      "typeHash": "4a63185e9bb602149a6bebf980455af52df3b38e97541c91ba7551081ad55658",
+      "valueHash": "b2a085da812cdec58b1fbf6f1cc60f96f1b1322e48196914e95c8d6582d24f8a"
+    },
+    {
+      "name": "LogdetProduct.Result.noConfusionType",
+      "kind": "definition",
+      "type": "Sort u → LogdetProduct.Result → LogdetProduct.Result → Sort u",
+      "typeHash": "597403f84a33dfd2053659c4fba3912a1fd4ad6a518e4983a004a38072410dab",
+      "valueHash": "5355b2bb8798c21c16358a7e69a75f0ed10f96c93e13d5941cb553b73eeb7549"
+    },
+    {
+      "name": "LogdetProduct.Result.p",
+      "kind": "definition",
+      "type": "LogdetProduct.Result → Rat",
+      "typeHash": "dc989250babdbd7f827178aa8236118afed93c6a5a054f52f1ab5a16ce5a7026",
+      "valueHash": "77aa7aa4a2252aade49ed0d732d10182e652ddee930cc458d9a7e126f41c46b7"
+    },
+    {
+      "name": "LogdetProduct.Result.rec",
+      "kind": "recursor",
+      "type": "{motive : LogdetProduct.Result → Sort u} → ((p : Rat) → (e : Int) → (mainVals tailVals combineVals : List Rat) → (exps : List Int) → motive { p := p, e := e, mainVals := mainVals, tailVals := tailVals, combineVals := combineVals, exps := exps }) → (t : LogdetProduct.Result) → motive t",
+      "typeHash": "6d38927f31ef12a65a3456926ed9f0575017420cd594598a3baaad3197c5590a",
+      "valueHash": null
+    },
+    {
+      "name": "LogdetProduct.Result.recOn",
+      "kind": "definition",
+      "type": "{motive : LogdetProduct.Result → Sort u} → (t : LogdetProduct.Result) → ((p : Rat) → (e : Int) → (mainVals tailVals combineVals : List Rat) → (exps : List Int) → motive { p := p, e := e, mainVals := mainVals, tailVals := tailVals, combineVals := combineVals, exps := exps }) → motive t",
+      "typeHash": "714bc4974c2a15020a0eae9d0bdee42ee6ceb60378114e33bb5103b0a6853c63",
+      "valueHash": "00e873021d933de5180de9436b5cf3e2a5288ebf7060d49d0cac17ea349fc502"
+    },
+    {
+      "name": "LogdetProduct.Result.tailVals",
+      "kind": "definition",
+      "type": "LogdetProduct.Result → List Rat",
+      "typeHash": "393a41e5d6214bf99aab425837fd89bb7483634cbcea5aa7769d20b13ca33905",
+      "valueHash": "886562aea0e9176b989b1c2b125d8b7a55c40b7eb64f3aa80625449a8f76226f"
+    },
+    {
+      "name": "LogdetProduct.Step",
+      "kind": "inductive",
+      "type": "Type",
+      "typeHash": "7051ab654d793c216d744f7920d98d672357a0efa67248ee75d146d668f60997",
+      "valueHash": "6108f9e2f1fa44cf29c465d8cfaab91bc5cc89e45511eb30dae85e3e25da093d"
+    },
+    {
+      "name": "LogdetProduct.Step.casesOn",
+      "kind": "definition",
+      "type": "{motive : LogdetProduct.Step → Sort u} → (t : LogdetProduct.Step) → ((s : LogdetProduct.Lanes) → (vals : List Rat) → (exps : List Int) → motive { s := s, vals := vals, exps := exps }) → motive t",
+      "typeHash": "6c387bf6694a82d894d9cee3f74952a49fd99a2fd00911791f1bd15261dcb34a",
+      "valueHash": "db19e04d5e80091ac26adb9eaa36e32d74f4b770f9a33be50b5fac67ceae9c32"
+    },
+    {
+      "name": "LogdetProduct.Step.ctorIdx",
+      "kind": "definition",
+      "type": "LogdetProduct.Step → Nat",
+      "typeHash": "a8d29374c5f20f6ec0a662abdbc4cadf2dab98a26cb6093f1f508a52afa4925a",
+      "valueHash": "9dcfe010a43d5a6a0316a34c991b49990ff692be57004e787c1d62ddd6aafa7c"
+    },
+    {
+      "name": "LogdetProduct.Step.exps",
+      "kind": "definition",
+      "type": "LogdetProduct.Step → List Int",
+      "typeHash": "9b66a07f3f0ccfd1c7fb0a275ab433eafb2841905fcbc66edeb47585428cf456",
+      "valueHash": "440e60e501cced43de7d0359629d5a355f64a1727b274b870ed6b8b59404cbdc"
+    },
+    {
+      "name": "LogdetProduct.Step.mk",
+      "kind": "constructor",
+      "type": "LogdetProduct.Lanes → List Rat → List Int → LogdetProduct.Step",
+      "typeHash": "4228f9d1a77f0cd6a8138b7acff0d147f32f0ff2dcbe6e2d9f305ec22f349b1e",
+      "valueHash": null
+    },
+    {
+      "name": "LogdetProduct.Step.mk.inj",
+      "kind": "theorem",
+      "type": "∀ {s : LogdetProduct.Lanes} {vals : List Rat} {exps : List Int} {s_1 : LogdetProduct.Lanes} {vals_1 : List Rat} {exps_1 : List Int}, { s := s, vals := vals, exps := exps } = { s := s_1, vals := vals_1, exps := exps_1 } → s = s_1 ∧ vals = vals_1 ∧ exps = exps_1",
+      "typeHash": "ffb0a981425fa2ce1464976ef4655c3e33d5265816bfa852c2ef8486eda295d5",
+      "valueHash": null
+    },
+    {
+      "name": "LogdetProduct.Step.mk.injEq",
+      "kind": "theorem",
+      "type": "∀ (s : LogdetProduct.Lanes) (vals : List Rat) (exps : List Int) (s_1 : LogdetProduct.Lanes) (vals_1 : List Rat) (exps_1 : List Int), ({ s := s, vals := vals, exps := exps } = { s := s_1, vals := vals_1, exps := exps_1 }) = (s = s_1 ∧ vals = vals_1 ∧ exps = exps_1)",
+      "typeHash": "abb43e012aedbf44f40e6254342d55e3e5436bbe9c2ab651978e6e1f13b324d4",
+      "valueHash": null
+    },
+    {
+      "name": "LogdetProduct.Step.mk.noConfusion",
+      "kind": "definition",
+      "type": "{P : Sort u} → {s : LogdetProduct.Lanes} → {vals : List Rat} → {exps : List Int} → {s' : LogdetProduct.Lanes} → {vals' : List Rat} → {exps' : List Int} → { s := s, vals := vals, exps := exps } = { s := s', vals := vals', exps := exps' } → (s = s' → vals = vals' → exps = exps' → P) → P",
+      "typeHash": "ad21b909b5aef16cc0681e16f23339ff8ce49d1981dac9bee949a9e881703fa7",
+      "valueHash": "ddbc4a6a71a40d9ef5e860a182f335dc6480344fc4578450bb7c235cbdd471b0"
+    },
+    {
+      "name": "LogdetProduct.Step.mk.sizeOf_spec",
+      "kind": "theorem",
+      "type": "∀ (s : LogdetProduct.Lanes) (vals : List Rat) (exps : List Int), sizeOf { s := s, vals := vals, exps := exps } = 1 + sizeOf s + sizeOf vals + sizeOf exps",
+      "typeHash": "7cddf57cff1942484c32e54d471b2a8513ae94b21d279dde389bac721625faad",
+      "valueHash": null
+    },
+    {
+      "name": "LogdetProduct.Step.noConfusion",
+      "kind": "definition",
+      "type": "{P : Sort u} → {t t' : LogdetProduct.Step} → t = t' → LogdetProduct.Step.noConfusionType P t t'",
+      "typeHash": "c17a6534d025882da9b8f3bb8896dcaa19a09e65c0408c0ff0be868315d2f687",
+      "valueHash": "c8c529bca7d10f1cf97aa7095aeb4c73ae99661566323093c1f1e5c8b57c58c5"
+    },
+    {
+      "name": "LogdetProduct.Step.noConfusionType",
+      "kind": "definition",
+      "type": "Sort u → LogdetProduct.Step → LogdetProduct.Step → Sort u",
+      "typeHash": "e4a6dd945c46ce18d1bcd8c8accfba0ec4340a1bab37c44212a537f4086a5e20",
+      "valueHash": "f0d90e3a9cd6404b10e3dcdaaa5ae43985381ecfecc20dd8ab5b92ee9312bd79"
+    },
+    {
+      "name": "LogdetProduct.Step.rec",
+      "kind": "recursor",
+      "type": "{motive : LogdetProduct.Step → Sort u} → ((s : LogdetProduct.Lanes) → (vals : List Rat) → (exps : List Int) → motive { s := s, vals := vals, exps := exps }) → (t : LogdetProduct.Step) → motive t",
+      "typeHash": "fa6de4657958f0c875efb1343059a396412fc86ea0ce5e1fbbb14ac6c44f8311",
+      "valueHash": null
+    },
+    {
+      "name": "LogdetProduct.Step.recOn",
+      "kind": "definition",
+      "type": "{motive : LogdetProduct.Step → Sort u} → (t : LogdetProduct.Step) → ((s : LogdetProduct.Lanes) → (vals : List Rat) → (exps : List Int) → motive { s := s, vals := vals, exps := exps }) → motive t",
+      "typeHash": "6c387bf6694a82d894d9cee3f74952a49fd99a2fd00911791f1bd15261dcb34a",
+      "valueHash": "fbf0de449625be9c449562a44fdbd8c8104a0fcbba46dd2f3c23c822b44361bc"
+    },
+    {
+      "name": "LogdetProduct.Step.s",
+      "kind": "definition",
+      "type": "LogdetProduct.Step → LogdetProduct.Lanes",
+      "typeHash": "69e012e0c69e80007644f254fa006276ddf7c1314f25d560d2ebda64c467e9de",
+      "valueHash": "95e46575771579da63b4712999c87e5ae429532e2bef8e02e4c16080c0274f8b"
+    },
+    {
+      "name": "LogdetProduct.Step.vals",
+      "kind": "definition",
+      "type": "LogdetProduct.Step → List Rat",
+      "typeHash": "b9d4b7a51ff1bbb6e04eabd2999e32fb36675127f0f02279ca00c327679769cc",
+      "valueHash": "aaacc4ceba63636544e6b12ad02a22e2ff687dbc9fd3410574e63465042b16ad"
+    },
+    {
+      "name": "LogdetProduct.addOne",
+      "kind": "definition",
+      "type": "(Rat → Rat) → LogdetProduct.Dbl → LogdetProduct.Dbl",
+      "typeHash": "dc8cb1f0e2042c212677a1fc431d73613593774dff9b933717851176d06326e0",
+      "valueHash": "d00eb3a3358d98d9287e8081ee432569503475b58c733d7c777cbabe7de282e2"
+    },
+    {
+      "name": "LogdetProduct.admittedBoth",
+      "kind": "definition",
+      "type": "Rat → Nat → Bool",
+      "typeHash": "c70258326337b75354d5768a0a3bf06b1d5f680c4161551b08bf97fa3ae1251c",
+      "valueHash": "43dd9be8502e6780494704931e1ec6cfe087bc08fe3d47fa2d6523208bcbd27e"
+    },
+    {
+      "name": "LogdetProduct.admitted_positive",
+      "kind": "theorem",
+      "type": "∀ (fused : Bool) (rnd : Rat → Rat), LogdetProduct.Monotone rnd → LogdetProduct.FixesDoubles rnd → ∀ (l_max lam : Rat) (ev : LogdetProduct.Dbl), LogdetProduct.Representable lam → (∀ (x : Rat), ev = LogdetProduct.Dbl.fin x → LogdetProduct.Representable x) → (∀ (x : Rat), ev = LogdetProduct.Dbl.fin x → LogdetProduct.qabs (lam * x) < LogdetProduct.overflowBound → LogdetProduct.Representable (rnd (lam * x))) → LogdetProduct.validate_eigenvalue fused rnd l_max ev = true → 0 < lam → lam ≤ l_max → ∃ x v, ev = LogdetProduct.Dbl.fin x ∧ LogdetProduct.mulAddOne fused rnd lam x = LogdetProduct.Dbl.fin v ∧ 1 / 2 ^ 1022 ≤ v",
+      "typeHash": "50f0f3b5ba7f5e749cdaebe789dcfac98577fca7d159d4228dece1a51008d93e",
+      "valueHash": null
+    },
+    {
+      "name": "LogdetProduct.badAdmits",
+      "kind": "definition",
+      "type": "List (Bool × Rat × Rat × LogdetProduct.Dbl)",
+      "typeHash": "b91b0b294af7ac89dc77fe6f3126d2859ed455feef6f1b12d40de78186375e1f",
+      "valueHash": "4a1f981b17e4f8db1c78027b5eed1424479510447e2b0a733679969c48911721"
+    },
+    {
+      "name": "LogdetProduct.badConst",
+      "kind": "definition",
+      "type": "List (Nat × Nat)",
+      "typeHash": "f36ec9eb1a6a03a4acca1f7bda790d433ce7445fb9242f15bbbbd83596b845d6",
+      "valueHash": "74c5f853087807cf2a1ce9c188c7a5b9bb8a4a3748514d90f45b552e952f164c"
+    },
+    {
+      "name": "LogdetProduct.badRandom",
+      "kind": "definition",
+      "type": "List Nat",
+      "typeHash": "80b301ef6c9d59c7d03cad6e3c50ce9efd0b17f8713597f3eed7c178ee58ff1a",
+      "valueHash": "ebc19643802276c636a13ba6fe5629b5b99eeb5770a370aadd4621a9af423463"
+    },
+    {
+      "name": "LogdetProduct.badWords",
+      "kind": "definition",
+      "type": "List (List Nat)",
+      "typeHash": "8c376cfd245d0f01dfe612247b5f554d4e0f63ad243e747e60888e61289dd601",
+      "valueHash": "ab4e4a6d708cca481ab95b8a2bd3e0ec2a2e54fd12e46956648e82af03974724"
+    },
+    {
+      "name": "LogdetProduct.bexp",
+      "kind": "definition",
+      "type": "Nat → Nat",
+      "typeHash": "acad5d6a9646e808e31855d6bb61ecd0695979222d9ed38c2c9f5bc25af9bf8e",
+      "valueHash": "c2375e52c99fbcf94f762bf0c16dfe97a9f1f895761bf20fc451601bb2b29277"
+    },
+    {
+      "name": "LogdetProduct.dbl",
+      "kind": "definition",
+      "type": "Nat → Rat",
+      "typeHash": "5903378ffa54be5d5965c1b6113c85127a3ed6e2f6f25907a5eade868a4e5a53",
+      "valueHash": "4b01dd0135999edc6fdf6d2a68eb74769ebe613e07864a3495a52bfe8c3ded26"
+    },
+    {
+      "name": "LogdetProduct.draw",
+      "kind": "definition",
+      "type": "Nat → Nat → Nat",
+      "typeHash": "38c2e4f77aaaa41a6187fae55a8a0f25630d41bdfa97dfc410f8a456ca28f9a9",
+      "valueHash": "6ea11f8031e688e2997f7785503dbfa6bbe8e2f5c495dc95dc36f843f1443b21"
+    },
+    {
+      "name": "LogdetProduct.e2eGenerated",
+      "kind": "definition",
+      "type": "List LogdetProduct.E2E",
+      "typeHash": "3a43107a47529064ccc7d9db913065f88beb8fcef49297ba6dce1e9ba1fcc758",
+      "valueHash": "3fa3c18925237bb1e9569fb1c991c6cc212a30730da2b7205fe9403091f51579"
+    },
+    {
+      "name": "LogdetProduct.e2eVectors",
+      "kind": "definition",
+      "type": "List LogdetProduct.E2E",
+      "typeHash": "3a43107a47529064ccc7d9db913065f88beb8fcef49297ba6dce1e9ba1fcc758",
+      "valueHash": "644866b1a0d40083d4765525a9ae11f0c65cf995a7e173d74d337dcbb38b2e90"
+    },
+    {
+      "name": "LogdetProduct.evSet",
+      "kind": "definition",
+      "type": "Rat → List LogdetProduct.Dbl",
+      "typeHash": "678bdb85cb1854e2db31c650eab6abecb893f1bb7ba7ea63dc0c7870e7828e81",
+      "valueHash": "b988fb4bfa4b9083622bb8a26b39cb750eabecbb99498a2a25fc5912a1336dcb"
+    },
+    {
+      "name": "LogdetProduct.ex",
+      "kind": "definition",
+      "type": "Nat → Int",
+      "typeHash": "253e152564197343a3c373d950fcb7795d02a96742f6deff98d4530385e6406f",
+      "valueHash": "5783a5234b77212359da129813244d35c1675e3e32b0bdff3230a1672022312c"
+    },
+    {
+      "name": "LogdetProduct.exactProduct",
+      "kind": "definition",
+      "type": "(Nat → Nat) → Nat → Bool",
+      "typeHash": "8eac0cfa4e3a3e3b55d4c3d42d5eadc680c5f9a7a0da464399273d835a8728a8",
+      "valueHash": "bdf3ca61cfd66f6141200505a01f3fc6790885418a7ddefb4f566f6551fa8673"
+    },
+    {
+      "name": "LogdetProduct.exponent_fits",
+      "kind": "theorem",
+      "type": "∀ (rnd : Rat → Rat) (u : Nat → Nat) (n : Nat), n ≤ 2 ^ 31 - 1 → LogdetProduct.ExpFits (LogdetProduct.logdet_h_lambda rnd u n)",
+      "typeHash": "1d5b00bb2fd628dec30d8247b1f3773debcd51d6656545ae99d202f5fd088b16",
+      "valueHash": null
+    },
+    {
+      "name": "LogdetProduct.fastExp",
+      "kind": "definition",
+      "type": "Rat → Int",
+      "typeHash": "add7d176b8ca7c521eff7386fa51854a954667e1d7472bf0117bcb3bd422628a",
+      "valueHash": "d25facf3c835ff08b15680df8a9ac90cb4fd3ca6417cdc451aea402e9e53582f"
+    },
+    {
+      "name": "LogdetProduct.finalBits",
+      "kind": "definition",
+      "type": "Bool → Rat → Int → Nat",
+      "typeHash": "116d9bfebcc7a839246db17b62f6bbd37b1b5e53f30789dc828353aca2ee5b01",
+      "valueHash": "5748c8d3a0038ab71d88eee78b1e8bb3f372cb0d51b80f59e4afd99390247b35"
+    },
+    {
+      "name": "LogdetProduct.frac",
+      "kind": "definition",
+      "type": "Nat → Nat",
+      "typeHash": "acad5d6a9646e808e31855d6bb61ecd0695979222d9ed38c2c9f5bc25af9bf8e",
+      "valueHash": "49f162039513d2fb25be9b57797fdea575d3524fb8e2f32837984a4ec6808bda"
+    },
+    {
+      "name": "LogdetProduct.frexpQ",
+      "kind": "definition",
+      "type": "Rat → Rat × Int",
+      "typeHash": "87e805bc96683b473e5596af7f2e4311c41c9c6707d0b97422c2f08cf3ace5f4",
+      "valueHash": "842d8fcf5eb164921363c4b0a2cb8765797ac5d5e01f2f09f1c6e7fd2125385e"
+    },
+    {
+      "name": "LogdetProduct.fromBits",
+      "kind": "definition",
+      "type": "Nat → LogdetProduct.Dbl",
+      "typeHash": "3461dd1531c4b288e8a48fe4fb79f47914d519644f32a6ed8b9e1ccc5f9219e2",
+      "valueHash": "56049da48077ef4c6fa8692bb9aa1dda5705e143c5c8cdcf8847f368ae69a270"
+    },
+    {
+      "name": "LogdetProduct.generated",
+      "kind": "definition",
+      "type": "List Nat",
+      "typeHash": "80b301ef6c9d59c7d03cad6e3c50ce9efd0b17f8713597f3eed7c178ee58ff1a",
+      "valueHash": "dc0c1c84d063f678fee221d43475c1d47e2fa577ea41b873d605d886fafa4f36"
+    },
+    {
+      "name": "LogdetProduct.instDecidableEqDbl",
+      "kind": "definition",
+      "type": "DecidableEq LogdetProduct.Dbl",
+      "typeHash": "8d0314176249f50b69a38937e974397b4b35721b82850e4b8ab2b4a24ac7c4f3",
+      "valueHash": "edacf26b79379d169b2bf5959a9053e0a3494bdc029babca796e9adca838058a"
+    },
+    {
+      "name": "LogdetProduct.instDecidableEqDbl.decEq",
+      "kind": "definition",
+      "type": "(x x_1 : LogdetProduct.Dbl) → Decidable (x = x_1)",
+      "typeHash": "6824618c47b38e2dd5dbca64468c1ebee2b6c63723050ce72921d3180a7ba089",
+      "valueHash": "2006045ffb5cf90b59c8e0599837ef25fda74e05907af5c0cfcf9ba9f670ca8c"
+    },
+    {
+      "name": "LogdetProduct.instDecidableExpFits",
+      "kind": "definition",
+      "type": "(r : LogdetProduct.Result) → Decidable (LogdetProduct.ExpFits r)",
+      "typeHash": "c55c87ce8593644ec2f20476196920811b6b9863e882985219921426b5e4a540",
+      "valueHash": "831c64d335f48b55586c4a99192f87ff9abbb2469a30b2f53858682d91a2144b"
+    },
+    {
+      "name": "LogdetProduct.instDecidableLaneRange",
+      "kind": "definition",
+      "type": "(r : LogdetProduct.Result) → Decidable (LogdetProduct.LaneRange r)",
+      "typeHash": "b6703f9b2d88e4970c7b5f1d6702a8ed205636dbbf3e576836aa2117bfef9b3f",
+      "valueHash": "a435dba909957da5d25f80b334518933ad22d5c89868641260cd3cbda2c57a98"
+    },
+    {
+      "name": "LogdetProduct.instDecidablePosNormal",
+      "kind": "definition",
+      "type": "(u : Nat) → Decidable (LogdetProduct.PosNormal u)",
+      "typeHash": "83ab53f655cad477de4549bbd28419fd82afc7dd39c65db8717db48d0b279d0a",
+      "valueHash": "e37af1bd80c57a2946ed02ca33724c22c8654d444b79b6a92eda5d27145b45b0"
+    },
+    {
+      "name": "LogdetProduct.instReprDbl",
+      "kind": "definition",
+      "type": "Repr LogdetProduct.Dbl",
+      "typeHash": "0b8c65dcb3087a73e4247e759b40d68114b1521dd810d31a7da742c1b5ea9c78",
+      "valueHash": "ed36852f050a493f1d382badc30c135c015ca02edac929b7da72ad6b370f04fb"
+    },
+    {
+      "name": "LogdetProduct.instReprDbl.repr",
+      "kind": "definition",
+      "type": "LogdetProduct.Dbl → Nat → Format",
+      "typeHash": "00796820a82a331fc00fc463cb3d87dc0ba1f3c01290cd2a472803b39c68cc9f",
+      "valueHash": "1faee163044f28e7486f51dd8394ba746762be72f51b2f9c980fa02b04307c39"
+    },
+    {
+      "name": "LogdetProduct.lamSet",
+      "kind": "definition",
+      "type": "Rat → List Rat",
+      "typeHash": "d5222cb6046ab663b5fec17b32b20d2ce90deebe8fc4804392a250a1705c8ed4",
+      "valueHash": "2c744ddac28512034c9120d2601da99456a31d6eef8aa4bc885a760712da8a84"
+    },
+    {
+      "name": "LogdetProduct.lane_range",
+      "kind": "theorem",
+      "type": "∀ (rnd : Rat → Rat), LogdetProduct.Monotone rnd → LogdetProduct.FixesDoubles rnd → ∀ (u : Nat → Nat) (n : Nat), (∀ (i : Nat), i < n → LogdetProduct.PosNormal (u i)) → LogdetProduct.LaneRange (LogdetProduct.logdet_h_lambda rnd u n)",
+      "typeHash": "692b98a98c98a56cc30392092c999a586fa4d631cc38637841dc1f5cc3ce7783",
+      "valueHash": null
+    },
+    {
+      "name": "LogdetProduct.listFn",
+      "kind": "definition",
+      "type": "List Nat → Nat → Nat",
+      "typeHash": "30ba1ecc55aa77b16436a6de5134dc4bd039361b2d42436cd1f4fa9d5f98ae1a",
+      "valueHash": "1217fde931d19461020f2f00c6b4e6e51dd9a43cc6e8e9d74c61e566f202c815"
+    },
+    {
+      "name": "LogdetProduct.lmaxSet",
+      "kind": "definition",
+      "type": "List Rat",
+      "typeHash": "fdb4d8714e055c050b110fc495121f39403f0c9a017e33134ed6cad687a7522c",
+      "valueHash": "a94d41d9a8832fa3bbabd8c035cc2550ad0689de17aca8844f1e203f247b89d3"
+    },
+    {
+      "name": "LogdetProduct.logdet_frexp_bits",
+      "kind": "definition",
+      "type": "Nat → Nat × Int",
+      "typeHash": "07e10e1aa2f2c0688b2cea3a5169ce119ad9986243bfa5e241b731fcfda086f9",
+      "valueHash": "5ffc569e1a8eb3e0af4c8025680f8c970e03b7ee20096134598fd082572a647f"
+    },
+    {
+      "name": "LogdetProduct.logdet_h_lambda",
+      "kind": "definition",
+      "type": "(Rat → Rat) → (Nat → Nat) → Nat → LogdetProduct.Result",
+      "typeHash": "cac22a4e438c87af4feea3784f8d914fbef6d3e5abdb8caccf4ea7e107221de3",
+      "valueHash": "087b43154fb081dcd89ebe4750603e8795b8f918f1b16c01d7ec45e9d8125f23"
+    },
+    {
+      "name": "LogdetProduct.mainLoop",
+      "kind": "definition",
+      "type": "(Rat → Rat) → (Nat → Nat) → Nat → Nat → Nat → LogdetProduct.Lanes → Nat × LogdetProduct.Step",
+      "typeHash": "3ec03455e37b192cc31fb6756e0b9b80880f5e476512d22bb0b0c69cfa3b1673",
+      "valueHash": "a884c19fb7d5233e788879220d7dac5869a88c51c582f9b9ff675ac49aad9fd1"
+    },
+    {
+      "name": "LogdetProduct.mainStep",
+      "kind": "definition",
+      "type": "(Rat → Rat) → (Nat → Nat) → Nat → LogdetProduct.Lanes → LogdetProduct.Step",
+      "typeHash": "28c72963c358233009158dcd8d49352e7e25b6ce3757831c7d7f461adf84b848",
+      "valueHash": "5cded0a96f6227e6eef8b4bdf59af6138d22785cfbc2f4ed62369c2922692f53"
+    },
+    {
+      "name": "LogdetProduct.mant",
+      "kind": "definition",
+      "type": "Nat → Rat",
+      "typeHash": "5903378ffa54be5d5965c1b6113c85127a3ed6e2f6f25907a5eade868a4e5a53",
+      "valueHash": "0dc881dbcc10197aa1b9ad062e9cd29098f56134c3d17f0bb8084b8c93ef4a74"
+    },
+    {
+      "name": "LogdetProduct.minOf",
+      "kind": "definition",
+      "type": "List Rat → Rat",
+      "typeHash": "72068efac0c60233499fc7f33970dcd63b726fed265932d8ce93c5133d98333d",
+      "valueHash": "f152807ac2a3abec6e949c84cf263e2ba3efd78c2fcfdcfab3f24d238892a5d1"
+    },
+    {
+      "name": "LogdetProduct.modelResult",
+      "kind": "definition",
+      "type": "Bool → LogdetProduct.E2E → Nat",
+      "typeHash": "2da7ac3cfd1f28bf6efa909f767c84e4a2e14521f33b5964f16ccb5859cb279a",
+      "valueHash": "56eff4828ab75be5ccc24fe906431d080667cb92e5d31299d7b2daa27e3bd5cc"
+    },
+    {
+      "name": "LogdetProduct.mulAddOne",
+      "kind": "definition",
+      "type": "Bool → (Rat → Rat) → Rat → Rat → LogdetProduct.Dbl",
+      "typeHash": "93a0c76e62ffc07689a56a21c7b4bb9ea9c75db9aef1b8b40df7916958f6b496",
+      "valueHash": "21cdb3d83328e2fb765ee656f7be9399d9151e4227b43a17ff8048246a1db78e"
+    },
+    {
+      "name": "LogdetProduct.nearby",
+      "kind": "definition",
+      "type": "Rat → List Rat",
+      "typeHash": "4e9a1e3d0d4d3e28475f46750d94f495533e53a80dba0f9302dd1bf340394c3e",
+      "valueHash": "0ab1a37410bb242294e57b4484f57fedcf3ad1d75a92f7e5f72e75edb1b7dbb2"
+    },
+    {
+      "name": "LogdetProduct.normQ",
+      "kind": "definition",
+      "type": "Nat → Rat → Int → Rat × Int",
+      "typeHash": "3aaf9a64da66c0bcef8596ef3bb48441b3b8e966d58b0dec2a1b7fe4d6112423",
+      "valueHash": "c5785446ecaf2bc69b650a5d6205c463e521fa19868e00919fb4e24103db1afb"
+    },
+    {
+      "name": "LogdetProduct.overflowBound",
+      "kind": "definition",
+      "type": "Rat",
+      "typeHash": "ceecb62cf46d9c797f1057da42a27c723cab93fc6e4200e05807353adc74274c",
+      "valueHash": "4770c17fbb88d3b674e480cd84446220fa67940d75c9c493eed70a208df03809"
+    },
+    {
+      "name": "LogdetProduct.printE2E",
+      "kind": "definition",
+      "type": "List LogdetProduct.E2E → IO Unit",
+      "typeHash": "4e49ae4197723378b744e3c66889878e014bef4461679e34425ee1bae239fbb0",
+      "valueHash": "564fb633fe323ca532fba92d029b851475e1ee2e07380d8d942b68b20b7d2b44"
+    },
+    {
+      "name": "LogdetProduct.printVectors",
+      "kind": "definition",
+      "type": "List Nat → IO Unit",
+      "typeHash": "d4c1f7eff1ad0a374106a7788563e6d5e89bf96edc55fd8be07e2dc3ed9c0054",
+      "valueHash": "d7bd9b98c6aae12834d23024b10fa96e05287b8a99e279cea1f375995918ae5f"
+    },
+    {
+      "name": "LogdetProduct.prodOnePlus",
+      "kind": "definition",
+      "type": "List Rat → Rat",
+      "typeHash": "c1059b785dac6b6d539f2076fa67f33256026a41789daacf0b62fcec175aaf4c",
+      "valueHash": "ee05bd9bd6ed7231d2dd0912171e739190cd3840bb9fb5896bdc9db474adb0dd"
+    },
+    {
+      "name": "LogdetProduct.prodV",
+      "kind": "definition",
+      "type": "(Nat → Nat) → Nat → Rat",
+      "typeHash": "955b9dcb949158300463f9c34162ffe7e503a3627e78a350e2d5046f6d9c2a1c",
+      "valueHash": "cf57b955d3d90c4079c1b524309c2d07c87d279f7a82821c2c32d60fe112fd9d"
+    },
+    {
+      "name": "LogdetProduct.product_error",
+      "kind": "theorem",
+      "type": "∀ (rnd : Rat → Rat), LogdetProduct.Monotone rnd → LogdetProduct.FixesDoubles rnd → LogdetProduct.RelErr rnd → ∀ (u : Nat → Nat) (n : Nat), (∀ (i : Nat), i < n → LogdetProduct.PosNormal (u i)) → ∃ ds, ds.length = n + 3 ∧ (∀ (d : Rat), d ∈ ds → LogdetProduct.qabs d ≤ 1 / 2 ^ 53) ∧ (LogdetProduct.logdet_h_lambda rnd u n).p * 2 ^ (LogdetProduct.logdet_h_lambda rnd u n).e = LogdetProduct.prodV u n * LogdetProduct.prodOnePlus ds",
+      "typeHash": "df348734114b0e6c9c59c2191452cc5173df149cc6de8fe7ee6c3e28a5c3cb96",
+      "valueHash": null
+    },
+    {
+      "name": "LogdetProduct.qabs",
+      "kind": "definition",
+      "type": "Rat → Rat",
+      "typeHash": "1d0be3093763ae6fa7217745c7e87650b4df8aa1764ee41952d6963b692f60c5",
+      "valueHash": "10a1656d235a2417dd6b9e496ea4c91138eb6d3616ce9b0d2b3e13de7688fda3"
+    },
+    {
+      "name": "LogdetProduct.randPos",
+      "kind": "definition",
+      "type": "Nat → Nat",
+      "typeHash": "d3717b7064e34e6610298e0ec494aa69ccdec1eb26e9a8a009e1e63c53af8b11",
+      "valueHash": "20c3ee0f9e7e21afca537296b634ca09c75701f88923a1d8cd1080be42ba9c1b"
+    },
+    {
+      "name": "LogdetProduct.rne",
+      "kind": "definition",
+      "type": "Rat → Rat",
+      "typeHash": "1d0be3093763ae6fa7217745c7e87650b4df8aa1764ee41952d6963b692f60c5",
+      "valueHash": "9aafff3af320dd967135bc43f3d733a004ee059aa2972430ec437364185df246"
+    },
+    {
+      "name": "LogdetProduct.roundD",
+      "kind": "definition",
+      "type": "(Rat → Rat) → Rat → LogdetProduct.Dbl",
+      "typeHash": "fd624654873f1d69baccc7c7d2b7ce3a22c102f26b55d5d3187397e64207f946",
+      "valueHash": "f0b4588e84ccfaae980b30f344a5302ff0c72acb1e6dd909525691329706b719"
+    },
+    {
+      "name": "LogdetProduct.signBit",
+      "kind": "definition",
+      "type": "Nat → Nat",
+      "typeHash": "acad5d6a9646e808e31855d6bb61ecd0695979222d9ed38c2c9f5bc25af9bf8e",
+      "valueHash": "ffe369814f43eaf8bd851094aea64ea4ce8a2b9ee98c1d88c7d06128cd10d0ae"
+    },
+    {
+      "name": "LogdetProduct.splitMix",
+      "kind": "definition",
+      "type": "Nat → UInt64",
+      "typeHash": "21aa7cbeb3046825f7bf3548e6b85ea8c4eaa109561acd3eae606ae525d10395",
+      "valueHash": "d37dcc212722396797d661c1c520f14620d4b81ae64fbca67e6257fab3d979f6"
+    },
+    {
+      "name": "LogdetProduct.split_bits",
+      "kind": "theorem",
+      "type": "∀ (u : Nat), u < 2 ^ 64 → (LogdetProduct.logdet_frexp_bits u).fst < 2 ^ 64 ∧ LogdetProduct.signBit (LogdetProduct.logdet_frexp_bits u).fst = LogdetProduct.signBit u ∧ LogdetProduct.bexp (LogdetProduct.logdet_frexp_bits u).fst = 1022 ∧ LogdetProduct.frac (LogdetProduct.logdet_frexp_bits u).fst = LogdetProduct.frac u ∧ (LogdetProduct.logdet_frexp_bits u).snd = ↑(LogdetProduct.bexp u) - 1022",
+      "typeHash": "cec7af4d7a582a361689375a6af1979d41a7e2aca24e41a97c6ee4ff020708da",
+      "valueHash": null
+    },
+    {
+      "name": "LogdetProduct.split_exact",
+      "kind": "theorem",
+      "type": "∀ (u : Nat), LogdetProduct.PosNormal u → -1021 ≤ (LogdetProduct.logdet_frexp_bits u).snd ∧ (LogdetProduct.logdet_frexp_bits u).snd ≤ 1024 ∧ 1 / 2 ≤ LogdetProduct.value (LogdetProduct.logdet_frexp_bits u).fst ∧ LogdetProduct.value (LogdetProduct.logdet_frexp_bits u).fst < 1 ∧ LogdetProduct.value (LogdetProduct.logdet_frexp_bits u).fst * 2 ^ (LogdetProduct.logdet_frexp_bits u).snd = LogdetProduct.value u",
+      "typeHash": "5fc8274e681bd7ed42a35156f397803f6c03cf0e5c0d43c1dd570662abce519c",
+      "valueHash": null
+    },
+    {
+      "name": "LogdetProduct.tailLoop",
+      "kind": "definition",
+      "type": "(Rat → Rat) → (Nat → Nat) → Nat → Nat → Nat → Rat → Int → Rat × Int × List Rat × List Int",
+      "typeHash": "c579d0f92e3f7b2f88b3279fd9576345b9a911eefc470d2b22fdc9aabe037866",
+      "valueHash": "be50fdf845554859c8814d3037ee1a3cf51762b463ce327b8479e5cf9d7e9abe"
+    },
+    {
+      "name": "LogdetProduct.toBits",
+      "kind": "definition",
+      "type": "Rat → Nat",
+      "typeHash": "0287fcecb6075b2ec45a311134514f46767d6b169fc6684b01b8e838117142ef",
+      "valueHash": "3e52f2adf796722fff1d05b5c6d5b23bfc909f02bf1cd55c0e08cab3bcb3caae"
+    },
+    {
+      "name": "LogdetProduct.validate_eigenvalue",
+      "kind": "definition",
+      "type": "Bool → (Rat → Rat) → Rat → LogdetProduct.Dbl → Bool",
+      "typeHash": "146eed8a4008fe65fd7674a037040e108c1ce69a64a7c472e746de22c35e3ec3",
+      "valueHash": "2ec06d7014dc6c277b7d5930371c38b645ff038d3bc63f9cbb86cdab9e643049"
+    },
+    {
+      "name": "LogdetProduct.value",
+      "kind": "definition",
+      "type": "Nat → Rat",
+      "typeHash": "5903378ffa54be5d5965c1b6113c85127a3ed6e2f6f25907a5eade868a4e5a53",
+      "valueHash": "5a85385af734ac18c61705dff9da97873b249347a89bfe3bfabe79917344a896"
+    },
+    {
+      "name": "LogdetProduct.vectors",
+      "kind": "definition",
+      "type": "List Nat",
+      "typeHash": "80b301ef6c9d59c7d03cad6e3c50ce9efd0b17f8713597f3eed7c178ee58ff1a",
+      "valueHash": "ec4db16467838a50115eb7b94d732f3508a8c9ef57e51a0e9f12b37ff4537d66"
+    },
+    {
+      "name": "LogdetProduct.words",
+      "kind": "definition",
+      "type": "Nat → List (List Nat)",
+      "typeHash": "8343bc6a912e57668f4d96705b5f4460236f32a8b4111e275f454052a57a511d",
+      "valueHash": "eed192087e00950cebe7b9d4d09d6b7cd5109a3a12b8b94546e76be11a54ec04"
+    }
+  ]
+}

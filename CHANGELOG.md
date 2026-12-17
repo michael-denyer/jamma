@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A Lean model, `lean/Model/LogdetProduct`, proves the mantissa-product
+  log-determinant in `_lmm_logdet.h` exact up to one rounding per multiply.
+  The bit split is exact, no lane underflows, the int64 exponent sums cannot
+  overflow, and an eigenvalue `validate_eigenvalues` admits gives a finite
+  `lambda * ev + 1` of at least 2^-1022 for every lambda up to l_max, which
+  now covers every lambda the search evaluates. CI checks it with the other
+  Lean models.
+
 ### Fixed
 
 - The C lambda search no longer evaluates a lambda above `l_max`. Its top

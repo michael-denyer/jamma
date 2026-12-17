@@ -259,7 +259,7 @@ double refine_lambda_ncvt1_split(
         return search->lambda_grid[0];
     }
 
-    double lambda_opt = exp(golden_section_log_lambda(
+    double lambda_opt = search_lambda(search, golden_section_log_lambda(
         reml_objective_ncvt1, reml_score_loglambda_ncvt1, snp,
         search, best_idx));
 
@@ -409,7 +409,7 @@ double refine_lambda_mle_ncvt1_split(
         return (double)NAN;
     }
 
-    double lambda_opt = exp(golden_section_log_lambda(
+    double lambda_opt = search_lambda(search, golden_section_log_lambda(
         mle_logl_ncvt1_split, mle_score_loglambda_ncvt1, snp, search,
         best_idx));
     *logl_out = mle_logl_ncvt1_split(snp, lambda_opt);

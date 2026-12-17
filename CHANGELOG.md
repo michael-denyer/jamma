@@ -13,10 +13,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   log-determinant in `_lmm_logdet.h` exact up to one rounding per multiply.
   The bit split is exact, no lane underflows, the int64 exponent sums cannot
   overflow, and an eigenvalue `validate_eigenvalues` admits gives a finite
-  `lambda * ev + 1` of at least 2^-1022 for every lambda up to l_max. CI checks it with
-  the other Lean models. The lambda search evaluates up to 14 ulp above
-  l_max at the default grid, which that result does not cover; the pipeline
-  zeroes negative eigenvalues before any lambda is tried.
+  `lambda * ev + 1` of at least 2^-1022 for every lambda up to l_max, which
+  now covers every lambda the search evaluates. CI checks it with the other
+  Lean models.
+
+### Fixed
+
+- The C lambda search no longer evaluates a lambda above `l_max`. Its top
+  grid point, `exp(log l_min + (n_grid - 1) * step)`, landed a few ulp above
+  `l_max` in 2,441 of 3,980 grid settings, including the default 1e-5 to 1e5
+  over 50 points. `validate_eigenvalues` admits an eigenvalue only for
+  lambda up to `l_max`, so one just above `-1/l_max` made `lambda * ev + 1`
+  negative at that point and log det H NaN. The coarse scan skipped the NaN,
+  and on data whose likelihood peaks at `l_max` every SNP reported an
+  interior lambda instead, near 0.2 for REML and at `l_min` for MLE. The
+  pipeline zeroes negative eigenvalues before association, so only callers
+  that build a workspace directly could reach it. Every lambda the search
+  evaluates or returns is now clamped to `l_max`; the existing accelerator
+  tests' fingerprint digests are unchanged. The `_lmm_logdet.h` header now
+  states the lane bounds that hold: [2^-17, 1] in the main loop and
+  [2^-19, 1] for lane 0 after the tail, not (2^-16, 1].
 
 ## [8.3.3] - 2026-12-14
 

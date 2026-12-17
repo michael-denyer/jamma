@@ -23,7 +23,8 @@ import pytest
 from jamma.lmm import accel
 from jamma.lmm.compute_numpy import compute_lmm_chunk_numpy
 from jamma.lmm.schema import MIN_N_GRID
-from tests.builders import gram_uab_batch
+from jamma.lmm.uab import compute_uab_invariant_soa
+from tests.builders import covariate_lmm_inputs, gram_uab_batch
 from tests.support import requires_c
 
 pytestmark = pytest.mark.tier0
@@ -152,6 +153,60 @@ class TestFusedWorkspaceInputValidation:
         ev = fused_data[0].copy()
         ev[0] = -1e-16
         _make_workspace(fused_data, eigenvalues=ev)
+
+    @pytest.mark.parametrize("n_cvt", [1, 2])
+    @pytest.mark.parametrize("lmm_mode", [1, 4])
+    def test_edge_eigenvalue_keeps_the_l_max_peak(self, n_cvt, lmm_mode):
+        """Eigenvalues just above -1/l_max leave lambda = l_max searchable.
+
+        Each makes l_max * ev + 1 a tiny positive number, which adds about 18
+        to the log-likelihood at l_max and under 1 one grid point lower. With
+        three of them on this seeded data, l_max beats the interior peak only
+        at the top grid point. The search once put that point a few ulp above
+        l_max, where the term is negative; the scan skipped the NaN and every
+        SNP reported the interior peak, lambda near 0.2 or l_min. Two, four or
+        more edge eigenvalues do not separate the builds on this data.
+        """
+        l_max = 1e5
+        d = covariate_lmm_inputs(n_cvt=n_cvt, seed=7)
+        edge = slice(d.n_samples - 3, None)
+        uty, utw = d.Uty.copy(), d.UtW.copy()
+        utg_t = np.ascontiguousarray(d.UtG.T)
+        uty[edge], utw[edge], utg_t[:, edge] = 0.0, 0.0, 0.0
+        inv_soa = compute_uab_invariant_soa(utw, uty, n_cvt)
+        mle = lmm_mode == 4
+        key = "lambdas_mle" if mle else "lambdas"
+        c = accel.require()
+
+        ev = d.eigenvalues.copy()
+        edge_value = -1.0 / l_max
+        admitted = 0
+        for _ in range(40):
+            edge_value = np.nextafter(edge_value, 0.0)
+            ev[edge] = edge_value
+            try:
+                ws = c.create_workspace_c(
+                    ev,
+                    inv_soa,
+                    utw,
+                    uty,
+                    d.n_samples,
+                    1e-5,
+                    l_max,
+                    50,
+                    20,
+                    1,
+                    n_cvt,
+                    lmm_mode=lmm_mode,
+                    hi_eval_null=np.ones(d.n_samples) if mle else None,
+                    logl_H0=0.0 if mle else None,
+                )
+            except ValueError:
+                continue
+            admitted += 1
+            lambdas = c.compute_lmm_chunk_c(ws, utg_t, 1)[key]
+            assert np.all(lambdas > 0.99 * l_max), (edge_value, float(np.min(lambdas)))
+        assert admitted >= 20
 
     def test_wrong_invariant_soa_shape(self, fused_data):
         uab_inv_soa = fused_data[4]

@@ -1,0 +1,76 @@
+# Mutations for mutate.py. Each one swaps a piece of LogdetProduct.lean for a
+# plausible bug. The text after `- ` must occur exactly once in the model;
+# `+ ` lines replace it. mutate.py reports the declarations that fail on each.
+
+# b8a99b7e added `!isfinite(v_max)`; before it only `v_max <= 0.0` was rejected,
+# so an eigenvalue whose l_max * ev + 1 overflows to +inf was admitted.
+mutation fix-b8a99b7e
+-   if !v_max.isfinite || v_max.le0 then false else true
++   if v_max.le0 then false else true
+
+mutation split exponent off by one
+-   let e : Int := (((u >>> 52) &&& 0x7ff : Nat) : Int) - 1022
++   let e : Int := (((u >>> 52) &&& 0x7ff : Nat) : Int) - 1023
+
+mutation split mask drops the sign bit
+-   let m : Nat := (u &&& 0x800fffffffffffff) ||| (1022 <<< 52)
++   let m : Nat := (u &&& 0x000fffffffffffff) ||| (1022 <<< 52)
+
+mutation split exponent field unmasked
+-   let e : Int := (((u >>> 52) &&& 0x7ff : Nat) : Int) - 1022
++   let e : Int := ((u >>> 52 : Nat) : Int) - 1022
+
+mutation renormalise every 32 elements per lane
+-   if i &&& 60 = 60 then
++   if i &&& 124 = 124 then
+
+mutation lane 1 drops its renormalisation exponent
+-     let g1 := f1 + r1.2
++     let g1 := f1
+
+mutation tail lane skips its final renormalisation
+-   let r0 := frexpQ p0
++   let r0 := (p0, (0 : Int))
+
+mutation main loop stops one group early
+-     if i + 4 ≤ n then
++     if i + 4 < n then
+
+mutation tail loop reads one past the end
+-     if i < n then
++     if i ≤ n then
+
+# From the independent property review.
+mutation frexp convention shifted to [1,2) with consistent exponent
+-   let e : Int := (((u >>> 52) &&& 0x7ff : Nat) : Int) - 1022
+-   let m : Nat := (u &&& 0x800fffffffffffff) ||| (1022 <<< 52)
++   let e : Int := (((u >>> 52) &&& 0x7ff : Nat) : Int) - 1023
++   let m : Nat := (u &&& 0x800fffffffffffff) ||| (1023 <<< 52)
+
+mutation second combine drops its renormalisation exponent
+-   let eI := eH + c2.2
++   let eI := eH
+
+mutation first combine drops its renormalisation exponent
+-   let eH := eG + c1.2
++   let eH := eG
+
+mutation lane 1 skips its final renormalisation
+-   let r1 := frexpQ s.p1
++   let r1 := (s.p1, (0 : Int))
+
+mutation validator accepts v_max = 0
+-   | .fin x => decide (x ≤ 0)
++   | .fin x => decide (x < 0)
+
+mutation validator contracts but kernel rounds twice
+-   let v_max := mulAddOne fused rnd l_max ev.val
++   let v_max := mulAddOne (!fused) rnd l_max ev.val
+
+mutation main loop lane 2 reads lane 1 exponent
+-   let f2 := s.e2 + ex (u (i + 2))
++   let f2 := s.e1 + ex (u (i + 2))
+
+mutation combine multiplies unrenormalised tail lane
+-   let q01 := rnd (r0.1 * r1.1)
++   let q01 := rnd (p0 * r1.1)

@@ -54,7 +54,6 @@ blas_has_dsyrk: Final[int]
 blas_has_dsyevd: Final[int]
 blas_has_dsyevr: Final[int]
 blas_has_lapacke_dsyevd: Final[int]
-blas_has_eigh_factored: Final[int]
 
 def dgemm(
     A: npt.NDArray[np.floating],

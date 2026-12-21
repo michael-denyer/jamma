@@ -74,6 +74,14 @@ def test_jlinalg_smoke_fails_when_a_vendor_routine_is_unwired(switch, flag):
     assert flag in proc.stderr
 
 
+def test_jlinalg_smoke_fails_when_the_package_falls_back_to_numpy():
+    """The C module still imports and reports its flags; the package ignores it."""
+    proc = _python(JLINALG_SMOKE, blas_backend, JAMMA_FORCE_NUMPY_FALLBACK="1")
+
+    assert proc.returncode == 1, proc.stdout
+    assert "fell back to NumPy" in proc.stderr
+
+
 _EIGH_RAISES = """
 import runpy
 import sys

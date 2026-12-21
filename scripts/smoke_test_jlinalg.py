@@ -1,13 +1,15 @@
 """Smoke test for the jlinalg C extension, run on the wheels and the image.
 
 Verifies:
-1. The compiled _jlinalg C extension imports successfully (ABI match)
+1. The package loaded its C extension instead of falling back to NumPy
 2. jlinalg_isa and HAS_OPENMP constants are present and correct type
 3. Dispatch resolved the expected backend and wired every vendor routine
 4. dgemm and dsyrk produce correct results
 
-The wiring check needs the capability flags. blas_backend keeps the vendor's name
-when a routine is not wired, and the facade then computes through NumPy.
+Every value comes from the jamma.jlinalg package, because that is what JAMMA calls.
+The package can reject a C module that still imports and reports its own flags. The
+wiring check reads the capability flags, because blas_backend keeps the vendor's name
+when a routine is not wired.
 
 Exit 0 on success, non-zero on any failure.
 
@@ -20,27 +22,28 @@ import sys
 
 import numpy as np
 
-from jamma.jlinalg import dgemm, dsyrk
+from jamma.jlinalg import (
+    HAS_C_EXTENSION,
+    HAS_OPENMP,
+    blas_backend,
+    blas_has_dgemm,
+    blas_has_dsyevd,
+    blas_has_dsyevr,
+    blas_has_dsyrk,
+    blas_has_eigh_factored,
+    blas_is_ilp64,
+    dgemm,
+    dsyrk,
+    jlinalg_isa,
+)
 
 parser = argparse.ArgumentParser(description="Smoke-test the jlinalg C extension.")
 parser.add_argument("expected_backend", help="blas_backend this platform must resolve")
 expected_backend = parser.parse_args().expected_backend
 
-try:
-    from jamma.jlinalg._jlinalg import (
-        HAS_OPENMP,
-        blas_backend,
-        blas_has_dgemm,
-        blas_has_dsyevd,
-        blas_has_dsyevr,
-        blas_has_dsyrk,
-        blas_has_eigh_factored,
-        blas_is_ilp64,
-        jlinalg_isa,
-    )
-except ImportError as exc:
+if not HAS_C_EXTENSION:
     print(
-        f"FAIL: _jlinalg import failed (ABI mismatch or missing .so): {exc}",
+        f"FAIL: jamma.jlinalg fell back to NumPy (blas_backend {blas_backend!r})",
         file=sys.stderr,
     )
     sys.exit(1)

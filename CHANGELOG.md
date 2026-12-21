@@ -13,7 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lost. `smoke_test_eigen_extension.py` exited 0 when it found no LAPACK and
   when the C `eigh` raised, including on an ABI mismatch. `smoke_test_jlinalg.py`
   passed on the NumPy fallback. It now takes the backend that the platform must
-  resolve and checks that every vendor routine is wired.
+  resolve, and it fails if the package fell back to NumPy or left a vendor
+  routine unwired.
 - `kinship_digest.py --diff` and `assoc_digest.py --diff` exit 2 when the two
   files share no key. They reported zero drift.
 - The CI coverage floors for `jlinalg` and `kinship` rise from 18% and 50% to

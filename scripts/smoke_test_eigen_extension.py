@@ -1,7 +1,7 @@
 """Smoke test for the C extension's eigh, run on the wheels and the image.
 
 Verifies:
-1. The compiled C extension imports successfully (ABI match)
+1. The compiled C extension imports successfully
 2. eigh produces correct eigenvalues and eigenvectors through vendor LAPACK
 
 The C eigh has no fallback. It raises RuntimeError when vendor LAPACK is missing

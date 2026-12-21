@@ -67,7 +67,7 @@ jobs:
             python {project}/scripts/verify_distribution.py --installed &&
             python {project}/scripts/smoke_test_c_extension.py &&
             python {project}/scripts/smoke_test_eigen_extension.py &&
-            python {project}/scripts/smoke_test_jlinalg.py &&
+            python {project}/scripts/smoke_test_jlinalg.py OpenBLAS-ILP64 &&
             python {project}/scripts/smoke_test_matrix_text.py &&
             python {project}/scripts/verify_distribution.py --loaded
           # Install test deps (numpy required for import)
@@ -127,7 +127,7 @@ jobs:
             python {project}/scripts/verify_distribution.py --installed &&
             python {project}/scripts/smoke_test_c_extension.py &&
             python {project}/scripts/smoke_test_eigen_extension.py &&
-            python {project}/scripts/smoke_test_jlinalg.py &&
+            python {project}/scripts/smoke_test_jlinalg.py Accelerate-ILP64 &&
             python {project}/scripts/smoke_test_matrix_text.py &&
             python {project}/scripts/verify_distribution.py --loaded
           # Install test deps (numpy required for import)
@@ -186,7 +186,7 @@ jobs:
             python {project}/scripts/verify_distribution.py --installed &&
             python {project}/scripts/smoke_test_c_extension.py &&
             python {project}/scripts/smoke_test_eigen_extension.py &&
-            python {project}/scripts/smoke_test_jlinalg.py &&
+            python {project}/scripts/smoke_test_jlinalg.py OpenBLAS-ILP64 &&
             python {project}/scripts/smoke_test_matrix_text.py &&
             python {project}/scripts/verify_distribution.py --loaded
           CIBW_TEST_REQUIRES: "numpy"

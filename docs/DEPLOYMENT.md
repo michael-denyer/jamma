@@ -63,7 +63,8 @@ rest from the pins declared in `docker/generate-requirements.py`.
 `docker/generate-requirements.py --check` fails when any file is stale, and `tests/test_dockerfile_provenance.py` asserts the shared versions
 match the lockfile, every entry has a sha256 hash, and every download is hash-checked.
 `.github/workflows/docker.yml` builds the image and smoke-runs it on any change to the
-Dockerfile, `docker/`, `pyproject.toml`, or `uv.lock`.
+Dockerfile, `docker/`, `pyproject.toml`, `uv.lock`, or the two jlinalg smoke scripts. It
+fails unless jlinalg resolves `MKL-ILP64` and wires every vendor routine.
 
 **Run:**
 
@@ -127,6 +128,7 @@ Runs on `ubuntu-latest` and `macos-latest`.
 | Wheel repair (Linux) | `auditwheel repair` |
 | Wheel repair (macOS) | `delocate-wheel` |
 | Smoke tests | `smoke_test_c_extension.py`, `smoke_test_eigen_extension.py`, `smoke_test_jlinalg.py`, `smoke_test_matrix_text.py` |
+| Required BLAS backend | `OpenBLAS-ILP64` on Linux, `Accelerate-ILP64` on macOS, with DGEMM, DSYRK, DSYEVD and DSYEVR all wired |
 
 ### AVX2-optimised wheels (`build_avx2_wheels` job)
 

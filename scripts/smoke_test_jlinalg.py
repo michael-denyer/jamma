@@ -1,26 +1,40 @@
-"""Smoke test for the jlinalg C extension wheel — used by CIBW_TEST_COMMAND.
+"""Smoke test for the jlinalg C extension, run on the wheels and the image.
 
 Verifies:
 1. The compiled _jlinalg C extension imports successfully (ABI match)
 2. jlinalg_isa and HAS_OPENMP constants are present and correct type
-3. dgemm and dsyrk produce correct results when vendor BLAS is available
+3. Dispatch resolved the expected backend and wired every vendor routine
+4. dgemm and dsyrk produce correct results
 
-Exit 0 on success, exit 1 on any failure.
+The wiring check needs the capability flags. blas_backend keeps the vendor's name
+when a routine is not wired, and the facade then computes through NumPy.
 
-Usage (cibuildwheel):
-    CIBW_TEST_COMMAND = "python scripts/smoke_test_jlinalg.py"
+Exit 0 on success, non-zero on any failure.
+
+Usage:
+    python scripts/smoke_test_jlinalg.py OpenBLAS-ILP64
 """
 
+import argparse
 import sys
 
 import numpy as np
 
 from jamma.jlinalg import dgemm, dsyrk
 
+parser = argparse.ArgumentParser(description="Smoke-test the jlinalg C extension.")
+parser.add_argument("expected_backend", help="blas_backend this platform must resolve")
+expected_backend = parser.parse_args().expected_backend
+
 try:
     from jamma.jlinalg._jlinalg import (
         HAS_OPENMP,
         blas_backend,
+        blas_has_dgemm,
+        blas_has_dsyevd,
+        blas_has_dsyevr,
+        blas_has_dsyrk,
+        blas_has_eigh_factored,
         blas_is_ilp64,
         jlinalg_isa,
     )
@@ -46,6 +60,27 @@ if jlinalg_isa not in valid_isa:
 if not isinstance(HAS_OPENMP, bool):
     print(f"FAIL: HAS_OPENMP is {type(HAS_OPENMP)}, expected bool", file=sys.stderr)
     sys.exit(1)
+
+if blas_backend != expected_backend:
+    print(
+        f"FAIL: blas_backend is {blas_backend!r}, expected {expected_backend!r}",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+
+vendor_routines = {
+    "blas_has_dgemm": blas_has_dgemm,
+    "blas_has_dsyrk": blas_has_dsyrk,
+    "blas_has_dsyevd": blas_has_dsyevd,
+    "blas_has_dsyevr": blas_has_dsyevr,
+}
+if blas_backend == "MKL-ILP64":
+    vendor_routines["blas_has_eigh_factored"] = blas_has_eigh_factored
+unwired = [name for name, wired in vendor_routines.items() if not wired]
+if unwired:
+    print(f"FAIL: {blas_backend} left {', '.join(unwired)} at 0", file=sys.stderr)
+    sys.exit(1)
+print(f"Vendor routines wired: {', '.join(vendor_routines)}")
 
 rng = np.random.default_rng(42)
 

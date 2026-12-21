@@ -1,18 +1,12 @@
-"""Smoke test for jlinalg.eigh — used by cibuildwheel.
+"""Smoke test for the C extension's eigh, run on the wheels and the image.
 
 Verifies:
 1. The compiled C extension imports successfully (ABI match)
-2. eigh produces correct eigenvalues on a known matrix (if vendor LAPACK available)
+2. eigh produces correct eigenvalues and eigenvectors through vendor LAPACK
 
-In manylinux containers without vendor LAPACK, eigh raises RuntimeError.
-This is expected — the wheel still works via numpy.linalg.eigh fallback at runtime.
-
-v5.0: Own-LAPACK removed. The C extension eigh() requires vendor DSYEVD/DSYEVR.
-Detection flags (blas_has_dsyevd/dsyevr) may report True for BLAS backends that
-have BLAS symbols but lack LAPACK symbols, so we also catch RuntimeError at call time.
+The C eigh has no fallback. It raises RuntimeError when vendor LAPACK is missing
+or its ABI does not match, and that error fails this script.
 """
-
-import sys
 
 import numpy as np
 
@@ -27,20 +21,9 @@ from jamma.jlinalg._jlinalg import (
 print(f"_jlinalg OK, ABI={ABI_VERSION}, backend={blas_backend}")
 print(f"LAPACK: DSYEVD={blas_has_dsyevd}, DSYEVR={blas_has_dsyevr}")
 
-if not blas_has_dsyevd and not blas_has_dsyevr:
-    print("No vendor LAPACK — skipping eigh test (expected in manylinux)")
-    print("Eigen extension smoke test passed (import-only)")
-    sys.exit(0)
-
 n = 100
 K = np.eye(n, dtype=np.float64)
-try:
-    w, v, _ = eigh(K)
-except RuntimeError as exc:
-    # BLAS detected but LAPACK symbols missing — expected in some containers
-    print(f"Vendor LAPACK unavailable at runtime: {exc}")
-    print("Eigen extension smoke test passed (import-only)")
-    sys.exit(0)
+w, v, _ = eigh(K)
 
 assert w.shape == (n,), f"Expected ({n},) eigenvalues, got {w.shape}"
 assert v.shape == (n, n), f"Expected ({n},{n}) eigenvectors, got {v.shape}"

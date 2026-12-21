@@ -23,6 +23,8 @@ on:
       - "docker/**"
       - "pyproject.toml"
       - "uv.lock"
+      - "scripts/smoke_test_eigen_extension.py"
+      - "scripts/smoke_test_jlinalg.py"
       - ".github/workflows/docker.yml"
   push:
     branches: [main, master]
@@ -32,6 +34,8 @@ on:
       - "docker/**"
       - "pyproject.toml"
       - "uv.lock"
+      - "scripts/smoke_test_eigen_extension.py"
+      - "scripts/smoke_test_jlinalg.py"
       - ".github/workflows/docker.yml"
 
 permissions:
@@ -130,3 +134,13 @@ jobs:
           assert error < 1e-9, f"jlinalg eigh disagrees with numpy: {error:.3e}"
           print(f"jlinalg eigh max relative error: {error:.3e}")
           '
+
+      - name: Vendor BLAS and LAPACK are wired
+        env:
+          IMAGE_TAG: jamma-ci:${{ github.sha }}
+        run: |
+          set -euo pipefail
+          docker run --rm -i --platform linux/amd64 --entrypoint python \
+            "$IMAGE_TAG" - MKL-ILP64 < scripts/smoke_test_jlinalg.py
+          docker run --rm -i --platform linux/amd64 --entrypoint python \
+            "$IMAGE_TAG" - < scripts/smoke_test_eigen_extension.py

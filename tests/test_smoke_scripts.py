@@ -1,0 +1,106 @@
+"""The wheel and image smoke tests must fail when vendor BLAS or LAPACK is lost.
+
+``build-wheels.yml`` and ``docker.yml`` run these scripts against the shipped
+artifact. The facade falls back to NumPy, so a script that checks only numbers
+passes on a wheel that lost its vendor routines.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from jamma.jlinalg import HAS_C_EXTENSION, blas_backend
+
+SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
+JLINALG_SMOKE = str(SCRIPTS / "smoke_test_jlinalg.py")
+EIGEN_SMOKE = str(SCRIPTS / "smoke_test_eigen_extension.py")
+
+pytestmark = [
+    pytest.mark.tier0,
+    pytest.mark.skipif(
+        not HAS_C_EXTENSION,
+        reason="jlinalg C extension not compiled",
+    ),
+]
+
+
+def _python(*args: str, **env: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, *args],
+        capture_output=True,
+        text=True,
+        env={**os.environ, **env},
+        timeout=60,
+    )
+
+
+def test_jlinalg_smoke_passes_on_the_expected_backend():
+    proc = _python(JLINALG_SMOKE, blas_backend)
+
+    assert proc.returncode == 0, proc.stderr
+    assert "Smoke test passed" in proc.stdout
+
+
+def test_jlinalg_smoke_fails_on_another_backend():
+    proc = _python(JLINALG_SMOKE, "Other-ILP64")
+
+    assert proc.returncode == 1, proc.stdout
+    assert blas_backend in proc.stderr
+    assert "Other-ILP64" in proc.stderr
+
+
+def test_jlinalg_smoke_requires_an_expected_backend():
+    assert _python(JLINALG_SMOKE).returncode == 2
+
+
+@pytest.mark.parametrize(
+    ("switch", "flag"),
+    [
+        ("JLINALG_NO_VENDOR_DGEMM", "blas_has_dgemm"),
+        ("JLINALG_NO_VENDOR_DSYRK", "blas_has_dsyrk"),
+        ("JLINALG_NO_VENDOR_DSYEVR", "blas_has_dsyevr"),
+    ],
+)
+def test_jlinalg_smoke_fails_when_a_vendor_routine_is_unwired(switch, flag):
+    """The backend name still reads as the vendor's, so only the flag shows it."""
+    proc = _python(JLINALG_SMOKE, blas_backend, **{switch: "1"})
+
+    assert proc.returncode == 1, proc.stdout
+    assert flag in proc.stderr
+
+
+_EIGH_RAISES = """
+import runpy
+import sys
+
+from jamma.jlinalg import _jlinalg
+
+
+def eigh(K):
+    raise RuntimeError("eigh: ABI mismatch")
+
+
+_jlinalg.eigh = eigh
+_jlinalg.blas_has_dsyevd = _jlinalg.blas_has_dsyevr = int(sys.argv[2])
+runpy.run_path(sys.argv[1], run_name="__main__")
+"""
+
+
+def test_eigen_smoke_passes_on_a_working_extension():
+    proc = _python(EIGEN_SMOKE)
+
+    assert proc.returncode == 0, proc.stderr
+    assert "SPD reconstruction error" in proc.stdout
+
+
+@pytest.mark.parametrize("lapack_detected", ["1", "0"])
+def test_eigen_smoke_fails_when_eigh_raises(lapack_detected):
+    proc = _python("-c", _EIGH_RAISES, EIGEN_SMOKE, lapack_detected)
+
+    assert proc.returncode == 1, proc.stdout
+    assert "ABI mismatch" in proc.stderr

@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from jamma.jlinalg import HAS_C_EXTENSION, blas_backend
+from jamma.jlinalg import blas_backend, blas_is_ilp64
 
 SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
 JLINALG_SMOKE = str(SCRIPTS / "smoke_test_jlinalg.py")
@@ -23,8 +23,8 @@ EIGEN_SMOKE = str(SCRIPTS / "smoke_test_eigen_extension.py")
 pytestmark = [
     pytest.mark.tier0,
     pytest.mark.skipif(
-        not HAS_C_EXTENSION,
-        reason="jlinalg C extension not compiled",
+        not blas_is_ilp64,
+        reason="needs the C extension on an ILP64 vendor BLAS",
     ),
 ]
 
@@ -64,6 +64,13 @@ def test_jlinalg_smoke_requires_an_expected_backend():
         ("JLINALG_NO_VENDOR_DGEMM", "blas_has_dgemm"),
         ("JLINALG_NO_VENDOR_DSYRK", "blas_has_dsyrk"),
         ("JLINALG_NO_VENDOR_DSYEVR", "blas_has_dsyevr"),
+        pytest.param(
+            "JLINALG_NO_VENDOR_DSYRDB",
+            "blas_has_eigh_factored",
+            marks=pytest.mark.skipif(
+                blas_backend != "MKL-ILP64", reason="only MKL wires factored eigh"
+            ),
+        ),
     ],
 )
 def test_jlinalg_smoke_fails_when_a_vendor_routine_is_unwired(switch, flag):

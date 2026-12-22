@@ -7,7 +7,6 @@ not use uv.
 
 from __future__ import annotations
 
-import re
 import tomllib
 from pathlib import Path
 
@@ -19,10 +18,10 @@ _PYPROJECT = Path(__file__).resolve().parents[1] / "pyproject.toml"
 
 
 def test_dev_extra_is_the_dev_group_without_scipy():
-    """The extra leaves scipy out: its LP64 NumPy replaces an ILP64 one."""
+    """The extra omits scipy, which would replace an ILP64 NumPy with LP64."""
     metadata = tomllib.loads(_PYPROJECT.read_text())
     extra = metadata["project"]["optional-dependencies"]["dev"]
     group = metadata["dependency-groups"]["dev"]
-    without_scipy = [entry for entry in group if not re.match(r"scipy\b", entry)]
-    assert len(without_scipy) == len(group) - 1
-    assert sorted(extra) == sorted(without_scipy)
+    scipy = [entry for entry in group if entry.startswith("scipy")]
+    assert len(scipy) == 1
+    assert sorted([*extra, *scipy]) == sorted(group)

@@ -157,19 +157,22 @@ def formal_tree(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    ("check", "source"),
-    [("check_tla", "tla/Added.tla"), ("check_lean", "lean/Model/Added.lean")],
+    ("check", "source", "tools"),
+    [
+        (checker.check_tla, "tla/Added.tla", ["tlc-matrix.sh", "mutate.py"]),
+        (checker.check_lean, "lean/Model/Added.lean", ["mutate.py"]),
+    ],
 )
-def test_model_added_without_its_checks_is_reported(formal_tree, check, source):
+def test_model_added_without_its_checks_is_reported(formal_tree, check, source, tools):
     (formal_tree / source).touch()
-    problems = getattr(checker, check)(formal_tree / "scripts")
-    assert "Added: mutate.py exited 1" in problems
+    problems = check(formal_tree / "scripts")
+    assert {f"Added: {tool} exited 1" for tool in tools} <= set(problems)
 
 
-@pytest.mark.parametrize("check", ["check_tla", "check_lean"])
+@pytest.mark.parametrize("check", [checker.check_tla, checker.check_lean])
 def test_tree_without_models_fails(formal_tree, check):
     with pytest.raises(SystemExit, match="no model matches"):
-        getattr(checker, check)(formal_tree / "scripts")
+        check(formal_tree / "scripts")
 
 
 def test_cex_matrices_match_expected_failures():

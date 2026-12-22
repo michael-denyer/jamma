@@ -55,7 +55,7 @@ def test_no_job_step_runs_uv_sync_outside_the_composite_action(workflow_paths):
                         violations.append(f"{path.name}:{job_name}: {line.strip()}")
     assert not violations, (
         "uv sync must run only inside .github/actions/setup-jamma, or in "
-        "a documented per-side rebuild (fingerprint.yml, kinship-digest.yml):\n"
+        f"a documented per-side rebuild ({', '.join(sorted(_ALLOWED_BARE_UV_SYNC))}):\n"
         + "\n".join(violations)
     )
 
@@ -77,6 +77,7 @@ def test_allowed_bare_uv_sync_is_locked(name):
 
 
 def test_digest_workflow_offers_every_digest_script():
+    """PyYAML parses the bare workflow key ``on`` as ``True``."""
     triggers = _load_workflow(_WORKFLOWS_DIR / "kinship-digest.yml")[True]
     options = triggers["workflow_dispatch"]["inputs"]["digest"]["options"]
     scripts = (_REPO_ROOT / "scripts").glob("*_digest.py")

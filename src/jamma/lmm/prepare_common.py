@@ -31,7 +31,7 @@ from jamma.lmm.schema import DEFAULT_L_MAX, DEFAULT_L_MIN, LmmConfig
 class NullModel:
     """The null-model MLE, computed unconditionally for every LMM run.
 
-    The MLE optimization costs 0.8 ms at n=2k and 28.8 ms at n=100k, so
+    The MLE optimization costs about 2 ms at n=2k and 70 ms at n=100k, so
     gating it by lmm_mode saves nothing. Every runner computes both fields
     regardless of which test the run reports.
 
@@ -418,7 +418,7 @@ def _compute_null_model_common(
     """Compute the null model MLE, unconditionally, for every LMM run.
 
     Pure-NumPy version of the null model computation. The optimization costs
-    0.8 ms at n=2k and 28.8 ms at n=100k, so a mode gate here saves nothing;
+    about 2 ms at n=2k and 70 ms at n=100k, so a mode gate here saves nothing;
     every runner now gets both fields regardless of which test it reports.
 
     GEMMA computes both REML and MLE null lambdas in CalcLambda, but uses

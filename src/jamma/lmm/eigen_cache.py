@@ -31,9 +31,12 @@ from jamma.lmm.eigen_io import (
     load_manifest,
     member_record,
     publish_manifest,
+)
+from jamma.utils.npy_cache import (
+    load_npy_cache,
+    require_path_within_root,
     validate_path_token,
 )
-from jamma.utils.npy_cache import load_npy_cache, require_path_within_root
 
 # Version 3 adds one immutable generation and a complete chromosome member map.
 # Version 2 separated analysed-sample filtering from full-population centering.

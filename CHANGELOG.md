@@ -19,6 +19,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   files share no key. They reported zero drift.
 - The CI coverage floors for `jlinalg` and `kinship` rise from 18% and 50% to
   80%, against 90.6% and 96.6% measured.
+- `check_formal_models.py` reads its model lists from `tla/*.tla` and
+  `lean/Model/*.lean`. The lists were kept by hand, so a model that nobody
+  added to them was never checked.
+- `pip install -e '.[dev]'` installs `hatch-fancy-pypi-readme` and
+  `readme-renderer[md]`, as `uv sync` already did. A test compares the two lists.
+
+### Changed
+
+- The `kinship-digest.yml` workflow takes a `digest` input, `assoc` or
+  `kinship`, and replaces `assoc-digest.yml`.
 
 ## [8.3.4] - 2026-12-17
 

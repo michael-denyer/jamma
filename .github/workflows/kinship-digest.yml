@@ -1,12 +1,21 @@
-name: Kinship digest
+name: Result digest
+run-name: Result digest (${{ inputs.digest }})
 
+# Runs scripts/<digest>_digest.py on a base ref and on HEAD, for the digest
+# chosen at dispatch, and fails when a result differs.
+#
 # workflow_dispatch only. Never add this to the required-status-checks
 # ruleset: it needs a base-vs-head double build like the fingerprint gate,
-# and making it required would block every non-kinship PR.
+# and making it required would block every PR that leaves these paths alone.
 
 on:
   workflow_dispatch:
     inputs:
+      digest:
+        description: "Results to compare"
+        required: true
+        type: choice
+        options: [assoc, kinship]
       base_ref:
         description: "Ref to compare HEAD against (branch, tag, or SHA)"
         required: true
@@ -16,14 +25,16 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.digest }}
   cancel-in-progress: true
 
 jobs:
-  kinship-digest:
-    name: Kinship digest vs base
+  digest:
+    name: ${{ inputs.digest }} digest vs base
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      DIGEST: ${{ inputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -53,7 +64,7 @@ jobs:
       # for an older copy; both sides must run the head's key set.
       - name: Stage the digest script and its helper
         run: |
-          install -m 755 scripts/kinship_digest.py "${RUNNER_TEMP}/kinship_digest.py"
+          install -m 755 "scripts/${DIGEST}_digest.py" "${RUNNER_TEMP}/${DIGEST}_digest.py"
           install -m 644 scripts/_digest_common.py "${RUNNER_TEMP}/_digest_common.py"
 
       - name: Digest the head
@@ -62,7 +73,7 @@ jobs:
           uv sync --locked
           uv run python -m jamma.lmm._compile_accel
           uv run python -m jamma.jlinalg._compile_jlinalg
-          uv run python scripts/kinship_digest.py --out "${RUNNER_TEMP}/head.json"
+          uv run python "scripts/${DIGEST}_digest.py" --out "${RUNNER_TEMP}/head.json"
 
       - name: Digest the base
         env:
@@ -70,12 +81,12 @@ jobs:
         run: |
           set -euo pipefail
           git checkout --detach "${BASE_SHA}"
-          install -m 755 "${RUNNER_TEMP}/kinship_digest.py" scripts/kinship_digest.py
+          install -m 755 "${RUNNER_TEMP}/${DIGEST}_digest.py" "scripts/${DIGEST}_digest.py"
           install -m 644 "${RUNNER_TEMP}/_digest_common.py" scripts/_digest_common.py
           uv sync --locked
           uv run python -m jamma.lmm._compile_accel
           uv run python -m jamma.jlinalg._compile_jlinalg
-          uv run python scripts/kinship_digest.py --out "${RUNNER_TEMP}/base.json"
+          uv run python "scripts/${DIGEST}_digest.py" --out "${RUNNER_TEMP}/base.json"
 
       - name: Compare
         env:
@@ -83,14 +94,14 @@ jobs:
         run: |
           set -euo pipefail
           git checkout --force --detach "${HEAD_SHA}"
-          uv run python scripts/kinship_digest.py --diff \
+          uv run python "scripts/${DIGEST}_digest.py" --diff \
             "${RUNNER_TEMP}/base.json" "${RUNNER_TEMP}/head.json"
 
       - name: Keep the digests for inspection
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: kinship-digests
+          name: ${{ inputs.digest }}-digests
           path: |
             ${{ runner.temp }}/base.json
             ${{ runner.temp }}/head.json

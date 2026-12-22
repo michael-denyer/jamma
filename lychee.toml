@@ -41,6 +41,8 @@ exclude = [
     # gnu.org regularly times out for CI bots; these are well-known
     # boilerplate links with no value in verifying.
     "^https?://www\\.gnu\\.org/licenses",
+    # Has answered 403 to GitHub's runners, but opens in a browser.
+    "^https?://buymeacoffee\\.com/",
 ]
 
 # Don't attempt to verify mailto: links — lychee defaults to false but

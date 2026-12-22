@@ -20,10 +20,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `kinship-digest.yml` workflow takes a `digest` input, `assoc` or
   `kinship`, and replaces `assoc-digest.yml`.
 - The secret scan in `gitleaks.yml` runs the commit range through `git log`
-  before gitleaks does, and fails when `git log` fails. gitleaks 8.30.1 printed
-  `no leaks found` and exited 0 when its own `git log` failed, so the job
-  passed without scanning anything. A push or pull request with no new
-  commits still passes.
+  before gitleaks does. It fails when `git log` fails, or when `git log` writes
+  a stderr line other than the rename-limit and auto-gc warnings that gitleaks
+  8.30.1 tolerates. On any other stderr line gitleaks stops reading, prints
+  `no leaks found` and exits 0, so the job passed without scanning. A
+  `.gitattributes` line `* -` was enough: `git log` exits 0 but reports an
+  invalid attribute name. A push or pull request with no new commits still
+  passes.
 
 ### Removed
 

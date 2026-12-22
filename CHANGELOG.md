@@ -26,7 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `no leaks found` and exits 0, so the job passed without scanning. A
   `.gitattributes` line `* -` was enough: `git log` exits 0 but reports an
   invalid attribute name. A push or pull request with no new commits still
-  passes.
+  passes. The scan also reads files that `.gitattributes` marks `-diff` or
+  `binary`, which `git log` otherwise hides from gitleaks.
 
 ### Removed
 

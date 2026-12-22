@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The pipeline and `run_lmm_loco` resolve a LOCO run through one function,
   `plan_loco_run` in `jamma.lmm.loco`. Each had its own copy of the association
   plan and the kinship shape. Results are unchanged.
+- The `kinship-digest.yml` workflow takes a `digest` input, `assoc` or
+  `kinship`, and replaces `assoc-digest.yml`.
 
 ### Removed
 
@@ -55,6 +57,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that writes eigenpairs and fits only by the old estimate is now refused
   before it starts. A run that saves only kinship matrices still gets a
   warning, at the higher figure.
+- `check_formal_models.py` reads its model lists from `tla/*.tla` and
+  `lean/Model/*.lean`. The lists were kept by hand, so a model that nobody
+  added to them was never checked.
+- `pip install -e '.[dev]'` installs `hatch-fancy-pypi-readme` and
+  `readme-renderer[md]`, as `uv sync` already did. A test compares the two lists.
 
 ## [8.3.4] - 2026-12-17
 

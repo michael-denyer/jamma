@@ -188,7 +188,7 @@ computation.
 | `ci.yml` → `numpy-fallback-parity` | push/PR | `JAMMA_FORCE_NUMPY_FALLBACK=1 pytest -m tier1 tests/ -x -n 3`. GEMMA parity had never once run under the forced fallback; this job closes that gap for the tier1 selection. Not yet a required context — it waits for a week of green on master before joining the branch protection ruleset by name |
 | `test-slow.yml` | push to master | `pytest -m "tier2 or slow" -v -o 'addopts=' --no-cov` |
 | `fingerprint.yml` | PR touching `_lmm_*.c`, `_lmm_*.h`, `_build_support/`, or the fingerprint scripts | Builds both sides of the merge base and diffs per-entry-point result digests. Tolerance-based tests do not catch last-bit drift |
-| `kinship-digest.yml` | dispatch only | Builds a base ref and HEAD, runs `scripts/kinship_digest.py --out` on each, diffs with `--diff`. `fingerprint.yml` does not path-match `src/jamma/kinship/stream.py` or `src/jamma/kinship/loco.py`, so this is the only bit-exactness check a kinship or eigendecomposition change gets. Never a required check |
+| `kinship-digest.yml` | dispatch only: `gh workflow run kinship-digest.yml --ref <branch> -f digest=assoc`, or `-f digest=kinship` | Builds a base ref and HEAD, runs `scripts/<digest>_digest.py --out` on each, diffs with `--diff`. `assoc` covers association results from the pipeline's phenotype loop down to the chunk engine. `kinship` covers kinship and eigendecomposition. `fingerprint.yml` does not path-match `src/jamma/kinship/stream.py` or `src/jamma/kinship/loco.py`, so `kinship` is the only bit-exactness check a change there gets. Never a required check |
 | `sanitizers.yml` | Wednesday cron + dispatch | Broad forced-fallback suite plus focused native LMM/jlinalg, workspace, grouped-phenotype, and LOCO coverage under ASAN/UBSAN; both run serially |
 | `flaky-detect.yml` | Sunday 06:00 UTC + dispatch | `pytest` under five distinct `--randomly-seed` values, opens an issue on disagreement |
 | `formal.yml` | push/PR touching `tla/`, `lean/`, the checker or the workflow, + dispatch | `scripts/check_formal_models.py --tla` on everystate and `--lean`; see [§4.4](#44-rechecking) |
@@ -885,12 +885,14 @@ The `formal.yml` workflow reruns every model on a push or pull request that
 changes `tla/`, `lean/`, the checker or the workflow. Its `tla` job runs on
 everystate with no JDK, and its `lean` job builds the Lean models. Both run
 `scripts/check_formal_models.py` (`--tla` or `--lean`), which runs the commands
-below. Every `<Spec>.matrix` must pass in full, and every mutation must be
-detected. The rows that fail on purpose live in `ChunkPipeline.cex.matrix`,
-`EigenCache.cex.matrix` and `OutputBatch.cex.matrix`, and the checker's
-`EXPECTED_FAILURES` pins each one to the invariant it violates. They sit apart
-because tlc.py skips its every-action-fired check for a spec with a failing
-run. Set `FORMAL_VERIFY_DIR` to the skill directory to run it locally.
+below for every `tla/*.tla` and `lean/Model/*.lean`. It fails on a model that
+lacks its `.matrix` or `.mutations` file. Every `<Spec>.matrix` must pass in
+full, and every mutation must be detected. The rows that fail on purpose live
+in `ChunkPipeline.cex.matrix`, `EigenCache.cex.matrix` and
+`OutputBatch.cex.matrix`, and the checker's `EXPECTED_FAILURES` pins each one
+to the invariant it violates. They sit apart because tlc.py skips its
+every-action-fired check for a spec with a failing run. Set
+`FORMAL_VERIFY_DIR` to the skill directory to run it locally.
 
 The helper scripts belong to the `formal-verify`
 skill of [agent-formal-verify](https://github.com/michael-denyer/agent-formal-verify);
@@ -904,16 +906,15 @@ to a JDK's `java` binary when `java` on `PATH` has no runtime.
 ```sh
 TLC_ENGINE=everystate bash <skill-dir>/scripts/setup.sh tla
 bash <skill-dir>/scripts/setup.sh lean "$PWD/lean"
-for name in ChunkPipeline JoiningThreadPool LocoWorkers MatrixWriter SpawnPool TimedProgress EigenCache OutputBatch; do
-  TLC_ENGINE=everystate bash <skill-dir>/scripts/tlc-matrix.sh "$PWD/tla/$name.matrix"
-  TLC_ENGINE=everystate python3 <skill-dir>/scripts/mutate.py "$PWD/tla/$name.mutations"
+for matrix in tla/*.matrix; do
+  TLC_ENGINE=everystate bash <skill-dir>/scripts/tlc-matrix.sh "$PWD/$matrix"
 done
-for name in ChunkPipeline EigenCache OutputBatch; do
-  TLC_ENGINE=everystate bash <skill-dir>/scripts/tlc-matrix.sh "$PWD/tla/$name.cex.matrix"
+for mutations in tla/*.mutations; do
+  TLC_ENGINE=everystate python3 <skill-dir>/scripts/mutate.py "$PWD/$mutations"
 done
 bash <skill-dir>/scripts/lean-check.sh "$PWD/lean"
-for name in ChunkSlots MatrixBlocks TempNames; do
-  python3 <skill-dir>/scripts/mutate.py "$PWD/lean/Model/$name.mutations"
+for mutations in lean/Model/*.mutations; do
+  python3 <skill-dir>/scripts/mutate.py "$PWD/$mutations"
 done
 ```
 

@@ -2,10 +2,10 @@
 
 Asserts every workflow job routes through ``.github/actions/setup-jamma``
 instead of copying the checkout-uv-python-sync-compile ladder inline. The
-one documented exception is ``fingerprint.yml``, which must build both
-sides (PR head and merge base) itself in one job and so cannot delegate
-to a single composite-action call; its two ``uv sync`` invocations still
-carry ``--locked``.
+documented exceptions are ``fingerprint.yml`` and ``kinship-digest.yml``.
+Each must build both sides (head and base) in one job and so cannot
+delegate to a single composite-action call; their ``uv sync`` invocations
+still carry ``--locked``.
 """
 
 from __future__ import annotations
@@ -20,9 +20,7 @@ pytestmark = pytest.mark.tier0
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _WORKFLOWS_DIR = _REPO_ROOT / ".github" / "workflows"
 
-_ALLOWED_BARE_UV_SYNC = frozenset(
-    {"fingerprint.yml", "kinship-digest.yml", "assoc-digest.yml"}
-)
+_ALLOWED_BARE_UV_SYNC = frozenset({"fingerprint.yml", "kinship-digest.yml"})
 
 
 def _iter_run_lines(step: dict) -> list[str]:
@@ -57,8 +55,8 @@ def test_no_job_step_runs_uv_sync_outside_the_composite_action(workflow_paths):
                         violations.append(f"{path.name}:{job_name}: {line.strip()}")
     assert not violations, (
         "uv sync must run only inside .github/actions/setup-jamma, or in "
-        "a documented per-side rebuild (fingerprint.yml, kinship-digest.yml, "
-        "assoc-digest.yml):\n" + "\n".join(violations)
+        f"a documented per-side rebuild ({', '.join(sorted(_ALLOWED_BARE_UV_SYNC))}):\n"
+        + "\n".join(violations)
     )
 
 
@@ -76,6 +74,16 @@ def test_allowed_bare_uv_sync_is_locked(name):
     assert sync_lines, f"{name} no longer runs uv sync — update the exception list"
     for line in sync_lines:
         assert "--locked" in line, f"{name}: uv sync not locked: {line.strip()}"
+
+
+def test_digest_workflow_offers_every_digest_script():
+    """PyYAML parses the bare workflow key ``on`` as ``True``."""
+    triggers = _load_workflow(_WORKFLOWS_DIR / "kinship-digest.yml")[True]
+    options = triggers["workflow_dispatch"]["inputs"]["digest"]["options"]
+    scripts = (_REPO_ROOT / "scripts").glob("*_digest.py")
+    assert sorted(options) == sorted(
+        path.stem.removesuffix("_digest") for path in scripts
+    )
 
 
 def test_setup_jamma_action_exists():

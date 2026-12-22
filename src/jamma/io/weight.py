@@ -4,7 +4,7 @@ A ``-widv`` file has one weight per line, no header, in FAM sample order.
 For positive weights, divide centered K[i,j] by sqrt(w_i * w_j), then
 multiply each eigenvector row by sqrt(w_i) before association rotations.
 Nonpositive weights zero the corresponding kinship rows and columns and
-observation scales. Persist raw eigenvectors before scaling their rows.
+observation scales. Persist eigenvectors after scaling their rows, as GEMMA does.
 """
 
 from pathlib import Path

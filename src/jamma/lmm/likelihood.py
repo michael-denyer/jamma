@@ -8,8 +8,8 @@ alternative-model LogRL_f and the scalar ports GEMMA keeps alongside
 (CalcPPab, CalcPPPab, LogRL_dev2, CalcRLWald, CalcRLScore) live in
 ``tests/reference``.
 
-Also provides null model optimization via golden section search for Score
-and LRT tests.
+Also fits the null model, by golden section search and score refinement. The
+MLE fit feeds the Score and LRT tests, the REML fit the PVE estimate.
 
 This module owns likelihood evaluation and the golden section search. The
 packed Uab/Pab representation it evaluates over, the index tables, the
@@ -23,12 +23,12 @@ Reference: Zhou & Stephens (2012) Nature Genetics, Supplementary Information
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import partial
 
 import numpy as np
 from loguru import logger
 
 from jamma.lmm.pab import (
-    _NCVT1,
     build_index_table,
     calc_iab,
     calc_pab,
@@ -36,6 +36,7 @@ from jamma.lmm.pab import (
     guard_p_yy,
     reset_p_yy_warned,
 )
+from jamma.lmm.reml_score import refine_null_optimum
 
 __all__ = [
     "compute_null_model_lambda",
@@ -99,46 +100,21 @@ def reml_log_likelihood(
     return f
 
 
-def _mle_p_yy_scalar_null_ncvt1(Hi_eval: np.ndarray, Uab: np.ndarray) -> float:
-    """Compute null-model MLE P_yy for n_cvt=1.
-
-    Null model with n_cvt=1, so P_yy = Pab[1][5] = p1_yy.
-    Only row 0 and row 1 Schur complement needed.
-
-    Args:
-        Hi_eval: 1/(lambda*eigenvalues + 1) vector (n_samples,).
-        Uab: Matrix products (n_samples, 6) for n_cvt=1 null model.
-
-    Returns:
-        P_yy scalar for the null model.
-    """
-    s_ww = Hi_eval @ Uab[:, _NCVT1.ww]
-    s_wy = Hi_eval @ Uab[:, _NCVT1.wy]
-    s_yy = Hi_eval @ Uab[:, _NCVT1.yy]
-
-    if s_ww <= 0:
-        if s_ww < 0:
-            logger.warning(
-                f"Negative s_ww ({s_ww:.6e}) in scalar null MLE P_yy — "
-                "eigendecomposition may be degenerate."
-            )
-        return float(s_yy)
-    p1_yy = s_yy - s_wy * s_wy / s_ww
-    return float(p1_yy)
-
-
 def _golden_section_minimize(
     func: Callable[[float], float],
     l_min: float = 1e-5,
     l_max: float = 1e5,
     n_grid: int = 50,
     n_iter: int = 20,
+    refine: Callable[[float, float, float], float] | None = None,
 ) -> tuple[float, float]:
     """Minimize a scalar function over [l_min, l_max] using golden section search.
 
     Pure Python implementation using grid search + golden section refinement:
     1. Log-spaced grid search to bracket the minimum
     2. Golden section refinement within the bracket
+    3. Optional ``refine`` step, when the refined bracket left both coarse
+       endpoints
 
     Operates in log-lambda space for numerical stability across the wide
     lambda range (1e-5 to 1e5). After 20 iterations, achieves relative
@@ -151,6 +127,8 @@ def _golden_section_minimize(
         l_max: Upper bound for lambda search.
         n_grid: Number of coarse grid points.
         n_iter: Golden section refinement iterations.
+        refine: Maps the golden section log-lambda and the coarse grid bracket
+            around it to a more accurate log-lambda.
 
     Returns:
         (optimal_lambda, positive_logl) where positive_logl = -func(optimal_lambda).
@@ -208,6 +186,9 @@ def _golden_section_minimize(
             fd = _eval(math.exp(d))
 
     log_opt = (a + b) / 2.0
+    coarse_a, coarse_b = log_lambdas[idx_low], log_lambdas[idx_high]
+    if refine is not None and a > coarse_a and b < coarse_b:
+        log_opt = refine(log_opt, coarse_a, coarse_b)
     opt_lambda = math.exp(log_opt)
     opt_val = func(opt_lambda)
     if math.isnan(opt_val):
@@ -226,10 +207,11 @@ def compute_null_model_lambda(
 ) -> tuple[float, float]:
     """Compute lambda under null model (no genotype effect).
 
-    Used by Score test (-lmm 3) which reuses null model lambda for all SNPs
-    instead of re-optimizing per SNP (as Wald does).
+    Used for the PVE estimate, whose standard error comes from the REML
+    curvature at this lambda.
 
     Uses reml_log_likelihood(), GEMMA's LogRL_f with calc_null=true.
+    refine_null_optimum() refines an interior optimum.
 
     Args:
         eigenvalues: Kinship eigenvalues (n_samples,)
@@ -248,9 +230,10 @@ def compute_null_model_lambda(
     def neg_reml_null(lam: float) -> float:
         return -reml_log_likelihood(lam, eigenvalues, Uab, n_cvt)
 
-    lambda_null, logl_null = _golden_section_minimize(neg_reml_null, l_min, l_max)
-
-    return lambda_null, logl_null
+    refine = partial(
+        refine_null_optimum, eigenvalues=eigenvalues, Uab=Uab, n_cvt=n_cvt, reml=True
+    )
+    return _golden_section_minimize(neg_reml_null, l_min, l_max, refine=refine)
 
 
 def mle_log_likelihood(
@@ -291,13 +274,8 @@ def mle_log_likelihood(
     Hi_eval = 1.0 / v_temp
     logdet_h = np.sum(np.log(np.abs(v_temp)))
 
-    if n_cvt == 1:
-        P_yy_raw = _mle_p_yy_scalar_null_ncvt1(Hi_eval, Uab)
-    else:
-        Pab = calc_pab(n_cvt, Hi_eval, Uab)
-        P_yy_raw = Pab[n_cvt, build_index_table(n_cvt).idx_yy]
-
-    P_yy = float(guard_p_yy(P_yy_raw))
+    Pab = calc_pab(n_cvt, Hi_eval, Uab)
+    P_yy = float(guard_p_yy(Pab[n_cvt, build_index_table(n_cvt).idx_yy]))
 
     c = 0.5 * n * (np.log(n) - np.log(2 * np.pi) - 1.0)
     f = c - 0.5 * logdet_h - 0.5 * n * np.log(P_yy)
@@ -315,10 +293,12 @@ def compute_null_model_mle(
 ) -> tuple[float, float]:
     """Compute MLE lambda under null model (no genotype effect).
 
-    Used by LRT (-lmm 2) which requires MLE (not REML) likelihood.
+    Used by LRT (-lmm 2), which requires MLE (not REML) likelihood, and by
+    the Score test (-lmm 3), which weights every SNP by this lambda.
     The null model MLE is computed once and reused for all SNPs.
 
     Uses mle_log_likelihood(), GEMMA's LogL_f with calc_null=true.
+    refine_null_optimum() refines an interior optimum.
 
     Args:
         eigenvalues: Kinship eigenvalues (n_samples,)
@@ -337,6 +317,7 @@ def compute_null_model_mle(
     def neg_mle_null(lam: float) -> float:
         return -mle_log_likelihood(lam, eigenvalues, Uab, n_cvt)
 
-    lambda_null_mle, logl_H0 = _golden_section_minimize(neg_mle_null, l_min, l_max)
-
-    return lambda_null_mle, logl_H0
+    refine = partial(
+        refine_null_optimum, eigenvalues=eigenvalues, Uab=Uab, n_cvt=n_cvt, reml=False
+    )
+    return _golden_section_minimize(neg_mle_null, l_min, l_max, refine=refine)

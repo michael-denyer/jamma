@@ -202,7 +202,6 @@ class TestJlinalgABIValidation:
             fake.blas_has_dsyevd = 0
             fake.blas_has_dsyevr = 0
             fake.blas_has_dsyrk = 0
-            fake.blas_has_lapacke_dsyevd = 0
             fake.blas_is_ilp64 = 0
             fake.compute_snp_stats_chunk = lambda *a, **k: None
             fake.dgemm = lambda *a, **k: None

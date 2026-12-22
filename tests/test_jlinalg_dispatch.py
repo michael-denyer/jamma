@@ -312,12 +312,6 @@ class TestCapabilityFlags:
         assert isinstance(blas_has_dsyevd, int)
         assert blas_has_dsyevd in (0, 1)
 
-    def test_blas_has_lapacke_dsyevd_is_int(self):
-        from jamma.jlinalg import blas_has_lapacke_dsyevd
-
-        assert isinstance(blas_has_lapacke_dsyevd, int)
-        assert blas_has_lapacke_dsyevd in (0, 1)
-
     def test_dsyrk_capability_consistent_with_backend(self):
         """If backend is ILP64, dsyrk should be available."""
         from jamma.jlinalg import blas_backend, blas_has_dsyrk
@@ -325,20 +319,6 @@ class TestCapabilityFlags:
         if "ILP64" in blas_backend or "Accelerate" in blas_backend:
             assert blas_has_dsyrk == 1, (
                 f"Backend {blas_backend} is ILP64 but blas_has_dsyrk=0"
-            )
-
-    def test_lapacke_dsyevd_consistent_with_backend(self):
-        """Accelerate has no LAPACKE; MKL does."""
-        from jamma.jlinalg import blas_backend, blas_has_lapacke_dsyevd
-
-        if blas_backend == "Accelerate-ILP64":
-            assert blas_has_lapacke_dsyevd == 0, (
-                "Accelerate should not have LAPACKE but "
-                f"blas_has_lapacke_dsyevd={blas_has_lapacke_dsyevd}"
-            )
-        if blas_backend == "numpy-fallback":
-            assert blas_has_lapacke_dsyevd == 0, (
-                f"Backend {blas_backend} should not have LAPACKE"
             )
 
 

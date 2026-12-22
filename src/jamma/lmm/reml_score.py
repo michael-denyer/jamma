@@ -7,6 +7,7 @@ score information that rounded log-likelihood comparisons can discard.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 
 import numpy as np
@@ -65,25 +66,32 @@ def _differentiate_pab_recursion_twice(
             )
 
 
-def null_reml_dev2(
-    lambda_val: float, eigenvalues: np.ndarray, Uab: np.ndarray, n_cvt: int
-) -> float:
-    """Return the second derivative in lambda of the null REML log-likelihood.
+def null_likelihood_derivatives(
+    lambda_val: float,
+    eigenvalues: np.ndarray,
+    Uab: np.ndarray,
+    n_cvt: int,
+    *,
+    reml: bool,
+) -> tuple[float, float]:
+    """Return the first and second derivatives in lambda of the null likelihood.
 
-    Analytic, as in GEMMA's LogRL_dev2. A difference stencil on the
-    log-likelihood is rounding noise at the lower lambda bound.
+    Analytic, as in GEMMA's LogRL_dev1 and LogRL_dev2. A difference stencil on
+    the log-likelihood is rounding noise at the lower lambda bound.
     Treat cancellation within the roundoff scale of the sample reductions
     as zero curvature. Otherwise even an identity kinship can yield a
     spurious finite standard error on an exactly flat profile.
 
     Args:
-        lambda_val: Null-model REML lambda.
+        lambda_val: Null-model lambda.
         eigenvalues: Kinship eigenvalues (n_samples,).
         Uab: Null-model Uab (n_samples, n_index).
         n_cvt: Number of covariates.
+        reml: Differentiate the REML log-likelihood if True, the MLE if False.
 
     Returns:
-        The second derivative, or NaN when the projection is degenerate.
+        Both derivatives, each NaN when P_yy is negative or, for REML, when a
+        covariate pivot is not positive.
     """
     hi = 1.0 / (lambda_val * eigenvalues + 1.0)
     k_hi = eigenvalues * hi
@@ -95,27 +103,85 @@ def null_reml_dev2(
     _differentiate_pab_recursion(pab, first, n_cvt)
     _differentiate_pab_recursion_twice(pab, first, second, n_cvt)
 
-    def log_dev2(cell: tuple[int, int], value: float) -> float:
-        return float(second[cell] / value - (first[cell] / value) ** 2)
+    def log_derivatives(cell: tuple[int, int], value: float) -> tuple[float, float]:
+        slope = first[cell] / value
+        return float(slope), float(second[cell] / value - slope**2)
 
     table = build_index_table(n_cvt)
-    iab = calc_iab(n_cvt, Uab)
-    logdet_hiw_dev2 = 0.0
-    for cell in table.logdet_diag_indices[:n_cvt]:
-        if not (pab[cell] > 0.0 and iab[cell] > 0.0):
-            return float("nan")
-        logdet_hiw_dev2 += log_dev2(cell, pab[cell])
-    yy = (n_cvt, table.idx_yy)
-    log_p_yy_dev2 = log_dev2(yy, float(guard_p_yy(pab[yy])))
     n = len(eigenvalues)
+    df = n
+    logdet_hiw_dev1 = logdet_hiw_dev2 = 0.0
+    if reml:
+        df = n - n_cvt
+        iab = calc_iab(n_cvt, Uab)
+        for cell in table.logdet_diag_indices[:n_cvt]:
+            if not (pab[cell] > 0.0 and iab[cell] > 0.0):
+                return float("nan"), float("nan")
+            dev1, dev2 = log_derivatives(cell, pab[cell])
+            logdet_hiw_dev1 += dev1
+            logdet_hiw_dev2 += dev2
+    yy = (n_cvt, table.idx_yy)
+    log_p_yy_dev1, log_p_yy_dev2 = log_derivatives(yy, float(guard_p_yy(pab[yy])))
+    slope = -0.5 * (float(np.sum(k_hi)) + logdet_hiw_dev1 + df * log_p_yy_dev1)
     logdet_h = 0.5 * float(np.sum(k_hi * k_hi))
     covariates = 0.5 * logdet_hiw_dev2
-    residual = 0.5 * (n - n_cvt) * log_p_yy_dev2
+    residual = 0.5 * df * log_p_yy_dev2
     curvature = logdet_h - covariates - residual
     scale = logdet_h + abs(covariates) + abs(residual)
     if np.isfinite(scale) and abs(curvature) <= n * np.finfo(float).eps * scale:
-        return 0.0
-    return curvature
+        return slope, 0.0
+    return slope, curvature
+
+
+def refine_null_optimum(
+    log_opt: float,
+    coarse_a: float,
+    coarse_b: float,
+    eigenvalues: np.ndarray,
+    Uab: np.ndarray,
+    n_cvt: int,
+    *,
+    reml: bool,
+) -> float:
+    """Refine an interior null-model peak until the log-lambda error is small.
+
+    Applies the acceptance rule of ``_refine_reml_optima``, with the analytic
+    curvature in place of a score difference.
+
+    Args:
+        log_opt: Golden section estimate of the optimal log-lambda.
+        coarse_a, coarse_b: Coarse grid bracket that no step may leave.
+        eigenvalues: Kinship eigenvalues (n_samples,).
+        Uab: Null-model Uab (n_samples, n_index).
+        n_cvt: Number of covariates.
+        reml: Refine the REML optimum if True, the MLE optimum if False.
+
+    Returns:
+        The refined log-lambda, or ``log_opt`` when no step is safe.
+    """
+
+    def score_and_curvature(log_lambda: float) -> tuple[float, float]:
+        lam = math.exp(log_lambda)
+        dev1, dev2 = null_likelihood_derivatives(
+            lam, eigenvalues, Uab, n_cvt, reml=reml
+        )
+        return lam * dev1, lam * dev1 + lam * lam * dev2
+
+    score, curvature = score_and_curvature(log_opt)
+    for _ in range(3):
+        if not curvature < 0.0:
+            break
+        candidate = log_opt - score / curvature
+        if not coarse_a <= candidate <= coarse_b:
+            break
+        corrected_score, corrected_curvature = score_and_curvature(candidate)
+        if not abs(corrected_score) < abs(score):
+            break
+        log_opt = candidate
+        if abs(corrected_score / curvature) <= 1e-10:
+            break
+        score, curvature = corrected_score, corrected_curvature
+    return log_opt
 
 
 def _compensated_weighted_sum(weights: np.ndarray, values: np.ndarray) -> np.ndarray:

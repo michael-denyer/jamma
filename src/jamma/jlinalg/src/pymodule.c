@@ -791,13 +791,9 @@ PyMODINIT_FUNC PyInit__jlinalg(void) {
         const char *name;
         int (*get)(void);
     } BLAS_FLAGS[] = {
-        {"blas_is_ilp64", blas_is_ilp64},
-        {"blas_has_dgemm", blas_has_external},
-        {"blas_has_dsyrk", blas_has_dsyrk},
-        {"blas_has_dsyevd", blas_has_dsyevd},
-        {"blas_has_lapacke_dsyevd", blas_has_lapacke_dsyevd},
-        {"blas_has_dsyevr", blas_has_dsyevr},
-        {"blas_has_eigh_factored", blas_has_eigh_factored},
+        {"blas_is_ilp64", blas_is_ilp64},     {"blas_has_dgemm", blas_has_external},
+        {"blas_has_dsyrk", blas_has_dsyrk},   {"blas_has_dsyevd", blas_has_dsyevd},
+        {"blas_has_dsyevr", blas_has_dsyevr}, {"blas_has_eigh_factored", blas_has_eigh_factored},
     };
     for (size_t i = 0; i < sizeof BLAS_FLAGS / sizeof *BLAS_FLAGS; i++) {
         if (PyModule_AddIntConstant(m, BLAS_FLAGS[i].name, BLAS_FLAGS[i].get()) < 0) goto fail;

@@ -82,7 +82,9 @@ def _spy_genotype_reads(monkeypatch: pytest.MonkeyPatch) -> list[tuple[int, int]
     reads: list[tuple[int, int]] = []
     real_open_bed = plink.open_bed
     monkeypatch.setattr(
-        plink, "open_bed", lambda path: _RecordingBed(real_open_bed(path), reads)
+        plink,
+        "open_bed",
+        lambda *args, **kwargs: _RecordingBed(real_open_bed(*args, **kwargs), reads),
     )
     return reads
 

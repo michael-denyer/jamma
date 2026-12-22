@@ -23,7 +23,7 @@ from jamma.lmm.likelihood import (
     compute_null_model_mle,
 )
 from jamma.lmm.pab import compute_Uab
-from jamma.lmm.reml_score import null_reml_dev2
+from jamma.lmm.reml_score import null_likelihood_derivatives
 from jamma.lmm.schema import DEFAULT_L_MAX, DEFAULT_L_MIN, LmmConfig
 
 
@@ -31,7 +31,7 @@ from jamma.lmm.schema import DEFAULT_L_MAX, DEFAULT_L_MIN, LmmConfig
 class NullModel:
     """The null-model MLE, computed unconditionally for every LMM run.
 
-    The MLE optimization costs 0.8 ms at n=2k and 28.8 ms at n=100k, so
+    The MLE optimization costs about 2 ms at n=2k and 70 ms at n=100k, so
     gating it by lmm_mode saves nothing. Every runner computes both fields
     regardless of which test the run reports.
 
@@ -418,7 +418,7 @@ def _compute_null_model_common(
     """Compute the null model MLE, unconditionally, for every LMM run.
 
     Pure-NumPy version of the null model computation. The optimization costs
-    0.8 ms at n=2k and 28.8 ms at n=100k, so a mode gate here saves nothing;
+    about 2 ms at n=2k and 70 ms at n=100k, so a mode gate here saves nothing;
     every runner now gets both fields regardless of which test it reports.
 
     GEMMA computes both REML and MLE null lambdas in CalcLambda, but uses
@@ -568,8 +568,8 @@ def compute_and_log_pve(
     where trace_G = trace(K) / n.
 
     Called by all LMM runners after eigendecomp + rotation, regardless of
-    lmm_mode. The REML null lambda optimization is cheap (single golden
-    section search, ~20 iterations).
+    lmm_mode. The REML null lambda optimization is cheap: one scalar search
+    per phenotype.
 
     Args:
         eigenvalues_np: Kinship eigenvalues as numpy array.
@@ -593,7 +593,9 @@ def compute_and_log_pve(
     logger.info(f"pve estimate in the null model = {pve:.6f}")
 
     Uab = compute_Uab(UtW, Uty, Utx=None)
-    dev2 = null_reml_dev2(lambda_remle, eigenvalues_np, Uab, n_cvt)
+    _dev1, dev2 = null_likelihood_derivatives(
+        lambda_remle, eigenvalues_np, Uab, n_cvt, reml=True
+    )
 
     pve_se: float | None = None
     if dev2 < 0:

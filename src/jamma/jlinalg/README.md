@@ -41,7 +41,6 @@ All functions accept and return `numpy.ndarray` (float64, C-contiguous).
 | `blas_is_ilp64` | `int` | 1 if active BLAS uses 64-bit integers |
 | `blas_has_dgemm` | `int` | 1 if vendor DGEMM is wired; when 0, `dgemm` is the NumPy implementation |
 | `blas_has_dsyevd` | `int` | 1 if vendor DSYEVD available |
-| `blas_has_lapacke_dsyevd` | `int` | 1 if the vendor exposes DSYEVD through the LAPACKE row-major interface |
 | `blas_has_dsyevr` | `int` | 1 if vendor DSYEVR available |
 | `blas_has_dsyrk` | `int` | 1 if vendor DSYRK available |
 | `HAS_C_EXTENSION` | `bool` | True if the compiled C extension is loaded |

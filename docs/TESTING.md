@@ -188,7 +188,7 @@ computation.
 | `ci.yml` → `numpy-fallback-parity` | push/PR | `JAMMA_FORCE_NUMPY_FALLBACK=1 pytest -m tier1 tests/ -x -n 3`. GEMMA parity had never once run under the forced fallback; this job closes that gap for the tier1 selection. Not yet a required context — it waits for a week of green on master before joining the branch protection ruleset by name |
 | `test-slow.yml` | push to master | `pytest -m "tier2 or slow" -v -o 'addopts=' --no-cov` |
 | `fingerprint.yml` | PR touching `_lmm_*.c`, `_lmm_*.h`, `_build_support/`, or the fingerprint scripts | Builds both sides of the merge base and diffs per-entry-point result digests. Tolerance-based tests do not catch last-bit drift |
-| `kinship-digest.yml` | dispatch only | Builds a base ref and HEAD, runs `scripts/kinship_digest.py --out` on each, diffs with `--diff`. `fingerprint.yml` does not path-match `src/jamma/kinship/stream.py` or `src/jamma/kinship/loco.py`, so this is the only bit-exactness check a kinship or eigendecomposition change gets. Never a required check |
+| `kinship-digest.yml` | dispatch only: `gh workflow run kinship-digest.yml --ref <branch> -f digest=assoc`, or `-f digest=kinship` | Builds a base ref and HEAD, runs `scripts/<digest>_digest.py --out` on each, diffs with `--diff`. `assoc` covers association results from the pipeline's phenotype loop down to the chunk engine. `kinship` covers kinship and eigendecomposition. `fingerprint.yml` does not path-match `src/jamma/kinship/stream.py` or `src/jamma/kinship/loco.py`, so `kinship` is the only bit-exactness check a change there gets. Never a required check |
 | `sanitizers.yml` | Wednesday cron + dispatch | Broad forced-fallback suite plus focused native LMM/jlinalg, workspace, grouped-phenotype, and LOCO coverage under ASAN/UBSAN; both run serially |
 | `flaky-detect.yml` | Sunday 06:00 UTC + dispatch | `pytest` under five distinct `--randomly-seed` values, opens an issue on disagreement |
 | `formal.yml` | push/PR touching `tla/`, `lean/`, the checker or the workflow, + dispatch | `scripts/check_formal_models.py --tla` on everystate and `--lean`; see [§4.4](#44-rechecking) |
@@ -836,7 +836,7 @@ real code.
 | `tla/MatrixWriter` | The native matrix writer (`io/_native_matrix_writer.py`) writes blocks in order. Each buffer serves one block at a time. A formatting failure is reported for the first failing block and nothing is written after it. The file is published only when every block was written without error. The writer returns only after every formatter has finished, even when shutdown is interrupted. | 1, 2 and 3 workers; 1, 2 and the shipped `2 * workers` buffers; 0, 1, 3 and 5 blocks; no failure, failure at every block, and one later failure. | Every run passes. 13 mutations detected. | `tests/test_native_matrix_writer_interrupt.py` | [matrix writer](formal-writer.md) |
 | `tla/SpawnPool` | The spawn pool for matrix text I/O (`io/_parallel_text.py`) consumes results in task order. When a worker process exits, the parent stops waiting for the lost result, then terminates and joins the pool before the temporary files are removed. | 1, 2 and 3 processes; 0, 1, 3 and 5 tasks; a task error or a worker exit at every task. | Every run passes. 5 mutations detected. | `tests/test_spawn_pool_exit.py` | [spawn pool](formal-spawn.md) |
 | `tla/TimedProgress` | `timed_progress` (`core/progress.py`) never shows 100% before the work has finished successfully. The worker's result or exception, including a `BaseException`, reaches the caller. A normal return follows the worker thread's exit, and the call returns or is cancelled. | An empty result, a result, an `Exception` and a `BaseException`; a stdout failure while polling; a caller interrupt. | Every run passes. 9 mutations detected. | `tests/test_timed_progress_completion.py` | [timed progress](formal-progress.md) |
-| `tla/EigenCache` | The eigendecomposition cache (`lmm/eigen_io.py`, `lmm/eigen_cache.py`, `lmm/loco_eigen.py`, `utils/npy_cache.py`) accepts a cached pair only when both members hold what the generation its manifest names wrote, for the reader's cache key and sample digest. Every manifest, also after a power cut, names members that are present and whole, and its own bytes are never torn. A manifest names one generation's pairs under its writer's key and digest. A LOCO reader treats a damaged member as a miss to recompute, its cache hits change no file, and a started reader finishes. | 1, 2 and 3 writers; 1 and 2 chromosomes; per-chromosome, full LOCO and whole-genome writes; a writer killed at any step; one power cut; legacy text members; a failed sidecar write; a prior committed or torn generation; writers with another cache key or sample digest. | Every run but one passes. A legacy text member torn by a power cut before #458 passes the size-only check (`eigen_cache.py:284-285`); after a further power cut tears its sidecar, the LOCO reader raises (`loco_eigen.py:570-571`) instead of recomputing. 23 mutations detected. | `tests/test_loco_eigen_cache.py`, `tests/test_eigen_cache_key.py` | |
+| `tla/EigenCache` | The eigendecomposition cache (`lmm/eigen_io.py`, `lmm/eigen_cache.py`, `lmm/loco_eigen.py`, `utils/npy_cache.py`) accepts a cached pair only when both members hold what the generation its manifest names wrote, for the reader's cache key and sample digest. Every manifest, also after a power cut, names members that are present and whole, and its own bytes are never torn. A manifest names one generation's pairs under its writer's key and digest. A LOCO reader treats a damaged member as a miss to recompute, its cache hits change no file, and a started reader finishes. | 1, 2 and 3 writers; 1 and 2 chromosomes; per-chromosome, full LOCO and whole-genome writes; a writer killed at any step; one power cut; legacy text members; a failed sidecar write; a prior committed or torn generation; writers with another cache key or sample digest. | Every run but one passes. A legacy text member torn by a power cut before #458 passes the size-only check (`eigen_cache.py:287-288`); after a further power cut tears its sidecar, the LOCO reader raises (`loco_eigen.py:137-146`) instead of recomputing. 23 mutations detected. | `tests/test_loco_eigen_cache.py`, `tests/test_eigen_cache_key.py` | |
 | `tla/OutputBatch` | Staged family publication (`utils/atomic_publish.py`, `OutputBatch` and `staged_outputs`) never loses an original before the commit completes, also after a kill: it stays at its target or at a hidden name the next run's scan names. A normal return leaves the batch's new file at every target. A raise leaves either the whole family new or each target as it was, unless a disturbed rollback names that target. A failed with-body publishes nothing. No rollback, discard, cleanup or rename-aside step removes or replaces a file the batch did not create or back up. Every stage, reservation or backup left on disk is named in a warning, rollback note or the raised exception, and the leftover scan names every earlier run's leftover. The batch raises only for a fault, an interrupt, a failed with-body or another actor's action on its names, and every `__exit__` returns or raises. | 1, 2 and 3 targets, with and without originals and hard links; up to 2 OSErrors at every system call; up to 2 KeyboardInterrupts at every phase; a with-body failure; a kill; up to 2 creates, publishes or deletes by another actor; 2 leftovers from an earlier run. | 49 of 56 runs pass. The 7 failing runs are gaps in the shipped code, each reproduced: an interrupt at `__exit__` entry, before its `try`, leaves unnamed stages; another actor replacing a file between a check and the act that relies on it gets it clobbered (six windows, including a replaced stage published silently between :303 and :305). 35 mutations detected. | `tests/test_atomic_publish.py` | |
 | `lean/Model/ChunkSlots` | The buffer index `counter % buffers` (`lmm/chunk_runner_numpy.py`) is in range, and consecutive chunks use different buffers when there are at least two. | Proved for every non-negative counter and positive buffer count. The bounded search covers counters 0 to 20 and 1 to 8 buffers. | Proved. 2 mutations detected. | | [arithmetic](formal-arithmetic.md) |
 | `lean/Model/LogdetProduct` | `logdet_h_lambda` (`lmm/_lmm_logdet.h`) and `validate_eigenvalues` (`lmm/_lmm_support.c`). The bit split gives a mantissa in [1/2, 1) and an exponent whose product is exactly the input, for every positive normal double. Each lane's running product stays in [2^-17, 1] in the main loop, [2^-19, 1] after the tail and [1/4, 1] in the combine, so it never underflows. Every exponent sum fits int64 and converts to double exactly. The value passed to `log` is the exact product of the n values times one rounding factor per multiply, n + 3 in all. An eigenvalue the validator admits gives a finite `lambda * ev + 1` of at least 2^-1022 for every 0 < lambda <= l_max. | Proved for every input under these assumptions: rounding is monotone, exact on doubles and within 2^-53 relative in the normal range, none of which is proved for round-to-nearest-even here; n_samples <= 2^31 - 5; the validator and the kernel contract `lambda * ev + 1.0` the same way. The Apple clang arm64 build fuses both into `fmadd`, checked in its disassembly; gcc with `-std=c11` fuses neither. The bounded searches cover hand-picked and sampled bit patterns, lane runs to n = 128, and eigenvalues near -1/l_max for several l_max. 1,020 bit patterns and 65 whole-function inputs agree bit-for-bit with the header, fused and unfused. | Proved. 17 mutations detected. Not covered: the rounding of `log(p) + e * ln 2`; a theorem joining the admission result to the lane theorems' bit-pattern precondition; lane renormalisation is the value-level split, tied to the bit split by sampled checks only. The admission theorem assumes lambda <= l_max; `search_lambda` in `lmm/_lmm_lambda_search.h` clamps every lambda the search evaluates to l_max, which `test_edge_eigenvalue_keeps_the_l_max_peak` checks, not this model. | | |
@@ -859,7 +859,7 @@ waiting for the Condition's mutex eventually gets it; its safety properties do
 not depend on that. The Lean proofs use unbounded non-negative integers, which
 match Python's. The buffer-capacity proof assumes 32 bytes per formatted value
 and does not prove the native formatter. `EigenCache` checks durability as
-POSIX gives it; on Windows the directory fsync is skipped (`eigen_io.py:522`).
+POSIX gives it; on Windows the directory fsync is skipped (`eigen_io.py:509`).
 It covers the managed cache only: eigen files a user supplies without a
 manifest, digest-less manifests from older releases, and a legacy setting
 that differs between the run that wrote a generation and the run that reads
@@ -885,12 +885,14 @@ The `formal.yml` workflow reruns every model on a push or pull request that
 changes `tla/`, `lean/`, the checker or the workflow. Its `tla` job runs on
 everystate with no JDK, and its `lean` job builds the Lean models. Both run
 `scripts/check_formal_models.py` (`--tla` or `--lean`), which runs the commands
-below. Every `<Spec>.matrix` must pass in full, and every mutation must be
-detected. The rows that fail on purpose live in `ChunkPipeline.cex.matrix`,
-`EigenCache.cex.matrix` and `OutputBatch.cex.matrix`, and the checker's
-`EXPECTED_FAILURES` pins each one to the invariant it violates. They sit apart
-because tlc.py skips its every-action-fired check for a spec with a failing
-run. Set `FORMAL_VERIFY_DIR` to the skill directory to run it locally.
+below for every `tla/*.tla` and `lean/Model/*.lean`. It fails on a model that
+lacks its `.matrix` or `.mutations` file. Every `<Spec>.matrix` must pass in
+full, and every mutation must be detected. The rows that fail on purpose live
+in `ChunkPipeline.cex.matrix`, `EigenCache.cex.matrix` and
+`OutputBatch.cex.matrix`, and the checker's `EXPECTED_FAILURES` pins each one
+to the invariant it violates. They sit apart because tlc.py skips its
+every-action-fired check for a spec with a failing run. Set
+`FORMAL_VERIFY_DIR` to the skill directory to run it locally.
 
 The helper scripts belong to the `formal-verify`
 skill of [agent-formal-verify](https://github.com/michael-denyer/agent-formal-verify);
@@ -904,16 +906,15 @@ to a JDK's `java` binary when `java` on `PATH` has no runtime.
 ```sh
 TLC_ENGINE=everystate bash <skill-dir>/scripts/setup.sh tla
 bash <skill-dir>/scripts/setup.sh lean "$PWD/lean"
-for name in ChunkPipeline JoiningThreadPool LocoWorkers MatrixWriter SpawnPool TimedProgress EigenCache OutputBatch; do
-  TLC_ENGINE=everystate bash <skill-dir>/scripts/tlc-matrix.sh "$PWD/tla/$name.matrix"
-  TLC_ENGINE=everystate python3 <skill-dir>/scripts/mutate.py "$PWD/tla/$name.mutations"
+for matrix in tla/*.matrix; do
+  TLC_ENGINE=everystate bash <skill-dir>/scripts/tlc-matrix.sh "$PWD/$matrix"
 done
-for name in ChunkPipeline EigenCache OutputBatch; do
-  TLC_ENGINE=everystate bash <skill-dir>/scripts/tlc-matrix.sh "$PWD/tla/$name.cex.matrix"
+for mutations in tla/*.mutations; do
+  TLC_ENGINE=everystate python3 <skill-dir>/scripts/mutate.py "$PWD/$mutations"
 done
 bash <skill-dir>/scripts/lean-check.sh "$PWD/lean"
-for name in ChunkSlots MatrixBlocks TempNames; do
-  python3 <skill-dir>/scripts/mutate.py "$PWD/lean/Model/$name.mutations"
+for mutations in lean/Model/*.mutations; do
+  python3 <skill-dir>/scripts/mutate.py "$PWD/$mutations"
 done
 ```
 

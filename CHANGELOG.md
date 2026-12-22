@@ -14,9 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   same products in two orders, so about half the values differed in their last
   bits. Both modes now call one kernel, as they already did with two or more
   covariates. With one covariate, the last bits of `beta`, `se` and `p_score`
-  can move for `-lmm 3`, and those of `p_score` for `-lmm 4`. The largest
-  relative change measured is 2.7e-13. The `-lmm 3` workspace holds two fewer
-  vectors of one double per sample.
+  can move for `-lmm 3`, and those of `p_score` for `-lmm 4`. On simulated data
+  with 1,003 to 100,000 samples, the largest relative change in `p_score` was
+  1.7e-11, and `beta` moved by at most 1.3e-14 of its standard error. The
+  `-lmm 3` workspace holds two fewer vectors of one double per sample.
 - The wheel and container smoke tests now fail when vendor BLAS or LAPACK is
   lost. `smoke_test_eigen_extension.py` exited 0 when it found no LAPACK and
   when the C `eigh` raised, including on an ABI mismatch. `smoke_test_jlinalg.py`

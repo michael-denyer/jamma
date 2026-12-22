@@ -27,6 +27,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   chooses the eigen driver from the run's size, memory and cache mode.
   `LocoRun` now checks the SNP indices against its dataset when it is built,
   which `run_loco` did before.
+- `jamma.jlinalg.blas_has_lapacke_dsyevd`, and the `LAPACKE_dsyevd` route that
+  it reported. The unsuffixed symbol does not say whether its integers are 32-bit
+  or 64-bit, and jlinalg called it with 64-bit ones. It could run only on a
+  vendor library with no ILP64 Fortran `dsyevd`, and every supported backend has
+  one, so eigendecomposition is unchanged. The jlinalg ABI version is now 23.
 
 ### Fixed
 

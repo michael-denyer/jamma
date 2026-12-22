@@ -72,9 +72,6 @@ void jlinalg_dsyrk_ext(npy_intp N, npy_intp K, const double *X, npy_intp ldx, do
 /* ---------------------------------------------------------------------------
  * jlinalg_dsyevd_ext — Vendor-dispatch dsyevd for eigh
  *
- * Prefers LAPACKE C interface (row-major, no transpose) when available (MKL).
- * Falls back to Fortran dsyevd + eigenvector transpose (Accelerate, OpenBLAS).
- *
  * Input: K is row-major symmetric, lower triangle populated.
  * Output: K overwritten with eigenvectors stored columnwise in row-major
  *         (K[i*ldk+j] = component i of eigenvector j).
@@ -114,22 +111,6 @@ static int _validate_lapack_work(double work_query, long long iwork_query, long 
 int jlinalg_dsyevd_ext(npy_intp N, double *K, npy_intp ldk, double *eigenvalues) {
     if (!blas_has_dsyevd() || !active_backend()->is_ilp64) return JLINALG_EXT_UNAVAILABLE;
 
-    /* --- LAPACKE path (MKL): row-major natively, no transpose needed.
-     * Only used when Fortran ILP64 dsyevd is NOT available.  When both
-     * exist, we prefer Fortran because dsyevd_64_ is an unambiguous ILP64
-     * symbol, whereas LAPACKE_dsyevd is unsuffixed and could resolve to
-     * the LP64 variant on systems with mixed LP64/ILP64 MKL. --- */
-    if (active_backend()->lapacke_dsyevd_ilp64 && !active_backend()->dsyevd_ilp64) {
-        long long info = active_backend()->lapacke_dsyevd_ilp64(
-            JLINALG_LAPACK_ROW_MAJOR, 'V', 'L', (long long)N, K, (long long)ldk, eigenvalues);
-        if (info == -1010 || info == -1011) return JLINALG_EXT_ALLOC_FAIL;
-        if (info != 0) return _info_to_int(info, N);
-        return JLINALG_EXT_SUCCESS;
-    }
-
-    /* --- Fortran path (Accelerate, MKL, OpenBLAS): col-major + transpose.
-     * Preferred when available because ILP64 symbol names (dsyevd_64_,
-     * dsyevd$NEWLAPACK$ILP64) are unambiguous — no LP64/ILP64 confusion. --- */
     if (active_backend()->dsyevd_ilp64) {
         long long n = (long long)N;
         long long lda = (long long)ldk;

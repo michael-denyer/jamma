@@ -80,7 +80,7 @@ class GenotypeKinship:
 
 @dataclass(frozen=True, slots=True)
 class LocoKinship:
-    eigen_dir: Path | None
+    """One kinship per left-out chromosome, computed from the genotypes."""
 
 
 AnalysisSource = ProvidedEigen | ProvidedKinship | GenotypeKinship | LocoKinship
@@ -461,7 +461,7 @@ class PipelineConfig:
                 "Weights must be applied to kinship before eigendecomposition."
             )
         if self.loco:
-            return LocoKinship(self.eigen_dir)
+            return LocoKinship()
         if self.eigen_dir is not None:
             raise ValueError("--eigen-dir is only supported with -loco mode")
         if d is not None and u is not None:

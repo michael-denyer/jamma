@@ -579,7 +579,7 @@ silently produced binary `.npy` artifacts instead of the GEMMA-compatible
 **Fixed.** `LocoConfig.legacy_text` carries the flag to `run_lmm_loco()`, which threads it
 through the kinship save (filename suffix + `write_kinship_matrix`) and the
 per-chromosome eigen write (`EigenGeneration.write_member`); the cache reader
-follows whichever format its manifest names. `resolve_analysis_plan()` sets it from
+follows whichever format its manifest names. `resolve_loco_config()` sets it from
 `config.legacy_text`, so `-loco --legacy-text` now writes GEMMA text artifacts
 on the LOCO path identically to the standard path. As with the non-LOCO path,
 text mode writes the `.txt` files plus `.npy` sidecars for fast reload.

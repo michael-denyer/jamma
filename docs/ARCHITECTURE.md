@@ -55,7 +55,7 @@ A typical LMM association run proceeds as follows:
 
 2. **Data loading** — `PipelineConfig.genotypes()` parses the input into a `PlinkInput` or `BgenInput`, and `PipelineRunner` opens it once as a `GenotypeDataset` (metadata only). Phenotype vectors come from the `-p` file (`io/phenotype.py`) or, for PLINK without one, the `.fam` (`io/plink.py`). Optional covariates are loaded from `io/covariate.py`.
 
-3. **Analysis resolution and kinship** — `PipelineConfig.source()` parses the kinship and eigen fields at construction, and `pipeline_plan.py` resolves the standard or LOCO analysis and its inputs. The pipeline can load eigenpairs or read a kinship matrix from disk. When computing kinship, `kinship/stream.py` streams the open `GenotypeDataset` and accumulates `K = (1/p) * X_c @ X_c.T` with `jlinalg.dsyrk`. The analysed samples determine which SNPs pass the filters. All source samples determine the means used for centering.
+3. **Analysis resolution and kinship** — `PipelineConfig.source()` parses the kinship and eigen fields at construction, and `pipeline_plan.py` resolves the standard analysis and its inputs. `plan_loco_run()` in `lmm/loco.py` resolves a LOCO run. The pipeline can load eigenpairs or read a kinship matrix from disk. When computing kinship, `kinship/stream.py` streams the open `GenotypeDataset` and accumulates `K = (1/p) * X_c @ X_c.T` with `jlinalg.dsyrk`. The analysed samples determine which SNPs pass the filters. All source samples determine the means used for centering.
 
    Standard association can reuse statistics collected before the `-ksnps` restriction. The planner reserves five vectors (40 bytes per input SNP on 64-bit platforms) across kinship, decomposition and association. A separate read supplies HWE counts or avoids retaining the vectors when memory is tight. With supplied kinship or eigenpairs, a streaming BED run can limit the statistics read to `-snps`.
 
@@ -77,7 +77,8 @@ A typical LMM association run proceeds as follows:
 |---|---|---|
 | `PipelineRunner` | `src/jamma/pipeline.py` | Orchestrates the `-lmm` pipeline; both CLI and Python API delegate here |
 | `PipelineConfig` / `PipelineResult` / `KinshipResult` | `src/jamma/pipeline_config.py` | Frozen configuration and result dataclasses for the pipeline; `KinshipResult` is also re-exported from `jamma.pipeline` |
-| `StandardAnalysisPlan` / `LocoAnalysisPlan` | `src/jamma/pipeline_plan.py` | Private validated variants that make kinship/eigen and standard/LOCO states explicit |
+| `StandardAnalysisPlan` | `src/jamma/pipeline_plan.py` | Private validated plan of a standard run that makes its kinship and eigen source explicit |
+| `LocoRun` | `src/jamma/lmm/loco_config.py` | One resolved LOCO run. `plan_loco_run()` in `lmm/loco.py` builds it for both the pipeline and `run_lmm_loco()` |
 | `AnalysedSamples` | `src/jamma/pipeline_samples.py` | The phenotype columns, validated covariates, and `SampleBasis` that `-lmm` and `-gk` both analyse over |
 | `gwas()` | `src/jamma/gwas.py` | Public Python API for single-call GWAS; builds a `PipelineConfig` and returns `PipelineRunner`'s `PipelineResult` |
 | `ExecutionPlan` | `src/jamma/lmm/association_plan.py` | Frozen two-field summary of the selected mode (`batch`, `streaming`, or `loco`) with a human-readable reason |

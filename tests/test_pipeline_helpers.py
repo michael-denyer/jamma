@@ -6,14 +6,14 @@ Covers the helpers extracted out of ``_run_inner``:
   insufficient)
 - ``pipeline_samples.load_analysed_samples`` (happy, disjoint, shrink-warning,
   unreadable .fam, covariate row count, appended intercept)
-- ``_associate_loco`` (delegation contract: LmmRunResult fields map to
+- the LOCO branch of ``run`` (delegation contract: LmmRunResult fields map to
   PipelineResult fields, only lmm_s is timed, config and errors pass through).
 """
 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 import numpy as np
 import pytest
@@ -22,17 +22,17 @@ import jamma.pipeline as pipeline_mod
 from jamma.core import memory
 from jamma.genotype.dataset import GenotypeEncoding
 from jamma.lmm.association_plan import plan_association
-from jamma.lmm.genotype_source import SampleBasis
-from jamma.lmm.prepare_common import compute_valid_mask, with_intercept
 from jamma.lmm.schema import LmmConfig, LmmRunResult
 from jamma.pipeline import PipelineConfig, PipelineResult, PipelineRunner
-from jamma.pipeline_plan import LocoAnalysisPlan, resolve_analysis_plan
-from jamma.pipeline_samples import AnalysedSamples, load_analysed_samples
-from tests.support import preflight
+from jamma.pipeline_samples import load_analysed_samples
+from tests.fixture_paths import LOCO
+from tests.support import preflight, require_fixture
 
 if TYPE_CHECKING:
-    from jamma.genotype.dataset import GenotypeDataset
+    from collections.abc import Callable
+
     from jamma.lmm.assoc_output import AssocResult
+    from jamma.lmm.loco import LocoRun
 
 pytestmark = pytest.mark.tier0
 
@@ -333,98 +333,63 @@ class TestLoadAnalysedSamples:
 
 
 class TestAssociateLoco:
-    """Direct tests for the LOCO branch of ``PipelineRunner.run``.
+    """Tests for the LOCO branch of ``PipelineRunner.run``.
 
-    run() hands ``_associate_loco`` its ``AnalysedSamples``, so the tests
-    build those directly, stub the LOCO body, and assert on the
-    ``PipelineResult`` the branch's records derive.
+    Each runs the pipeline over the LOCO fixture with the LOCO body stubbed,
+    and asserts on the ``PipelineResult`` the branch derives from it.
     """
 
-    def _build_loco_runner(
-        self,
-        tmp_path: Path,
-        *,
-        loco_result,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> PipelineRunner:
-        """Construct a runner and stub out the LOCO orchestrator."""
-        runner = _make_runner(tmp_path, loco=True)
-        monkeypatch.setattr(pipeline_mod, "run_loco", lambda *_a, **_kw: loco_result)
-        return runner
-
     @staticmethod
-    def _call(
-        runner: PipelineRunner,
+    def _run(
         tmp_path: Path,
-        phenotypes: np.ndarray,
-        covariates: np.ndarray | None,
+        monkeypatch: pytest.MonkeyPatch,
+        body: Callable[[LocoRun, Path | None], LmmRunResult],
+        **overrides,
     ) -> PipelineResult:
-        """Run the LOCO branch on the samples run() would build."""
-        analysis = resolve_analysis_plan(
-            runner.config,
-            execution=plan_association(
-                4, 1, backend="numpy", genotype_encoding=GenotypeEncoding.HARD_CALLS
-            ),
-            snps_indices=None,
-            ksnps_indices=None,
-        )
-        assert isinstance(analysis, LocoAnalysisPlan)
-        valid_mask = compute_valid_mask(phenotypes, covariates)
-        samples = AnalysedSamples(
-            phenotypes={runner.config.phenotype_columns[0]: phenotypes},
-            covariates=with_intercept(covariates, valid_mask),
-            valid_mask=valid_mask,
-            basis=SampleBasis.from_mask(valid_mask),
-        )
-        records, timing = runner._associate_loco(
-            analysis,
-            samples,
-            cast("GenotypeDataset", None),
-            tmp_path / "out.assoc.txt",
-        )
-        return PipelineResult(
-            phenotype_results=records,
-            n_samples=samples.basis.analyzed_sample_count,
-            timing=timing,
-        )
+        require_fixture(LOCO.bed, LOCO.bim, LOCO.fam)
+        monkeypatch.setattr(pipeline_mod, "run_loco", body)
+        return PipelineRunner(
+            PipelineConfig(
+                bfile=LOCO.bfile,
+                loco=True,
+                output_dir=tmp_path,
+                no_telemetry=True,
+                **overrides,
+            )
+        ).run()
 
     def test_loco_result_fields_map_to_pipeline_result(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """n_tested, associations, pve, pve_se from the LOCO run reach the result."""
-        phenos = np.array([1.0, 2.0, np.nan, 4.0], dtype=np.float64)
-        covs = np.ones((4, 1), dtype=np.float64)
+        phenotypes = tmp_path / "pheno.txt"
+        phenotypes.write_text("NA\n" + "1.0\n2.0\n3.0\n" * 33)
         loco = LmmRunResult(
             associations=cast("list[AssocResult]", ["snp1", "snp2", "snp3"]),
             n_tested=3,
             pve=0.42,
             pve_se=0.05,
         )
-        runner = self._build_loco_runner(
-            tmp_path, loco_result=loco, monkeypatch=monkeypatch
-        )
 
-        result = self._call(runner, tmp_path, phenos, covs)
+        result = self._run(
+            tmp_path, monkeypatch, lambda *_: loco, phenotype_file=phenotypes
+        )
 
         assert result.n_snps_tested == 3
         assert result.associations == ["snp1", "snp2", "snp3"]
         assert result.pve_estimate == 0.42
         assert result.pve_se == 0.05
-        assert result.assoc_path == tmp_path / "out.assoc.txt"
-        assert result.assoc_paths == [tmp_path / "out.assoc.txt"]
-        assert result.n_samples == 3
+        assert result.assoc_path == tmp_path / "result.assoc.txt"
+        assert result.assoc_paths == [tmp_path / "result.assoc.txt"]
+        assert result.n_samples == 99
 
     def test_timing_has_lmm_only(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """LOCO owns its kinship and load, so only lmm_s is timed here."""
-        phenos = np.array([1.0, 2.0], dtype=np.float64)
         loco = LmmRunResult(associations=[], n_tested=0)
-        runner = self._build_loco_runner(
-            tmp_path, loco_result=loco, monkeypatch=monkeypatch
-        )
 
-        result = self._call(runner, tmp_path, phenos, None)
+        result = self._run(tmp_path, monkeypatch, lambda *_: loco)
 
         assert result.timing.kinship_s == 0.0
         assert result.timing.load_s == 0.0
@@ -443,44 +408,35 @@ class TestAssociateLoco:
         LmmConfig field that a re-inlined literal forgot to set would take its
         default and break equality here.
         """
-        captured: dict[str, object] = {}
-        phenos = np.array([1.0, 2.0, 3.0], dtype=np.float64)
+        captured: list[LmmConfig] = []
 
-        def _capturing_loco(run, _output_path):
-            captured["config"] = run.config
+        def capture(run: LocoRun, _output_path: Path | None) -> LmmRunResult:
+            captured.append(run.config)
             return LmmRunResult(associations=[], n_tested=0)
 
-        runner = _make_runner(
-            tmp_path,
-            check_memory=True,
-            maf=0.02,
-            miss=0.1,
-            lmm_mode=4,
-            show_progress=False,
-            l_min=1e-4,
-            l_max=1e4,
-            n_grid=17,
-            n_refine=23,
-            loco=True,
-        )
-        monkeypatch.setattr(pipeline_mod, "run_loco", _capturing_loco)
+        fields: dict[str, Any] = {
+            "maf": 0.02,
+            "miss": 0.1,
+            "lmm_mode": 4,
+            "show_progress": False,
+            "l_min": 1e-4,
+            "l_max": 1e4,
+            "n_grid": 17,
+            "n_refine": 23,
+        }
+        self._run(tmp_path, monkeypatch, capture, check_memory=True, **fields)
 
-        self._call(runner, tmp_path, phenos, None)
-
-        assert captured["config"] == runner.config.lmm_config(check_memory=True)
-        assert captured["config"].check_memory is True  # ty: ignore[missing-attribute]
+        config = PipelineConfig(bfile=LOCO.bfile, **fields)
+        assert captured == [config.lmm_config(check_memory=True)]
+        assert captured[0].check_memory
 
     def test_propagates_loco_runner_exception(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """If the LOCO body raises, the branch must propagate it."""
-        phenos = np.array([1.0, 2.0], dtype=np.float64)
-        runner = _make_runner(tmp_path, loco=True)
 
-        def _raising_loco(*_args, **_kw):
+        def fail(*_args) -> LmmRunResult:
             raise RuntimeError("sentinel: LOCO failed")
 
-        monkeypatch.setattr(pipeline_mod, "run_loco", _raising_loco)
-
         with pytest.raises(RuntimeError, match="sentinel: LOCO failed"):
-            self._call(runner, tmp_path, phenos, None)
+            self._run(tmp_path, monkeypatch, fail)

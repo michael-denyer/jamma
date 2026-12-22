@@ -76,6 +76,45 @@ def test_loco_with_write_eigen_is_rejected() -> None:
 
 
 @pytest.mark.tier0
+def test_weights_with_write_eigen_are_rejected_before_writing(tmp_path: Path) -> None:
+    """GEMMA weights eigen files only when it decomposes a supplied kinship."""
+    require_fixture(SYNTHETIC.bed, SYNTHETIC.bim, SYNTHETIC.fam)
+    weight_file = tmp_path / "weights.txt"
+    np.savetxt(weight_file, np.linspace(0.5, 2.0, 100))
+    config = PipelineConfig(
+        bfile=BFILE,
+        write_eigen=True,
+        weight_file=weight_file,
+        output_dir=tmp_path / "out",
+        show_progress=False,
+    )
+    with pytest.raises(ValueError, match=r"-widv .* -gk -eigen"):
+        compute_kinship(config, 1)
+    assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.tier0
+def test_weights_leave_gk_kinship_unchanged(tmp_path: Path) -> None:
+    """GEMMA's -gk writes the same kinship with or without -widv."""
+    require_fixture(SYNTHETIC.bed, SYNTHETIC.bim, SYNTHETIC.fam)
+    weight_file = tmp_path / "weights.txt"
+    np.savetxt(weight_file, np.linspace(0.5, 2.0, 100))
+    paths = [
+        compute_kinship(
+            PipelineConfig(
+                bfile=BFILE,
+                weight_file=weights,
+                output_dir=tmp_path / name,
+                show_progress=False,
+            ),
+            1,
+        ).kinship_paths[0]
+        for name, weights in (("weighted", weight_file), ("unweighted", None))
+    ]
+    assert paths[0].read_bytes() == paths[1].read_bytes()
+
+
+@pytest.mark.tier0
 def test_loco_with_standardized_mode_is_rejected() -> None:
     config = PipelineConfig(bfile=MISSING, loco=True)
     with pytest.raises(ValueError, match=r"-gk 2 .* not supported with -loco"):

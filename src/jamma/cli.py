@@ -23,8 +23,6 @@ from jamma.pipeline import PipelineConfig, PipelineRunner
 from jamma.pipeline_kinship import compute_kinship
 from jamma.utils import setup_logging
 
-# Click parameter name -> PipelineConfig field, for every option whose field
-# compute_kinship, load_analysed_samples and write_gemma_log never read.
 _LMM_ONLY_OPTIONS: dict[str, str] = {
     "k": "kinship_file",
     "d": "eigenvalue_file",
@@ -38,6 +36,11 @@ _LMM_ONLY_OPTIONS: dict[str, str] = {
     "widv": "weight_file",
     "backend": "backend",
 }
+"""Click parameter name to PipelineConfig field for each option -gk drops.
+
+-gk deletes these fields before compute_kinship, load_analysed_samples and
+write_gemma_log see the config.
+"""
 
 
 def _cli_error(message: str | Exception) -> NoReturn:

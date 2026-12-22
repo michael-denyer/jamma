@@ -19,6 +19,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   plan and the kinship shape. Results are unchanged.
 - The `kinship-digest.yml` workflow takes a `digest` input, `assoc` or
   `kinship`, and replaces `assoc-digest.yml`.
+- The secret scan in `gitleaks.yml` runs the commit range through `git log`
+  before gitleaks does. It fails when `git log` fails, or when `git log` writes
+  a stderr line other than the rename-limit and auto-gc warnings that gitleaks
+  8.30.1 tolerates. On any other stderr line gitleaks stops reading, prints
+  `no leaks found` and exits 0, so the job passed without scanning. A
+  `.gitattributes` line `* -` was enough: `git log` exits 0 but reports an
+  invalid attribute name. A push or pull request with no new commits still
+  passes.
 
 ### Removed
 
@@ -79,6 +87,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   added to them was never checked.
 - `pip install -e '.[dev]'` installs `hatch-fancy-pypi-readme` and
   `readme-renderer[md]`, as `uv sync` already did. A test compares the two lists.
+- `compute_kinship` refuses `weight_file` together with `write_eigen`. It
+  ignored the weights and wrote unweighted eigen files with no warning. GEMMA
+  has no run that both computes a kinship and writes weighted eigen files:
+  `-gk` ignores `-widv` and rejects `-eigen`. Only `-eigen -k` weights the
+  kinship it decomposes, which JAMMA does as
+  `-lmm 1 -k <kinship> -widv <weights> -eigen`, or
+  `gwas(kinship_file=..., weight_file=..., write_eigen=True)`. A kinship
+  written without `write_eigen` is unchanged, as in GEMMA. The command line
+  already warned that `-gk` ignores `-widv`, and still does.
+- The disk-space check for `--legacy-text` LOCO kinship matrices counts the
+  scratch file the text writer uses when the native formatter is not built.
+  That writer copies a matrix of 500 rows or more to a float64 file of 8 bytes
+  per value before formatting it, and the check left the copy out, so it could
+  pass and the write could fail. The check that refuses an eigen cache run, and
+  the warning for saved kinship, now add one copy of a kinship matrix. Eigen
+  files need no change: each eigenvector copy is deleted before its `.npy`
+  sidecar, of the same size, is written.
 
 ## [8.3.4] - 2026-12-17
 

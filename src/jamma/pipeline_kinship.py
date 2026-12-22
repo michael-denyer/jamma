@@ -42,7 +42,8 @@ def compute_kinship(config: PipelineConfig, mode: Literal[1, 2]) -> KinshipResul
     (eigendecomposes and writes the eigen files), and ``config.ksnps_file``
     (restricts the SNPs used). The flag-combination guards are checked here,
     before anything is read from disk, so a direct caller gets the same
-    errors the CLI does.
+    errors the CLI does. ``weight_file`` with ``write_eigen`` is refused here
+    alone: the CLI drops ``-widv`` under ``-gk`` with a warning.
 
     Args:
         config: Pipeline configuration. Only the kinship knobs are read.
@@ -52,8 +53,9 @@ def compute_kinship(config: PipelineConfig, mode: Literal[1, 2]) -> KinshipResul
         A KinshipResult with the written paths, dimensions, and timing.
 
     Raises:
-        ValueError: If ``mode`` is not 1 or 2, or if ``config.loco`` is
-            combined with ``mode == 2`` or with ``config.write_eigen``.
+        ValueError: If ``mode`` is not 1 or 2, if ``config.loco`` is
+            combined with ``mode == 2`` or with ``config.write_eigen``, or if
+            ``config.weight_file`` is combined with ``config.write_eigen``.
         FileNotFoundError: If a genotype file does not exist.
     """
     if mode not in (1, 2):
@@ -62,6 +64,14 @@ def compute_kinship(config: PipelineConfig, mode: Literal[1, 2]) -> KinshipResul
         raise ValueError(
             "-eigen not supported with -gk -loco mode. "
             "Use -lmm -loco -eigen to write per-chromosome eigen files."
+        )
+    if config.weight_file is not None and config.write_eigen:
+        raise ValueError(
+            "-widv (individual weights) is not supported with -gk -eigen. "
+            "GEMMA weights eigen files only when it decomposes a supplied "
+            "kinship: write the kinship with -gk, then call "
+            "gwas(kinship_file=..., weight_file=..., write_eigen=True), "
+            "the -lmm 1 -k <kinship> -widv <weights> -eigen run."
         )
     if config.loco and mode == 2:
         raise ValueError(

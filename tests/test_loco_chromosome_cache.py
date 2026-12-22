@@ -2,6 +2,7 @@
 
 import errno
 import json
+import re
 import shutil
 from dataclasses import asdict, replace
 from pathlib import Path
@@ -15,7 +16,7 @@ from jamma.genotype.dataset import GenotypeDataset
 from jamma.io import read_fam_phenotypes
 from jamma.lmm.loco import LocoConfig, run_lmm_loco
 from jamma.lmm.schema import LmmConfig
-from tests.fixture_paths import LOCO
+from tests.fixture_paths import LOCO, MOUSE
 from tests.support import require_fixture
 
 pytestmark = pytest.mark.tier0
@@ -167,6 +168,43 @@ def test_cache_and_saved_kinship_share_free_space_across_directories(
             ),
         )
     assert not list(tmp_path.rglob("*.npy"))
+
+
+@pytest.mark.parametrize("save_kinship", [False, True])
+def test_legacy_space_counts_the_fallback_writer_scratch(
+    tmp_path, monkeypatch, save_kinship
+):
+    """Without the native formatter, a text matrix is first copied to float64.
+
+    An eigenvector copy fits in the space its sidecar takes later, but a saved
+    kinship has no sidecar, so its copy needs space of its own.
+    """
+    require_fixture(MOUSE.bed, MOUSE.bim, MOUSE.fam)
+    dataset = GenotypeDataset.open_plink(MOUSE.bfile)
+    phenotypes = read_fam_phenotypes(MOUSE.fam)
+    usage = shutil.disk_usage(tmp_path)
+    monkeypatch.setattr(shutil, "disk_usage", lambda path: usage._replace(free=0))
+    loco = LocoConfig(
+        cache_eigen=True,
+        eigen_dir=tmp_path / "cache",
+        kinship_output_dir=tmp_path / "kinship" if save_kinship else None,
+        legacy_text=True,
+        snps_indices=np.array([0]),
+    )
+
+    def required() -> int:
+        with pytest.raises(OSError, match="bytes required") as failure:
+            run_lmm_loco(dataset, phenotypes, loco=loco)
+        found = re.search(r"about ([\d,]+) bytes required", str(failure.value))
+        assert found is not None
+        return int(found[1].replace(",", ""))
+
+    monkeypatch.setattr("jamma.io.matrix_writer.native_formatter", lambda: object())
+    native = required()
+    monkeypatch.setattr("jamma.io.matrix_writer.native_formatter", lambda: None)
+    scratch = 8 * dataset.n_samples**2 if save_kinship else 0
+    assert required() == native + scratch
+    assert not list(tmp_path.rglob("*.txt"))
 
 
 def test_restricted_scan_can_populate_reuse_and_bypass_one_chromosome(

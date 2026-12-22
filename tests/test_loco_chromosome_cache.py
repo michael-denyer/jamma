@@ -199,6 +199,7 @@ def test_legacy_space_counts_the_fallback_writer_scratch(
         assert found is not None
         return int(found[1].replace(",", ""))
 
+    monkeypatch.setattr("jamma.io.matrix_writer.native_formatter", lambda: object())
     native = required()
     monkeypatch.setattr("jamma.io.matrix_writer.native_formatter", lambda: None)
     scratch = 8 * dataset.n_samples**2 if save_kinship else 0

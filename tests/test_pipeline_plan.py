@@ -5,17 +5,26 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from jamma.genotype.dataset import GenotypeEncoding
+from jamma import pipeline
+from jamma.core import memory
+from jamma.genotype.dataset import GenotypeDataset, GenotypeEncoding
+from jamma.io import read_fam_phenotypes
+from jamma.lmm import loco
 from jamma.lmm.association_plan import KinshipShape, plan_association
-from jamma.lmm.schema import LmmConfig
+from jamma.lmm.loco import LocoConfig, LocoRun, plan_loco_run, run_lmm_loco
+from jamma.lmm.prepare_common import AnalysedPhenotype
+from jamma.lmm.schema import LmmConfig, LmmRunResult
+from jamma.pipeline import PipelineRunner
 from jamma.pipeline_config import PipelineConfig, ProvidedEigen, ProvidedKinship
 from jamma.pipeline_plan import (
     ComputedKinship,
     KinshipToEigen,
-    LocoAnalysisPlan,
     StandardAnalysisPlan,
     resolve_analysis_plan,
+    resolve_loco_config,
 )
+from tests.fixture_paths import LOCO
+from tests.support import require_fixture
 
 pytestmark = pytest.mark.tier0
 
@@ -84,23 +93,27 @@ def test_eigen_source_keeps_ignored_kinship_for_warning(tmp_path: Path) -> None:
     )
 
 
-def test_loco_plan_owns_lmm_and_loco_configuration(tmp_path: Path) -> None:
-    plan = resolve_analysis_plan(
+def test_loco_config_carries_the_pipeline_fields(tmp_path: Path) -> None:
+    resolved = resolve_loco_config(
         PipelineConfig(
             bfile=tmp_path / "study",
             loco=True,
-            check_memory=True,
             save_kinship=True,
             output_dir=tmp_path,
+            output_prefix="study",
+            cache_eigen=True,
+            legacy_text=True,
         ),
-        execution=_execution(),
         snps_indices=np.array([2]),
         ksnps_indices=np.array([3]),
     )
 
-    assert isinstance(plan, LocoAnalysisPlan)
-    assert plan.lmm.check_memory
-    assert plan.loco.kinship_output_dir == tmp_path
+    assert resolved.kinship_output_dir == resolved.eigen_dir == tmp_path
+    assert resolved.prefix == "study"
+    assert resolved.cache_eigen
+    assert resolved.legacy_text
+    np.testing.assert_array_equal(resolved.snps_indices, [2])
+    np.testing.assert_array_equal(resolved.ksnps_indices, [3])
 
 
 def _subset_execution():
@@ -165,17 +178,69 @@ def test_saved_kinship_is_computed_at_full_size(tmp_path: Path) -> None:
     assert plan.execution.kinship == KinshipShape(n_samples=12, loaded=False)
 
 
-@pytest.mark.parametrize(("save", "expected"), [(False, 10), (True, 12)])
-def test_loco_kinship_follows_the_same_rule(
-    tmp_path: Path, save: bool, expected: int
-) -> None:
-    plan = resolve_analysis_plan(
-        PipelineConfig(
-            bfile=tmp_path / "study", loco=True, save_kinship=save, output_dir=tmp_path
-        ),
-        execution=_subset_execution(),
-        snps_indices=None,
-        ksnps_indices=None,
+@pytest.mark.parametrize("save", [False, True])
+def test_loco_kinship_follows_the_same_rule(tmp_path: Path, save: bool) -> None:
+    require_fixture(LOCO.bed, LOCO.bim, LOCO.fam)
+    dataset = GenotypeDataset.open_plink(LOCO.bfile)
+    phenotypes = read_fam_phenotypes(LOCO.fam)
+    phenotypes[:9] = np.nan
+    run = plan_loco_run(
+        dataset,
+        AnalysedPhenotype.from_inputs(phenotypes, None),
+        LmmConfig(),
+        LocoConfig(kinship_output_dir=tmp_path if save else None),
     )
 
-    assert plan.execution.kinship == KinshipShape(n_samples=expected, loaded=False)
+    order = dataset.n_samples if save else dataset.n_samples - 9
+    assert run.execution.kinship == KinshipShape(n_samples=order, loaded=False)
+
+
+@pytest.mark.parametrize(
+    ("write_eigen", "save_kinship"), [(False, False), (True, False), (False, True)]
+)
+def test_pipeline_and_direct_api_plan_one_loco_run(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    write_eigen: bool,
+    save_kinship: bool,
+) -> None:
+    """The memory quote and the chunk width cannot depend on the entry point."""
+    require_fixture(LOCO.bed, LOCO.bim, LOCO.fam)
+    monkeypatch.setattr(memory, "available_ram_gb", lambda: 64.0)
+    planned: list[LocoRun] = []
+
+    def record(run: LocoRun, _output_path: Path | None) -> LmmRunResult:
+        planned.append(run)
+        return LmmRunResult(associations=[], n_tested=0)
+
+    monkeypatch.setattr(pipeline, "run_loco", record)
+    monkeypatch.setattr(loco, "run_loco", record)
+    snps = tmp_path / "snps.txt"
+    snps.write_text("rs0202\nrs0350\n")
+    PipelineRunner(
+        PipelineConfig(
+            bfile=LOCO.bfile,
+            loco=True,
+            output_dir=tmp_path,
+            snps_file=snps,
+            mem_budget=0.002,
+            no_telemetry=True,
+            write_eigen=write_eigen,
+            save_kinship=save_kinship,
+        )
+    ).run()
+    run_lmm_loco(
+        GenotypeDataset.open_plink(LOCO.bfile),
+        read_fam_phenotypes(LOCO.fam),
+        config=LmmConfig(mem_budget=0.002),
+        loco=LocoConfig(
+            snps_indices=np.array([202, 350]),
+            eigen_dir=tmp_path if write_eigen else None,
+            write_eigen=write_eigen,
+            kinship_output_dir=tmp_path if save_kinship else None,
+        ),
+    )
+
+    from_pipeline, from_api = planned
+    assert from_pipeline.execution == from_api.execution
+    assert from_pipeline.execution.conservative_chunks.chunk_size < 500

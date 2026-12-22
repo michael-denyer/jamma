@@ -14,15 +14,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a LOCO kinship path cannot be resolved, the error now names the output
   directory too. The LOCO eigen manifest error says `LOCO manifest`, not
   `Loco manifest`.
+- The pipeline and `run_lmm_loco` resolve a LOCO run through one function,
+  `plan_loco_run` in `jamma.lmm.loco`. Each had its own copy of the association
+  plan and the kinship shape. Results are unchanged.
 
 ### Removed
 
 - `jamma.pipeline_samples.load_covariates`. Only tests called it, and it chose
   `-cat` levels over every row, where the pipeline uses the analysed rows.
   Use `load_analysed_samples`.
+- `LocoRun` no longer takes `eigen_plan`. Only tests set it. The planner
+  chooses the eigen driver from the run's size, memory and cache mode.
+  `LocoRun` now checks the SNP indices against its dataset when it is built,
+  which `run_loco` did before.
 
 ### Fixed
 
+- A LOCO run that reads some eigenpairs from the cache and solves the rest now
+  names the chromosome and both files when a cached pair cannot be read. Only
+  a run with every pair cached named the chromosome.
 - The wheel and container smoke tests now fail when vendor BLAS or LAPACK is
   lost. `smoke_test_eigen_extension.py` exited 0 when it found no LAPACK and
   when the C `eigh` raised, including on an ABI mismatch. `smoke_test_jlinalg.py`

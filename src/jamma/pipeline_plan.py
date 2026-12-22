@@ -48,14 +48,24 @@ class StandardAnalysisPlan:
     snps_indices: np.ndarray | None
 
 
-@dataclass(frozen=True, slots=True)
-class LocoAnalysisPlan:
-    execution: ExecutableAssociationPlan
-    lmm: LmmConfig
-    loco: LocoConfig
-
-
-AnalysisPlan = StandardAnalysisPlan | LocoAnalysisPlan
+def resolve_loco_config(
+    config: PipelineConfig,
+    *,
+    snps_indices: np.ndarray | None,
+    ksnps_indices: np.ndarray | None,
+) -> LocoConfig:
+    """Project the LOCO fields onto the config ``plan_loco_run`` takes."""
+    return LocoConfig(
+        kinship_output_dir=config.output_dir if config.save_kinship else None,
+        prefix=config.output_prefix,
+        snps_indices=snps_indices,
+        ksnps_indices=ksnps_indices,
+        write_eigen=config.write_eigen,
+        cache_eigen=config.cache_eigen,
+        eigen_dir=config.eigen_dir,
+        legacy_text=config.legacy_text,
+        info_threshold=config.info_threshold,
+    )
 
 
 def resolve_analysis_plan(
@@ -64,36 +74,15 @@ def resolve_analysis_plan(
     execution: ExecutableAssociationPlan,
     snps_indices: np.ndarray | None,
     ksnps_indices: np.ndarray | None,
-) -> AnalysisPlan:
-    """Convert the flat config into one executable variant.
+) -> StandardAnalysisPlan:
+    """Convert the flat config into the standard path's executable plan.
 
     The kinship shape is resolved here, once, from the same source variants,
-    so the memory quote and the runtime load read one rule.
+    so the memory quote and the runtime load read one rule. A LOCO run is
+    resolved by ``jamma.lmm.loco.plan_loco_run`` instead.
     """
     source = config.source()
-    if isinstance(source, LocoKinship):
-        kinship = KinshipShape.resolve(
-            execution.n_samples,
-            execution.n_input_samples,
-            loaded=False,
-            saved=config.save_kinship,
-        )
-        return LocoAnalysisPlan(
-            execution=replace(execution, kinship=kinship),
-            lmm=config.lmm_config(check_memory=config.check_memory),
-            loco=LocoConfig(
-                kinship_output_dir=config.output_dir if config.save_kinship else None,
-                prefix=config.output_prefix,
-                snps_indices=snps_indices,
-                ksnps_indices=ksnps_indices,
-                write_eigen=config.write_eigen,
-                cache_eigen=config.cache_eigen,
-                eigen_dir=source.eigen_dir,
-                legacy_text=config.legacy_text,
-                info_threshold=config.info_threshold,
-            ),
-        )
-
+    assert not isinstance(source, LocoKinship), "plan_loco_run plans a LOCO run"
     if isinstance(source, ProvidedEigen):
         eigen_source: EigenSource = source
         kinship = None

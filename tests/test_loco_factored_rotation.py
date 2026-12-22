@@ -20,7 +20,6 @@ from jamma.genotype.dataset import GenotypeDataset
 from jamma.io import read_fam_phenotypes
 from jamma.jlinalg import HAS_C_EXTENSION, blas_has_eigh_factored
 from jamma.lmm import loco_eigen
-from jamma.lmm.association_plan import KinshipShape, plan_association
 from jamma.lmm.eigen import eigendecompose_kinship
 from jamma.lmm.eigen_plan import EigenDriver, EigenDriverPlan
 from jamma.lmm.eigenvectors import (
@@ -29,7 +28,7 @@ from jamma.lmm.eigenvectors import (
     rotate_genotypes,
     rotation_scratch,
 )
-from jamma.lmm.loco import LocoConfig, LocoRun, run_lmm_loco, run_loco
+from jamma.lmm.loco import LocoConfig, plan_loco_run, run_lmm_loco
 from jamma.lmm.prepare_common import AnalysedPhenotype
 from jamma.lmm.schema import LmmConfig
 from jamma.validation.compare import compare_assoc_results, load_gemma_assoc
@@ -44,7 +43,6 @@ pytestmark = pytest.mark.tier0
 
 _HAS_FACTORED = HAS_C_EXTENSION and bool(blas_has_eigh_factored)
 _FORCED_FACTORED = EigenDriverPlan(EigenDriver.DSYRDB_FACTORED, 0.0, "forced by test")
-_FORCED_MATRIX = EigenDriverPlan(EigenDriver.DSYEVD_INPLACE, 0.0, "forced by test")
 _CONFIG = LmmConfig(check_memory=False, show_progress=False)
 
 
@@ -164,6 +162,21 @@ _EIGENPAIR_WRITERS = (
 def lowered_floor(monkeypatch):
     """Let the 96-sample fixtures reach the route the sample floor reserves."""
     monkeypatch.setattr(loco_eigen, "FACTORED_MIN_SAMPLES", 4)
+
+
+@pytest.fixture
+def vendor_solves(monkeypatch) -> list[int]:
+    """The sample count of each factored solve that reaches the vendor library."""
+    solves: list[int] = []
+    vendor = jlinalg.eigh_factored
+
+    def counted(K, **options):
+        solves.append(len(K))
+        return vendor(K, **options)
+
+    # allow-patch: count calls into the real vendor solve the run delegates to
+    monkeypatch.setattr(jlinalg, "eigh_factored", counted)
+    return solves
 
 
 def _must_not_run(route: str) -> AssertionError:
@@ -352,49 +365,6 @@ def test_small_runs_keep_the_matrix_below_the_sample_floor(monkeypatch, few_snps
     assert _run(directory, phenotype).n_tested == 72
 
 
-def _loco_run(
-    bfile: Path, phenotype, *, eigen_plan: EigenDriverPlan, loco: LocoConfig
-) -> LocoRun:
-    """What ``run_lmm_loco`` resolves, with the eigen driver chosen by the test."""
-    dataset = GenotypeDataset.open_plink(bfile)
-    samples = AnalysedPhenotype.from_inputs(phenotype, None)
-    execution = replace(
-        plan_association(
-            samples.n_samples,
-            dataset.n_variants,
-            config=_CONFIG,
-            backend="loco",
-            n_cvt=samples.n_cvt,
-            n_input_samples=dataset.n_samples,
-            max_chunk_size=loco.col_chunk_size,
-            genotype_encoding=dataset.encoding,
-        ),
-        kinship=KinshipShape.resolve(
-            samples.n_samples, dataset.n_samples, loaded=False, saved=False
-        ),
-    )
-    return LocoRun(dataset, samples, _CONFIG, loco, execution, eigen_plan)
-
-
-@pytest.mark.parametrize(*_EIGENPAIR_WRITERS)
-def test_forced_factored_plan_cannot_write_eigenpairs(
-    few_snps, tmp_path, write_eigen, cache_eigen
-):
-    directory, _, phenotype, _ = few_snps
-    run = _loco_run(
-        directory / "tiny",
-        phenotype,
-        eigen_plan=_FORCED_FACTORED,
-        loco=LocoConfig(
-            eigen_dir=tmp_path / "eigen",
-            write_eigen=write_eigen,
-            cache_eigen=cache_eigen,
-        ),
-    )
-    with pytest.raises(ValueError, match="cannot be written"):
-        run_loco(run, None)
-
-
 def _loco_kinship(genotypes: np.ndarray, kept: np.ndarray) -> np.ndarray:
     """The centred kinship of the kept SNPs, then centred over the samples."""
     centred = genotypes[:, kept] - genotypes[:, kept].mean(axis=0)
@@ -406,7 +376,9 @@ def _loco_kinship(genotypes: np.ndarray, kept: np.ndarray) -> np.ndarray:
 
 @pytest.mark.usefixtures("lowered_floor")
 @pytest.mark.parametrize("solver", ["numpy factors", "this host"])
-def test_default_run_matches_a_dense_solve_per_snp(monkeypatch, few_snps, solver):
+def test_default_run_matches_a_dense_solve_per_snp(
+    monkeypatch, few_snps, vendor_solves, solver
+):
     """No eigenvectors on the reference side: one dense GLS fit per SNP.
 
     On a host with vendor DSYRDB the second case is the default production
@@ -414,18 +386,8 @@ def test_default_run_matches_a_dense_solve_per_snp(monkeypatch, few_snps, solver
     matrix route, checked against the same fits.
     """
     directory, genotypes, phenotype, chromosomes = few_snps
-    vendor_solves: list[int] = []
     if solver == "numpy factors":
         use_fake_jlinalg(monkeypatch, _factors_only())
-    else:
-        vendor = jlinalg.eigh_factored
-
-        def counted(K, **options):
-            vendor_solves.append(len(K))
-            return vendor(K, **options)
-
-        # allow-patch: count calls into the real vendor solve the run delegates to
-        monkeypatch.setattr(jlinalg, "eigh_factored", counted)
     by_rs = {r.rs: r for r in _run(directory, phenotype).associations}
     if solver == "this host":
         assert len(vendor_solves) == (3 if _HAS_FACTORED else 0)
@@ -463,11 +425,11 @@ class TestVendorFactors:
         from jamma.lmm.loco_eigen import factored_rotation_pays, plan_loco_eigen_driver
 
         directory, _, phenotype, chromosomes = few_snps
-        run = _loco_run(
-            directory / "tiny",
-            phenotype,
-            eigen_plan=_FORCED_MATRIX,
-            loco=LocoConfig(),
+        run = plan_loco_run(
+            GenotypeDataset.open_plink(directory / "tiny"),
+            AnalysedPhenotype.from_inputs(phenotype, None),
+            _CONFIG,
+            LocoConfig(),
         )
         partitions = {c: np.flatnonzero(chromosomes == c) for c in ("1", "2", "3")}
         assert factored_rotation_pays(partitions, run.execution.n_samples)
@@ -475,7 +437,9 @@ class TestVendorFactors:
         assert plan.driver is EigenDriver.DSYRDB_FACTORED
 
     @pytest.mark.tier1
-    def test_gemma_loco_reference_through_vendor_factors(self):
+    def test_gemma_loco_reference_through_vendor_factors(
+        self, monkeypatch, vendor_solves
+    ):
         require_fixture(
             LOCO.bfile.with_suffix(".bed"),
             LOCO.bfile.with_suffix(".fam"),
@@ -483,16 +447,16 @@ class TestVendorFactors:
         )
         phenotype = read_fam_phenotypes(LOCO.bfile.with_suffix(".fam"))
 
-        def run(eigen_plan):
-            return run_loco(
-                _loco_run(
-                    LOCO.bfile, phenotype, eigen_plan=eigen_plan, loco=LocoConfig()
-                ),
-                None,
-            ).associations
+        def run():
+            dataset = GenotypeDataset.open_plink(LOCO.bfile)
+            return run_lmm_loco(dataset, phenotype, config=_CONFIG).associations
 
-        factored = run(_FORCED_FACTORED)
-        matrix = run(_FORCED_MATRIX)
+        matrix = run()
+        assert vendor_solves == []
+        monkeypatch.setattr(loco_eigen, "FACTORED_MIN_SAMPLES", 4)
+        monkeypatch.setattr(loco_eigen, "FACTORED_MAX_SNPS_PER_SAMPLE", 100.0)
+        factored = run()
+        assert len(vendor_solves) == 3
         between_routes = compare_assoc_results(factored, matrix, ToleranceConfig())
         assert between_routes.passed, between_routes
 

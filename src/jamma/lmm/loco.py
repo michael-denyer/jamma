@@ -56,6 +56,7 @@ __all__ = [
     "DEFAULT_LOCO_CONFIG",
     "LocoConfig",
     "LocoRun",
+    "plan_loco_run",
     "run_lmm_loco",
     "run_loco",
 ]
@@ -109,10 +110,28 @@ def run_lmm_loco(
             writes or an input or output operation fails.
     """
     samples = AnalysedPhenotype.from_inputs(phenotypes, covariates)
-    validate_snp_indices(loco.snps_indices, dataset.n_variants)
+    return run_loco(plan_loco_run(dataset, samples, config, loco), output_path)
+
+
+def plan_loco_run(
+    dataset: GenotypeDataset,
+    samples: AnalysedPhenotype,
+    config: LmmConfig,
+    loco: LocoConfig,
+) -> LocoRun:
+    """Resolve one LOCO run: its association plan and its kinship shape.
+
+    ``run_lmm_loco`` and ``PipelineRunner`` both plan here, so the memory quote
+    and the run read the same ``loco`` settings.
+
+    Raises:
+        ValueError: If a SNP index falls outside the dataset.
+    """
+    n_snps = dataset.n_variants
+    validate_snp_indices(loco.snps_indices, n_snps)
     execution = plan_association(
         samples.n_samples,
-        dataset.n_variants,
+        n_snps,
         config=config,
         backend="loco",
         stats_panel_size=None if loco.snps_indices is None else len(loco.snps_indices),
@@ -124,23 +143,13 @@ def run_lmm_loco(
         max_chunk_size=loco.col_chunk_size,
         genotype_encoding=dataset.encoding,
     )
-    execution = replace(
-        execution,
-        kinship=KinshipShape.resolve(
-            samples.n_samples,
-            dataset.n_samples,
-            loaded=False,
-            saved=loco.kinship_output_dir is not None,
-        ),
+    kinship = KinshipShape.resolve(
+        samples.n_samples,
+        dataset.n_samples,
+        loaded=False,
+        saved=loco.kinship_output_dir is not None,
     )
-    run = LocoRun(
-        dataset,
-        samples,
-        config,
-        loco,
-        execution,
-    )
-    return run_loco(run, output_path)
+    return LocoRun(dataset, samples, config, loco, replace(execution, kinship=kinship))
 
 
 def _stats_partition(columns: np.ndarray, stats: SnpStats, total: int) -> np.ndarray:
@@ -155,7 +164,7 @@ def _stats_partition(columns: np.ndarray, stats: SnpStats, total: int) -> np.nda
 
 
 def run_loco(run: LocoRun, output_path: Path | None) -> LmmRunResult:
-    """Run LOCO association for a run the caller has already resolved.
+    """Run LOCO association for a run ``plan_loco_run`` resolved.
 
     Args:
         run: The resolved run. Every chromosome shares its association plan;
@@ -175,9 +184,6 @@ def run_loco(run: LocoRun, output_path: Path | None) -> LmmRunResult:
 
     n_samples_total = dataset.n_samples
     n_snps_total = dataset.n_variants
-
-    validate_snp_indices(loco.snps_indices, n_snps_total)
-    validate_snp_indices(loco.ksnps_indices, n_snps_total, "-ksnps", kinship=True)
 
     partitions = dataset.partitions
     chromosomes = {

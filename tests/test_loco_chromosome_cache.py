@@ -329,6 +329,42 @@ def test_repair_one_bad_chromosome_keeps_its_neighbor(tmp_path, damage):
     assert neighbor.read_bytes() == preserved
 
 
+@pytest.mark.parametrize("panel", [[2], [2, 350]], ids=["all-hits", "mixed"])
+@pytest.mark.parametrize("damage", ["not finite", "too few samples"])
+def test_unreadable_hit_names_its_chromosome_and_files(tmp_path, panel, damage):
+    """Both damages pass the size checks a hit gets before the run reads it."""
+    require_fixture(LOCO.bed, LOCO.bim, LOCO.fam)
+    dataset = GenotypeDataset.open_plink(LOCO.bfile)
+    phenotypes = read_fam_phenotypes(LOCO.fam)
+    loco = LocoConfig(
+        cache_eigen=True,
+        eigen_dir=tmp_path,
+        legacy_text=damage == "too few samples",
+        snps_indices=np.array([2]),
+    )
+    run_lmm_loco(dataset, phenotypes, loco=loco)
+    record = json.loads((tmp_path / "result.loco.chr1.cache_manifest.json").read_text())
+    values, vectors = (
+        tmp_path / record["artifacts"]["1"][member] for member in ("eigenD", "eigenU")
+    )
+    if damage == "not finite":
+        np.save(values, np.full(dataset.n_samples, np.nan))
+    else:
+        for sidecar in tmp_path.glob("*.npy"):
+            sidecar.unlink()
+        np.savetxt(values, np.ones(3))
+        np.savetxt(vectors, np.eye(3))
+
+    with pytest.raises(ValueError, match="chromosome 1") as failure:
+        run_lmm_loco(
+            dataset,
+            phenotypes,
+            loco=replace(loco, cache_eigen=None, snps_indices=np.array(panel)),
+        )
+    assert str(values) in str(failure.value)
+    assert str(vectors) in str(failure.value)
+
+
 @pytest.mark.parametrize("change", ["mask", "ids", "bim", "maf", "miss", "ksnps"])
 def test_changed_inputs_invalidate_even_a_single_cached_chromosome(tmp_path, change):
     require_fixture(LOCO.bed, LOCO.bim, LOCO.fam)

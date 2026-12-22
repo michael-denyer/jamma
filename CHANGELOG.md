@@ -19,6 +19,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   files share no key. They reported zero drift.
 - The CI coverage floors for `jlinalg` and `kinship` rise from 18% and 50% to
   80%, against 90.6% and 96.6% measured.
+- The disk-space check for `--legacy-text` LOCO output no longer underestimates
+  the files. It assumed 13 bytes per value, but the mouse_hs1940 kinship takes
+  14.8, so a run on a nearly full disk could pass the check and fail later. It
+  now assumes 18, the most a `%.10g` value and its delimiter can take. A run
+  that writes eigenpairs and fits only by the old estimate is now refused
+  before it starts. A run that saves only kinship matrices still gets a
+  warning, at the higher figure.
 
 ## [8.3.4] - 2026-12-17
 

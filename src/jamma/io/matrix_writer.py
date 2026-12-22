@@ -71,12 +71,12 @@ def _format_rows_to_file(task: MatrixWriteTask) -> None:
 
 
 def _estimate_text_size(n_rows: int, n_cols: int) -> int:
-    """Estimate text file size for a matrix written with %.10g format.
+    """Return an upper bound on the size of a matrix written with %.10g format.
 
-    Each float averages ~12 chars, plus one delimiter per column and a newline.
+    The LOCO disk check needs a bound, not an average. The longest value has 17
+    characters (-1.234567891e-300), and one tab or newline follows each value.
     """
-    bytes_per_row = n_cols * 12 + n_cols
-    return n_rows * bytes_per_row
+    return n_rows * n_cols * 18
 
 
 def write_matrix_parallel(

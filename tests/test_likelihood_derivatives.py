@@ -35,7 +35,7 @@ from jamma.lmm.likelihood import (
 )
 from jamma.lmm.pab import calc_pab, compute_Uab
 from jamma.lmm.prepare_common import compute_and_log_pve, compute_valid_mask
-from jamma.lmm.reml_score import null_likelihood_derivatives
+from jamma.lmm.reml_score import null_likelihood_derivatives, refine_null_optimum
 from tests.fixture_paths import MOUSE, SYNTHETIC
 from tests.reference.likelihood import (
     calc_ppab,
@@ -672,3 +672,39 @@ class TestNullLambda:
 
         assert searched[0] == pytest.approx(1e-5, rel=1e-4)
         assert fit(eigenvalues, UtW, Uty, n_cvt) == searched
+
+    @pytest.mark.parametrize("bound", ["l_min", "l_max"])
+    @pytest.mark.parametrize("kind", NULL_FITS)
+    def test_a_fit_at_a_bound_beside_the_root_is_not_refined(self, kind, bound):
+        fit, log_likelihood = NULL_FITS[kind]
+        eigenvalues, UtW, Uty = _null_study(3, _kinship_aligned, 2)
+        root = _null_lambda_root_at_40_digits(
+            eigenvalues, UtW, Uty, reml=kind == "reml"
+        )
+        limit = {bound: root * (1 - 1e-6 if bound == "l_min" else 1 + 1e-6)}
+        Uab = compute_Uab(UtW, Uty)
+
+        searched = _golden_section_minimize(
+            lambda lam: -log_likelihood(lam, eigenvalues, Uab, 2), **limit
+        )
+
+        assert abs(searched[0] / root - 1) > 1e-6
+        assert fit(eigenvalues, UtW, Uty, 2, **limit) == searched
+
+    @pytest.mark.parametrize(
+        ("start", "bracket"),
+        [
+            pytest.param(0.0, (-0.1, 0.5), id="leaves-the-coarse-bracket"),
+            pytest.param(-0.9, (-6.0, 6.0), id="overshoots-to-a-larger-score"),
+            pytest.param(4.0, (-12.0, 12.0), id="starts-where-the-peak-is-convex"),
+        ],
+    )
+    @pytest.mark.parametrize("kind", NULL_FITS)
+    def test_an_unsafe_step_is_refused(self, kind, start, bracket):
+        eigenvalues, UtW, Uty = _null_study(3, _kinship_aligned, 2)
+
+        refined = refine_null_optimum(
+            start, *bracket, eigenvalues, compute_Uab(UtW, Uty), 2, reml=kind == "reml"
+        )
+
+        assert refined == start

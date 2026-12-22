@@ -1,10 +1,9 @@
 """Runtime C extension loading and auto-recompilation.
 
-``_load_c_module(spec, expected_abi)`` is the one seam both C-extension callers
-use: it imports the extension named by a ``BuildSpec``, validates its ABI and
-core symbols, and rebuilds it once on a stale or missing ``.so`` before falling
-back to pure Python. ``jamma.lmm.compute_numpy`` and ``jamma.jlinalg`` used to
-each own a copy of that import/ABI/recompile/retry machine; now they call this.
+``_load_c_module(spec, expected_abi)`` is the one seam every extension loads
+through: it imports the extension named by a ``BuildSpec``, validates its ABI
+and core symbols, and rebuilds it once on a stale or missing ``.so`` before
+falling back to pure Python.
 
 ``auto_recompile_c_extension(spec)`` is the rebuild half: it calls
 ``jamma._build_support.compile_and_link.compile_extension(spec, ...)``,
@@ -18,8 +17,9 @@ acquisition on the same thread blocks forever) cannot recur because there is
 no re-import of the parent package to trigger it.
 
 Called from:
-    src/jamma/jlinalg/__init__.py  — at import, to load _jlinalg
-    src/jamma/lmm/compute_numpy.py — at import, to load _lmm_accel
+    src/jamma/jlinalg/__init__.py         — at import, to load _jlinalg
+    src/jamma/lmm/accel.py                — at import, to load _lmm_accel
+    src/jamma/io/_native_matrix_writer.py — on first use, to load _matrix_text
 """
 
 from __future__ import annotations

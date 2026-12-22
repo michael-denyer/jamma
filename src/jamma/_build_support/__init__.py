@@ -11,12 +11,14 @@ Ships inside the installed package (``jamma._build_support``). Consumed by:
     registers the helper modules on ``sys.modules`` under a distinct
     ``jamma_build_support.*`` namespace so there's no collision with the
     real ``jamma.*`` package at runtime.
-  * ``src/jamma/jlinalg/_compile_jlinalg.py`` — dev-mode and runtime
-    recompile entry point for the jlinalg C extension. Imports from
-    ``jamma._build_support`` normally (jamma is installed at runtime).
-  * ``src/jamma/lmm/_compile_accel.py`` — dev-mode and runtime recompile
-    entry point for the ``_lmm_accel`` C extension. Same import story.
-  * ``src/jamma/_native.py`` — runtime ABI-mismatch rebuild; calls
+  * ``src/jamma/jlinalg/_compile_jlinalg.py``,
+    ``src/jamma/lmm/_compile_accel.py`` and
+    ``src/jamma/io/_compile_matrix_text.py`` — manual compile entry points,
+    one per extension, building with the dev flags (``dev_mode=True``). They
+    import from ``jamma._build_support`` normally (jamma is installed at
+    runtime).
+  * ``src/jamma/_native.py`` — the only runtime recompile.
+    ``auto_recompile_c_extension`` calls
     ``compile_and_link.compile_extension`` with the target's ``BuildSpec``
     and the portable wheel flags (``dev_mode=False``).
 

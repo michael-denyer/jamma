@@ -29,7 +29,6 @@ import numpy as np
 from loguru import logger
 
 from jamma.lmm.pab import (
-    _NCVT1,
     build_index_table,
     calc_iab,
     calc_pab,
@@ -99,34 +98,6 @@ def reml_log_likelihood(
     f = c - 0.5 * logdet_h - 0.5 * logdet_hiw - 0.5 * df * np.log(P_yy)
 
     return f
-
-
-def _mle_p_yy_scalar_null_ncvt1(Hi_eval: np.ndarray, Uab: np.ndarray) -> float:
-    """Compute null-model MLE P_yy for n_cvt=1.
-
-    Null model with n_cvt=1, so P_yy = Pab[1][5] = p1_yy.
-    Only row 0 and row 1 Schur complement needed.
-
-    Args:
-        Hi_eval: 1/(lambda*eigenvalues + 1) vector (n_samples,).
-        Uab: Matrix products (n_samples, 6) for n_cvt=1 null model.
-
-    Returns:
-        P_yy scalar for the null model.
-    """
-    s_ww = Hi_eval @ Uab[:, _NCVT1.ww]
-    s_wy = Hi_eval @ Uab[:, _NCVT1.wy]
-    s_yy = Hi_eval @ Uab[:, _NCVT1.yy]
-
-    if s_ww <= 0:
-        if s_ww < 0:
-            logger.warning(
-                f"Negative s_ww ({s_ww:.6e}) in scalar null MLE P_yy — "
-                "eigendecomposition may be degenerate."
-            )
-        return float(s_yy)
-    p1_yy = s_yy - s_wy * s_wy / s_ww
-    return float(p1_yy)
 
 
 def _golden_section_minimize(
@@ -302,13 +273,8 @@ def mle_log_likelihood(
     Hi_eval = 1.0 / v_temp
     logdet_h = np.sum(np.log(np.abs(v_temp)))
 
-    if n_cvt == 1:
-        P_yy_raw = _mle_p_yy_scalar_null_ncvt1(Hi_eval, Uab)
-    else:
-        Pab = calc_pab(n_cvt, Hi_eval, Uab)
-        P_yy_raw = Pab[n_cvt, build_index_table(n_cvt).idx_yy]
-
-    P_yy = float(guard_p_yy(P_yy_raw))
+    Pab = calc_pab(n_cvt, Hi_eval, Uab)
+    P_yy = float(guard_p_yy(Pab[n_cvt, build_index_table(n_cvt).idx_yy]))
 
     c = 0.5 * n * (np.log(n) - np.log(2 * np.pi) - 1.0)
     f = c - 0.5 * logdet_h - 0.5 * n * np.log(P_yy)

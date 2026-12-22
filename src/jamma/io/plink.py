@@ -204,18 +204,6 @@ class PlinkReader:
         self._n_samples = n_samples
         self._n_variants = n_variants
 
-    def _open_bed(self):
-        if self._n_samples is not None and self._n_variants is not None:
-            try:
-                return open_bed(
-                    self._bed,
-                    iid_count=self._n_samples,
-                    sid_count=self._n_variants,
-                )
-            except TypeError:
-                return open_bed(self._bed)
-        return open_bed(self._bed)
-
     def read(
         self,
         columns: np.ndarray,
@@ -251,7 +239,9 @@ class PlinkReader:
     ) -> Iterator[tuple[np.ndarray, np.ndarray]]:
         """Read validated column groups with one BED handle, preserving boundaries."""
         dtype = np.float32 if stats_only else np.float64
-        with self._open_bed() as bed:
+        with open_bed(
+            self._bed, iid_count=self._n_samples, sid_count=self._n_variants
+        ) as bed:
             if count is None:
                 description = "filtered SNPs in original chunks"
             else:

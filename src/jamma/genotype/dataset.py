@@ -416,11 +416,7 @@ class GenotypeDataset:
             a0=bim_data[:, 5],
         )
         bed_path = Path(f"{prefix}.bed")
-        try:
-            bed_cm = open_bed(bed_path, iid_count=len(samples), sid_count=len(variants))
-        except TypeError:
-            bed_cm = open_bed(bed_path)
-        with bed_cm:
+        with open_bed(bed_path, iid_count=len(samples), sid_count=len(variants)):
             pass
         return GenotypeDataset(
             PlinkReader(prefix, n_samples=len(samples), n_variants=len(variants)),

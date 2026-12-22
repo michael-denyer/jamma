@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The null-model lambda gets the Newton refinement that every per-SNP lambda
+  has. The null REML and MLE fits returned the golden-section midpoint, up to
+  1.9e-5 from the optimum on the `mouse_hs1940` kinship. Every interior fit
+  measured now lies within 1e-10 of a 40-digit root, and fits at a lambda bound
+  are unchanged. `p_score`, `p_lrt`, `pve` and `se(pve)` move, as do `beta` and
+  `se` in `-lmm 3`. On `mouse_hs1940` with covariates, `p_score` moves by up to
+  1.1e-4 relative, and its largest difference from GEMMA falls from 1.1e-4 to
+  9.3e-7. `reml_score.null_likelihood_derivatives` replaces `null_reml_dev2`.
 - The wheel and container smoke tests now fail when vendor BLAS or LAPACK is
   lost. `smoke_test_eigen_extension.py` exited 0 when it found no LAPACK and
   when the C `eigh` raised, including on an ABI mismatch. `smoke_test_jlinalg.py`

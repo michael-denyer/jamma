@@ -90,7 +90,8 @@ def null_likelihood_derivatives(
         reml: Differentiate the REML log-likelihood if True, the MLE if False.
 
     Returns:
-        Both derivatives, each NaN when the projection is degenerate.
+        Both derivatives, each NaN when P_yy is negative or, for REML, when a
+        covariate pivot is not positive.
     """
     hi = 1.0 / (lambda_val * eigenvalues + 1.0)
     k_hi = eigenvalues * hi

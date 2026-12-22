@@ -250,6 +250,13 @@ complement chain rule. Probes and accepted candidates stay inside the original
 coarse bracket; acceptance requires negative curvature and a smaller score
 residual. Monotone brackets retain their bounded golden-section estimate.
 
+The null-model REML and MLE fits (`lmm/likelihood.py`) follow the same rule.
+Each fit is one scalar problem, so `refine_null_optimum` takes the curvature
+from the analytic second derivative and sums over samples with BLAS. The MLE
+fit weights every Score test. `tests/test_likelihood_derivatives.py` checks
+both fits against 40-digit roots at `1e-9` relative tolerance, for one, two and
+four covariates.
+
 ### Unimodality Assumption
 
 Both methods assume the REML/MLE log-likelihood is **unimodal** in log-lambda

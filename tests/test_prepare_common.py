@@ -407,7 +407,9 @@ def test_math_edge_cases_reml_score_golden_and_betainc(monkeypatch):
     evals = np.array([0.2, 0.5, 1.0, 2.0])
     zero_w_uab = compute_Uab(np.zeros((4, 1)), Uty, Utx=None)
     assert np.isnan(likelihood.reml_log_likelihood(1.0, evals, zero_w_uab, 1))
-    assert np.isnan(reml_score.null_reml_dev2(1.0, evals, zero_w_uab, 1))
+    assert np.isnan(
+        reml_score.null_likelihood_derivatives(1.0, evals, zero_w_uab, 1, reml=True)
+    ).all()
 
     log_grid = np.linspace(np.log(1e-5), np.log(1e5), 10)
     grid_logls = -((log_grid[:, None] - 0.0) ** 2)

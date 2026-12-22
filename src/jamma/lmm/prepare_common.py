@@ -568,8 +568,8 @@ def compute_and_log_pve(
     where trace_G = trace(K) / n.
 
     Called by all LMM runners after eigendecomp + rotation, regardless of
-    lmm_mode. The REML null lambda optimization is cheap (single golden
-    section search, ~20 iterations).
+    lmm_mode. The REML null lambda optimization is cheap: one scalar search
+    per phenotype.
 
     Args:
         eigenvalues_np: Kinship eigenvalues as numpy array.

@@ -8,8 +8,8 @@ alternative-model LogRL_f and the scalar ports GEMMA keeps alongside
 (CalcPPab, CalcPPPab, LogRL_dev2, CalcRLWald, CalcRLScore) live in
 ``tests/reference``.
 
-Also provides null model optimization via golden section search for Score
-and LRT tests.
+Also fits the null model, by golden section search and score refinement. The
+MLE fit feeds the Score and LRT tests, the REML fit the PVE estimate.
 
 This module owns likelihood evaluation and the golden section search. The
 packed Uab/Pab representation it evaluates over, the index tables, the
@@ -207,10 +207,11 @@ def compute_null_model_lambda(
 ) -> tuple[float, float]:
     """Compute lambda under null model (no genotype effect).
 
-    Used by Score test (-lmm 3) which reuses null model lambda for all SNPs
-    instead of re-optimizing per SNP (as Wald does).
+    Used for the PVE estimate, whose standard error comes from the REML
+    curvature at this lambda.
 
     Uses reml_log_likelihood(), GEMMA's LogRL_f with calc_null=true.
+    refine_null_optimum() refines an interior optimum.
 
     Args:
         eigenvalues: Kinship eigenvalues (n_samples,)
@@ -292,10 +293,12 @@ def compute_null_model_mle(
 ) -> tuple[float, float]:
     """Compute MLE lambda under null model (no genotype effect).
 
-    Used by LRT (-lmm 2) which requires MLE (not REML) likelihood.
+    Used by LRT (-lmm 2), which requires MLE (not REML) likelihood, and by
+    the Score test (-lmm 3), which weights every SNP by this lambda.
     The null model MLE is computed once and reused for all SNPs.
 
     Uses mle_log_likelihood(), GEMMA's LogL_f with calc_null=true.
+    refine_null_optimum() refines an interior optimum.
 
     Args:
         eigenvalues: Kinship eigenvalues (n_samples,)

@@ -16,8 +16,24 @@ from loguru import logger
 from jamma.utils.atomic_publish import AtomicOutput
 
 
-def require_path_within_root(path: Path, root: Path, *, what: str) -> None:
-    """Verify ``path`` resolves inside ``root``.
+def validate_path_token(value: str, label: str) -> str:
+    """Reject path separators, parent traversal, and NUL bytes in filename tokens."""
+    if (
+        not value
+        or value in {".", ".."}
+        or "/" in value
+        or "\\" in value
+        or "\x00" in value
+        or ".." in value
+    ):
+        raise ValueError(f"Unsafe {label}: {value!r}")
+    return value
+
+
+def require_path_within_root(
+    path: Path, root: Path, *, what: str, root_name: str = "directory"
+) -> None:
+    """Verify ``path`` resolves inside ``root``, which errors call ``root_name``.
 
     Converts ``Path.resolve()`` failures — including ``RuntimeError`` from
     symlink loops on Python 3.11/3.12 and ``OSError`` (``ELOOP``) on newer
@@ -32,7 +48,8 @@ def require_path_within_root(path: Path, root: Path, *, what: str) -> None:
         ) from exc
     if not resolved_path.is_relative_to(resolved_root):
         raise ValueError(
-            f"{what.capitalize()} path escapes directory {resolved_root}: {path}"
+            f"{what[:1].upper()}{what[1:]} path escapes {root_name} "
+            f"{resolved_root}: {path}"
         )
 
 

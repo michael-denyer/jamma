@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- LOCO kinship files and eigen files share one path check, in
+  `jamma.utils.npy_cache`. It rejects the same names and paths as before. When
+  a LOCO kinship path cannot be resolved, the error now names the output
+  directory too. The LOCO eigen manifest error says `LOCO manifest`, not
+  `Loco manifest`.
+
 ### Fixed
 
 - The wheel and container smoke tests now fail when vendor BLAS or LAPACK is

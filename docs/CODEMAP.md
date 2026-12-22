@@ -313,8 +313,8 @@ Pure-NumPy LMM implementation. Works on all platforms (Intel Mac, Windows, Linux
 | 4Nj | `run_lmm_loco()` | LOCO: per-chromosome kinship -> eigen -> LMM over a `GenotypeDataset` | [lmm/loco.py:65](../src/jamma/lmm/loco.py#L65) |
 | 4Nj | `plan_loco_run()` | Resolves the association plan and kinship shape of one LOCO run, for `run_lmm_loco()` and the pipeline | [lmm/loco.py](../src/jamma/lmm/loco.py) |
 | 4Nj | `run_loco()` | Filters per-chromosome statistics from kinship or the cached panel and sends global SNP indices to association | [lmm/loco.py:167](../src/jamma/lmm/loco.py#L167) |
-| 4Nj | `eigen_pairs_for()` | Resolves cache hits and checks disk space before kinship, orders reads and solves, and publishes new pairs | [lmm/loco_eigen.py:230](../src/jamma/lmm/loco_eigen.py#L234) |
-| 4Nj | `plan_loco_eigen_driver()` | Per-chromosome eigen driver against what the retained set leaves; factored only where it pays and fits | [lmm/loco_eigen.py:118](../src/jamma/lmm/loco_eigen.py#L121) |
+| 4Nj | `eigen_pairs_for()` | Resolves cache hits and checks disk space before kinship, orders reads and solves, and publishes new pairs | [lmm/loco_eigen.py:268](../src/jamma/lmm/loco_eigen.py#L268) |
+| 4Nj | `plan_loco_eigen_driver()` | Per-chromosome eigen driver against what the retained set leaves; factored only where it pays and fits | [lmm/loco_eigen.py:155](../src/jamma/lmm/loco_eigen.py#L155) |
 | 4Nj | `solve_eigen_pairs()` | Ordered eigenpairs with `workers` solves in flight under one consumer-thread BLAS scope | [lmm/loco_workers.py](../src/jamma/lmm/loco_workers.py) |
 | 4Nj | `plan_loco_workers()` | Worker cap and complete consumer memory reservation | [lmm/loco_workers.py](../src/jamma/lmm/loco_workers.py) |
 

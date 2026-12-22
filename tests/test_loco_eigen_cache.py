@@ -33,7 +33,11 @@ from jamma.lmm.eigen_cache import (
 )
 from jamma.lmm.eigen_io import EigenGeneration, read_eigen_files, write_eigen_files
 from jamma.lmm.loco import LocoConfig
-from jamma.lmm.loco_eigen import _cached_eigen_pairs, _validated_eigen_cache
+from jamma.lmm.loco_eigen import (
+    CachedEigenPair,
+    _cached_eigen_pairs,
+    _validated_eigen_cache,
+)
 from jamma.lmm.schema import LmmConfig
 from tests.fixture_paths import LOCO, MOUSE
 from tests.support import require_fixture
@@ -93,10 +97,19 @@ def _write_cache_entries(
     )
 
 
-def _cache(loco: LocoConfig, chr_names: list[str]) -> dict[str, tuple[Path, Path]]:
+def _cache(
+    loco: LocoConfig, chr_names: list[str], *, n: int = 10
+) -> dict[str, CachedEigenPair]:
     """Look the cache up under the key ``_write_cache_entries`` commits."""
     assert loco.eigen_dir is not None
-    return _validated_eigen_cache(loco, chr_names, _TEST_KEY, eigen_dir=loco.eigen_dir)
+    return _validated_eigen_cache(
+        loco,
+        chr_names,
+        _TEST_KEY,
+        eigen_dir=loco.eigen_dir,
+        sample_digest="basis",
+        n_samples=n,
+    )
 
 
 def _committed_cache(
@@ -157,7 +170,7 @@ class TestValidatedEigenCache:
     """Tests for the _validated_eigen_cache lookup."""
 
     def test_complete_cache_returns_dict(self, tmp_path: Path) -> None:
-        """When all per-chr .npy files exist, returns dict mapping chr -> (d, u)."""
+        """When all per-chr .npy files exist, every chromosome is a hit."""
         chr_names = ["1", "2", "3"]
         loco = LocoConfig(eigen_dir=tmp_path)
         _write_cache_entries(loco, chr_names)
@@ -166,9 +179,8 @@ class TestValidatedEigenCache:
         assert result is not None
         assert set(result.keys()) == set(chr_names)
         for ch in chr_names:
-            d_path, u_path = result[ch]
-            assert d_path.exists()
-            assert u_path.exists()
+            assert result[ch].eigenvalues.exists()
+            assert result[ch].eigenvectors.exists()
 
     def test_partial_cache_returns_committed_pairs(self, tmp_path: Path) -> None:
         """Missing chromosomes leave valid hits available."""
@@ -196,7 +208,7 @@ class TestValidatedEigenCache:
         text_lookup = LocoConfig(eigen_dir=tmp_path, legacy_text=True)
         cache = _cache(text_lookup, ["1"])
         assert cache is not None
-        assert cache["1"][0].suffix == ".npy"
+        assert cache["1"].eigenvalues.suffix == ".npy"
 
     def test_text_cache_also_satisfies_binary_lookup(self, tmp_path: Path) -> None:
         """The .npy sidecar written alongside GEMMA text is a usable cache."""
@@ -218,11 +230,9 @@ class TestValidatedEigenCache:
 
         monkeypatch.setattr(tempfile, "mkdtemp", no_temp_space)
         [(name, values, vectors)] = _cached_eigen_pairs(
-            {"1": (d_path, u_path)},
+            {"1": CachedEigenPair("1", d_path, u_path, tmp_path, n)},
             {"1": np.array([0])},
-            n_valid=n,
             show_progress=False,
-            eigen_dir=tmp_path,
         )
         assert name == "1"
         np.testing.assert_array_equal(values, np.ones(n))
@@ -238,7 +248,7 @@ class TestValidatedEigenCache:
     ) -> None:
         loco = LocoConfig(eigen_dir=tmp_path, prefix="study")
         _write_cache_entries(loco, ["1", "2"], n=2)
-        selected = _cache(loco, ["1", "2"])
+        selected = _cache(loco, ["1", "2"], n=2)
         assert selected is not None
 
         replacement = EigenGeneration(tmp_path, "study", "replacement")
@@ -256,7 +266,6 @@ class TestValidatedEigenCache:
             _cached_eigen_pairs(
                 selected,
                 {"1": np.array([0]), "2": np.array([1])},
-                n_valid=2,
                 show_progress=False,
             )
         )

@@ -131,13 +131,16 @@ def test_loco_config_kinship_path_rejects_escaping_prefix_and_symlink(
 def test_loco_kinship_path_rejects_unresolvable_target(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: type[Exception]
 ) -> None:
-    """A target that cannot be resolved, such as a symlink loop, is rejected."""
+    """A target that ``Path.resolve`` fails on is rejected as a ValueError."""
+    real_resolve = Path.resolve
 
-    def failing_resolve(self: Path, strict: bool = False) -> Path:
-        raise error(f"Symlink loop from {self}")
+    def fake_resolve(self: Path, strict: bool = False) -> Path:
+        if self.name == "result.loco.cXX.chr1.npy":
+            raise error(f"Cannot follow {self}")
+        return real_resolve(self, strict=strict)
 
-    monkeypatch.setattr(Path, "resolve", failing_resolve)
-    with pytest.raises(ValueError, match="Cannot resolve LOCO kinship path"):
+    monkeypatch.setattr(Path, "resolve", fake_resolve)
+    with pytest.raises(ValueError, match=r"Cannot resolve LOCO kinship path .* within"):
         loco_kinship_path(tmp_path, "result", "1")
 
 

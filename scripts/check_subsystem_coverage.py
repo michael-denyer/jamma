@@ -27,8 +27,8 @@ from typing import TypedDict
 
 SUBSYSTEM_THRESHOLDS: tuple[tuple[str, float], ...] = (
     ("src/jamma/lmm/", 80.0),
-    ("src/jamma/jlinalg/", 18.0),
-    ("src/jamma/kinship/", 50.0),
+    ("src/jamma/jlinalg/", 80.0),
+    ("src/jamma/kinship/", 80.0),
     ("src/jamma/io/", 80.0),
 )
 

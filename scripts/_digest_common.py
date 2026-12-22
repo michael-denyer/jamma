@@ -93,6 +93,14 @@ def _diff(path_a: Path, path_b: Path) -> int:
 
     keys_a, keys_b = set(digests_a), set(digests_b)
     shared = keys_a & keys_b
+    if not shared:
+        print(
+            f"ERROR: no shared keys ({len(keys_a)} in A, {len(keys_b)} in B); "
+            "this comparison proves nothing.",
+            file=sys.stderr,
+        )
+        return 2
+
     only_a = sorted(keys_a - keys_b)
     only_b = sorted(keys_b - keys_a)
     differing = sorted(k for k in shared if digests_a[k] != digests_b[k])

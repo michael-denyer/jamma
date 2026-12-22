@@ -145,6 +145,17 @@ def test_header_mismatch_refuses_to_compare(
     assert digest_module.main(["--diff", str(out), str(tampered)]) == 2
 
 
+def test_files_with_no_shared_key_refuse_to_compare(digest_module, capsys, tmp_path):
+    """Renaming every key would otherwise read as zero drift."""
+    base = tmp_path / "base.json"
+    base.write_text(json.dumps({"header": {}, "digests": {"base/K": "00"}}))
+    head = tmp_path / "head.json"
+    head.write_text(json.dumps({"header": {}, "digests": {"head/K": "00"}}))
+
+    assert digest_module.main(["--diff", str(base), str(head)]) == 2
+    assert "no shared keys" in capsys.readouterr().err
+
+
 def test_every_streaming_key_has_a_small_chunk_twin(digest_module):
     """A one-chunk build updates its accumulator once, so it cannot show a
     difference in how several updates combine. The 64-SNP twin can.

@@ -228,10 +228,10 @@ GEMMA algorithm reimplementation: kinship -> eigendecomp -> REML -> test statist
 | 3b | `impute_and_center()` | NaN -> mean, then center (in-place for writable NumPy float arrays) | [missing.py:22](../src/jamma/kinship/missing.py#L22) |
 | 3b | `impute_missing_inplace()` | In-place NaN -> col-mean for genotype chunks (used by all runners) | [lmm/impute.py:6](../src/jamma/lmm/impute.py#L6) |
 | 3c | `eigendecompose_kinship()` | Eigendecomp via `jlinalg.eigh` with BLAS thread control | [eigen.py](../src/jamma/lmm/eigen.py) |
-| 3c' | `jlinalg.eigh()` | Facade dispatch to vendor DSYEVD/DSYEVR or the operation-specific NumPy fallback | [jlinalg/\_\_init\_\_.py:161](../src/jamma/jlinalg/__init__.py#L161), [jlinalg/\_eigh.py](../src/jamma/jlinalg/_eigh.py) |
+| 3c' | `jlinalg.eigh()` | Facade dispatch to vendor DSYEVD/DSYEVR or the operation-specific NumPy fallback | [jlinalg/\_\_init\_\_.py:159](../src/jamma/jlinalg/__init__.py#L159), [jlinalg/\_eigh.py](../src/jamma/jlinalg/_eigh.py) |
 | 3c' | `jlinalg_dsyevd_ext()` | C: vendor DSYEVD dispatch (O(n^2) workspace) | [blas_operations.c](../src/jamma/jlinalg/src/blas_operations.c) |
 | 3c' | `jlinalg_dsyevr_ext()` | C: vendor DSYEVR dispatch (O(n) workspace, memory-pressure fallback) | [blas_operations.c](../src/jamma/jlinalg/src/blas_operations.c) |
-| 3c' | `jlinalg.eigh_factored()` | Vendor DSYRDB + DSTEDC: eigenvalues and the eigenvectors as two factors, MKL-ILP64 only | [jlinalg/\_\_init\_\_.py:206](../src/jamma/jlinalg/__init__.py#L206), [blas_operations.c](../src/jamma/jlinalg/src/blas_operations.c) |
+| 3c' | `jlinalg.eigh_factored()` | Vendor DSYRDB + DSTEDC: eigenvalues and the eigenvectors as two factors, MKL-ILP64 only | [jlinalg/\_\_init\_\_.py:204](../src/jamma/jlinalg/__init__.py#L204), [blas_operations.c](../src/jamma/jlinalg/src/blas_operations.c) |
 | 3d | `reml_log_likelihood()` | Null-model REML l(lambda) for variance component estimation | [likelihood.py:48](../src/jamma/lmm/likelihood.py#L48) |
 | 3d | `mle_log_likelihood()` | Null-model MLE l(lambda) for LRT | [likelihood.py:256](../src/jamma/lmm/likelihood.py#L256) |
 | 3d | `reml_log_likelihood_alt()` | Alternative-model REML l(lambda), scalar reference for the batch Wald path; tests only | [tests/reference/likelihood.py](../tests/reference/likelihood.py) |

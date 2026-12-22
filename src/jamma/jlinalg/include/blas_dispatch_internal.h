@@ -13,7 +13,6 @@ typedef struct {
     jlinalg_cblas_dsyrk_ilp64_fn cblas_dsyrk_ilp64;
     jlinalg_dsyrk_ilp64_fn dsyrk_ilp64;
     jlinalg_dsyevd_ilp64_fn dsyevd_ilp64;
-    jlinalg_lapacke_dsyevd_ilp64_fn lapacke_dsyevd_ilp64;
     jlinalg_dsyevr_ilp64_fn dsyevr_ilp64;
     jlinalg_dsyrdb_ilp64_fn dsyrdb_ilp64;
     jlinalg_dstedc_ilp64_fn dstedc_ilp64;

@@ -147,7 +147,6 @@ JLINALG_SPEC = BuildSpec(
         "blas_has_dsyevr",
         "blas_has_dsyrk",
         "blas_has_eigh_factored",
-        "blas_has_lapacke_dsyevd",
         "blas_is_ilp64",
         "compute_snp_stats_chunk",
         "dgemm",

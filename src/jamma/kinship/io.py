@@ -16,7 +16,11 @@ from pathlib import Path
 import numpy as np
 from loguru import logger
 
-from jamma.io.matrix_writer import _estimate_text_size, write_matrix_parallel
+from jamma.io.matrix_writer import (
+    _estimate_scratch_size,
+    _estimate_text_size,
+    write_matrix_parallel,
+)
 from jamma.utils.atomic_publish import OutputBatch
 from jamma.utils.npy_cache import (
     read_array_artifact,
@@ -199,13 +203,15 @@ def loco_kinship_bytes(n_samples: int, n_chromosomes: int, *, legacy_text: bool)
     """Estimate space for all staged matrices while earlier files stay in place.
 
     Each 2-D float64 array includes the 128-byte header written by np.save.
+    Text matrices are written one at a time, and each may stage a scratch copy.
     """
     per_matrix = (
         _estimate_text_size(n_samples, n_samples)
         if legacy_text
         else 128 + n_samples * n_samples * 8
     )
-    return n_chromosomes * per_matrix
+    scratch = _estimate_scratch_size(n_samples, n_samples) if legacy_text else 0
+    return n_chromosomes * per_matrix + scratch
 
 
 def warn_if_loco_family_exceeds_disk(

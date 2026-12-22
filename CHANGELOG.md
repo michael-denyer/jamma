@@ -93,6 +93,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `gwas(kinship_file=..., weight_file=..., write_eigen=True)`. A kinship
   written without `write_eigen` is unchanged, as in GEMMA. The command line
   already warned that `-gk` ignores `-widv`, and still does.
+- The disk-space check for `--legacy-text` LOCO kinship matrices counts the
+  scratch file the text writer uses when the native formatter is not built.
+  That writer copies a matrix of 500 rows or more to a float64 file of 8 bytes
+  per value before formatting it, and the check left the copy out, so it could
+  pass and the write could fail. The check that refuses an eigen cache run, and
+  the warning for saved kinship, now add one copy of a kinship matrix. Eigen
+  files need no change: each eigenvector copy is deleted before its `.npy`
+  sidecar, of the same size, is written.
 
 ## [8.3.4] - 2026-12-17
 

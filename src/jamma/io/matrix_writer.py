@@ -24,6 +24,7 @@ from jamma.io._parallel_text import (
 from jamma.utils.atomic_publish import AtomicOutput, unlink_quietly
 
 _FORMAT_SLICE = 4096
+_MIN_ROWS_FOR_PARALLEL = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,13 +80,25 @@ def _estimate_text_size(n_rows: int, n_cols: int) -> int:
     return n_rows * n_cols * 18
 
 
+def _estimate_scratch_size(n_rows: int, n_cols: int) -> int:
+    """Return the bytes a default float64 write stages beside its output.
+
+    Without the native formatter, a matrix of at least 500 rows is copied to a
+    float64 scratch file that the formatting processes read. The copy is
+    deleted only after every text chunk is formatted.
+    """
+    if n_rows < _MIN_ROWS_FOR_PARALLEL or native_formatter() is not None:
+        return 0
+    return n_rows * n_cols * 8
+
+
 def write_matrix_parallel(
     matrix: np.ndarray,
     path: Path,
     fmt: str = "%.10g",
     delimiter: str = "\t",
     n_workers: int | None = None,
-    min_rows_for_parallel: int = 500,
+    min_rows_for_parallel: int = _MIN_ROWS_FOR_PARALLEL,
 ) -> None:
     """Write a 2D matrix to a text file, optionally using parallel formatting.
 

@@ -321,8 +321,9 @@ against `tests/fixtures/mouse_hs1940/mouse_hs1940_all.assoc.txt` and
 `mouse_hs1940_kinship.cXX.txt`; 10,768 SNPs pass the default filters. Relative
 differences are against GEMMA's printed values, which carry 7 significant
 digits. The REML logl row is not in `.assoc.txt` and was not re-measured. The
-NumPy-only backend, without the C accelerator, reaches ~2.4e-5 on `l_mle` and
-~1.1e-4 on `p_score` (`NUMPY_GEMMA_TOLERANCES` in `tests/fixture_paths.py`).
+p_score and p_lrt rows were measured at `bd636e01`, where the NumPy-only
+backend, without the C accelerator, gives the same maxima for both lambdas and
+all three p-values.
 
 | Metric | Value |
 |--------|-------|
@@ -332,8 +333,8 @@ NumPy-only backend, without the C accelerator, reaches ~2.4e-5 on `l_mle` and
 | Beta max relative diff | 1.78e-5 |
 | SE max relative diff | 1.48e-6 |
 | p_wald max relative diff | 6.25e-5 |
-| p_score max relative diff | 3.04e-5 |
-| p_lrt max relative diff | 1.80e-6 |
+| p_score max relative diff | 9.98e-7 |
+| p_lrt max relative diff | 1.42e-7 |
 | REML logl max relative diff | 3.23e-7 |
 | MLE logl_H1 max relative diff | 0 (identical at 7 printed digits) |
 | P-value rank correlation (Spearman) | 1.000000 |

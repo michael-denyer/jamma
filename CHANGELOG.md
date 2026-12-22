@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   plan and the kinship shape. Results are unchanged.
 - The `kinship-digest.yml` workflow takes a `digest` input, `assoc` or
   `kinship`, and replaces `assoc-digest.yml`.
+- The secret scan in `gitleaks.yml` runs the commit range through `git log`
+  before gitleaks does, and fails when `git log` fails. gitleaks 8.30.1 printed
+  `no leaks found` and exited 0 when its own `git log` failed, so the job
+  passed without scanning anything. A push or pull request with no new
+  commits still passes.
 
 ### Removed
 

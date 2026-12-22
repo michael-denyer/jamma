@@ -30,8 +30,8 @@ pytestmark = pytest.mark.tier0
 def test_null_model_populated_regardless_of_caller_intent():
     """fit_null populates the null model the same way for every lmm_mode.
 
-    The mode gate this replaced saved nothing: the null MLE costs 0.8 ms at
-    n=2k and 28.8 ms at n=100k. A caller that only wants Wald gets the
+    The mode gate this replaced saved nothing: the null MLE costs about 2 ms
+    at n=2k and 70 ms at n=100k. A caller that only wants Wald gets the
     identical logl_H0 and Hi_eval_null a Score/All caller would get from the
     same rotated inputs, proven here by comparing fit_null's fields for each
     mode directly against _compute_null_model_common on the same UtW/Uty.

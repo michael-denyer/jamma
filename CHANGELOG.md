@@ -7,8 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The pipeline and `run_lmm_loco` resolve a LOCO run through one function,
+  `plan_loco_run` in `jamma.lmm.loco`. Each had its own copy of the plan, the
+  kinship shape and the SNP-list checks. Results are unchanged.
+
+### Removed
+
+- `LocoRun` no longer takes `eigen_plan`. Only tests set it. The planner
+  chooses the eigen driver from the run's size, memory and cache mode.
+
 ### Fixed
 
+- A LOCO run that reads some eigenpairs from the cache and solves the rest now
+  names the chromosome and both files when a cached pair cannot be read. Only
+  a run with every pair cached named the chromosome.
 - The wheel and container smoke tests now fail when vendor BLAS or LAPACK is
   lost. `smoke_test_eigen_extension.py` exited 0 when it found no LAPACK and
   when the C `eigh` raised, including on an ABI mismatch. `smoke_test_jlinalg.py`

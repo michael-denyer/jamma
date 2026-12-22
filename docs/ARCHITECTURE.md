@@ -11,7 +11,7 @@ graph TD
     CLI["cli.py (Click CLI)"]
     API["gwas.py (Python API)"]
     Pipeline["pipeline.py (PipelineRunner)"]
-    AnalysisPlan["pipeline_plan.py (Validated analysis variants)"]
+    AnalysisPlan["pipeline_plan.py (Validated standard analysis)"]
     IO["io/ (PLINK, BGEN and phenotype I/O)"]
     Kinship["kinship/ (Kinship computation)"]
     Eigen["lmm/eigen.py (Eigendecomposition)"]
@@ -34,10 +34,12 @@ graph TD
     Pipeline --> Planner
     Pipeline --> BatchRunner
     Pipeline --> StreamRunner
+    Pipeline --> LOCO
     BatchRunner --> ChunkRunner
     StreamRunner --> ChunkRunner
     ChunkRunner --> Likelihood
     Likelihood --> Stats
+    LOCO --> Planner
     LOCO --> Eigen
     LOCO --> ChunkRunner
     Kinship --> jlinalg
@@ -99,7 +101,7 @@ src/jamma/
 ├── cli.py                  # Click CLI; maps GEMMA flags to PipelineConfig
 ├── gwas.py                 # Public Python API (gwas() function)
 ├── pipeline.py             # The -lmm path: PipelineRunner, used by CLI and API
-├── pipeline_plan.py        # Private validated analysis and kinship/eigen variants
+├── pipeline_plan.py        # Private validated standard analysis and its kinship/eigen source
 ├── pipeline_config.py      # PipelineConfig / PipelineResult / KinshipResult dataclasses
 ├── pipeline_banner.py      # GEMMA-style dataset and execution-plan banners
 ├── pipeline_phenotype_loop.py  # Per-phenotype loop + the batch/streaming runner calls

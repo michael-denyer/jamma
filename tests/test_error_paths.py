@@ -18,7 +18,7 @@ import pytest
 
 from jamma.io.covariate import encode_categorical_covariates, read_covariate_file
 from jamma.pipeline import PipelineConfig
-from jamma.pipeline_samples import load_analysed_samples, load_covariates
+from jamma.pipeline_samples import load_analysed_samples
 from tests.fixture_paths import SYNTHETIC
 
 pytestmark = pytest.mark.tier0
@@ -154,7 +154,8 @@ class TestPipelineErrorPaths:
             load_analysed_samples(config, n_samples=n_samples)
 
     def test_covariate_dimension_mismatch_raises(self, tmp_path: Path) -> None:
-        """load_covariates raises ValueError when covariate row count != n_samples."""
+        """The sample loader rejects a covariate file with the wrong row count."""
+        n_samples = len(SYNTHETIC.fam.read_text().strip().splitlines())
         cov_path = tmp_path / "cov.txt"
         cov_path.write_text("1 2\n3 4\n")
 
@@ -163,8 +164,8 @@ class TestPipelineErrorPaths:
             covariate_file=cov_path,
             check_memory=False,
         )
-        with pytest.raises(ValueError, match="rows"):
-            load_covariates(config, n_samples=100)
+        with pytest.raises(ValueError, match="Covariate file has 2 rows"):
+            load_analysed_samples(config, n_samples=n_samples)
 
     def test_covariate_without_constant_column_gets_intercept(
         self, tmp_path: Path
@@ -172,16 +173,12 @@ class TestPipelineErrorPaths:
         """A covariate file with no constant column has an intercept added.
 
         GEMMA's CheckCvt appends a column of 1s, so loading emits no
-        intercept warning and the design matrix built after masking carries
-        an intercept.
+        intercept warning and the design matrix built from the analysed rows
+        carries an intercept.
         """
         from loguru import logger
 
-        from jamma.lmm.prepare_common import (
-            _build_covariate_matrix,
-            compute_valid_mask,
-            with_intercept,
-        )
+        from jamma.lmm.prepare_common import _build_covariate_matrix
 
         fam_path = BFILE.with_suffix(".fam")
         n_samples = len(fam_path.read_text().strip().splitlines())
@@ -203,16 +200,15 @@ class TestPipelineErrorPaths:
             format="{message}",
         )
         try:
-            covariates = load_covariates(config, n_samples=n_samples)
+            samples = load_analysed_samples(config, n_samples=n_samples)
         finally:
             logger.remove(handler_id)
 
         assert not any("intercept" in m for m in captured_messages), (
             f"No intercept warning expected, got: {captured_messages!r}"
         )
-        valid_mask = compute_valid_mask(np.zeros(n_samples), covariates)
-        covariates = with_intercept(covariates, valid_mask)
-        assert covariates is not None
-        W, n_cvt = _build_covariate_matrix(covariates, n_samples)
+        assert samples.covariates is not None
+        analysed = samples.covariates[samples.valid_mask]
+        W, n_cvt = _build_covariate_matrix(analysed, len(analysed))
         assert n_cvt == 3
         assert any(np.ptp(W[:, j]) == 0.0 for j in range(W.shape[1]))

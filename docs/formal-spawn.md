@@ -22,7 +22,7 @@ that dependency is confined to this caller and tested with real spawn workers.
 
 `Acquire` maps to the library task dispatch from `_parallel_text.py:121`.
 `Finish`, `Fail` and `Die` map to the worker functions passed by
-`matrix_reader.py:236` and `matrix_writer.py:180`. `Receive` maps to
+`matrix_reader.py:236` and `matrix_writer.py:193`. `Receive` maps to
 `_parallel_text.py:130`. `Poll` maps to the process checks at lines 123-132;
 `Terminate` and `Join` map to lines 136-137. The original failing trace claims
 items 1 and 2, completes item 1, loses item 2 when its worker exits, consumes

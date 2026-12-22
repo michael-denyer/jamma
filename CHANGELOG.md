@@ -92,7 +92,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   has no run that both computes a kinship and writes weighted eigen files:
   `-gk` ignores `-widv` and rejects `-eigen`. Only `-eigen -k` weights the
   kinship it decomposes, which JAMMA does as
-  `-lmm -k <kinship> -widv <weights> -eigen`, or
+  `-lmm 1 -k <kinship> -widv <weights> -eigen`, or
   `gwas(kinship_file=..., weight_file=..., write_eigen=True)`. A kinship
   written without `write_eigen` is unchanged, as in GEMMA. The command line
   already warned that `-gk` ignores `-widv`, and still does.

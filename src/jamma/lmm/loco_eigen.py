@@ -52,7 +52,7 @@ from jamma.lmm.eigen_cache import (
 )
 from jamma.lmm.eigen_io import EigenGeneration, read_eigen_files
 from jamma.lmm.eigen_plan import EigenDriverPlan
-from jamma.lmm.eigenvectors import Eigenvectors, FactoredEigenvectors
+from jamma.lmm.eigenvectors import Eigenvectors
 from jamma.lmm.loco_config import LocoConfig, LocoRun
 from jamma.lmm.loco_workers import plan_loco_workers, solve_eigen_pairs
 from jamma.lmm.schema import LmmConfig
@@ -325,7 +325,7 @@ def eigen_pairs_for(
         _require_cache_space(cache_write.generation.directory, run, len(missing))
     execution = run.execution
     available_gb = memory.available_ram_gb()
-    eigen_plan = run.eigen_plan or plan_loco_eigen_driver(
+    eigen_plan = plan_loco_eigen_driver(
         execution,
         available_gb,
         allow_factored=cache_write is None
@@ -333,11 +333,6 @@ def eigen_pairs_for(
             _tested_snps(chromosomes, missing, loco.snps_indices), execution.n_samples
         ),
     )
-    if eigen_plan.factored and cache_write is not None:
-        raise ValueError(
-            "writing LOCO eigenpairs stores the eigenvector matrix; a factored "
-            "eigen plan leaves two factors and cannot be written"
-        )
     retained = loco_retained_set_for(execution)
     quote = execution.price(eigen=eigen_plan)
     workers = plan_loco_workers(
@@ -717,11 +712,7 @@ def _computed_eigen_pairs(
     ):
         for chr_name, eigenvalues, U in pairs:
             if cache_write is not None and chr_name not in hits:
-                if isinstance(U, FactoredEigenvectors):
-                    raise TypeError(
-                        "the LOCO eigen cache stores the eigenvector matrix, "
-                        f"got two factors for chromosome {chr_name}"
-                    )
+                assert isinstance(U, np.ndarray), "a run that writes plans no factors"
                 pair = _write_loco_eigen(
                     eigenvalues,
                     U,

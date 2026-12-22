@@ -20,7 +20,6 @@ from jamma.genotype.dataset import GenotypeDataset
 from jamma.genotype.snp_filter import validate_snp_indices
 from jamma.kinship.io import loco_kinship_path
 from jamma.lmm.association_plan import ExecutableAssociationPlan
-from jamma.lmm.eigen_plan import EigenDriverPlan
 from jamma.lmm.prepare_common import AnalysedPhenotype
 from jamma.lmm.schema import LmmConfig
 
@@ -135,7 +134,6 @@ class LocoRun:
         config: Numerical settings shared with every other runner.
         loco: LOCO-only settings.
         execution: The association plan, with its kinship shape resolved.
-        eigen_plan: Optional driver override when the cache misses.
 
     Raises:
         ValueError: If ``execution`` resolves no kinship shape, or plans chunks
@@ -147,7 +145,6 @@ class LocoRun:
     config: LmmConfig
     loco: LocoConfig
     execution: ExecutableAssociationPlan
-    eigen_plan: EigenDriverPlan | None = None
 
     def __post_init__(self) -> None:
         if self.execution.kinship is None:

@@ -152,7 +152,6 @@ def test_loco_run_rejects_plan_wider_than_col_chunk_size():
 
     from jamma.lmm.association_plan import KinshipShape, plan_association
     from jamma.lmm.loco import LocoRun
-    from jamma.lmm.loco_eigen import plan_loco_eigen_driver
     from jamma.lmm.prepare_common import AnalysedPhenotype
 
     wide = replace(
@@ -169,7 +168,6 @@ def test_loco_run_rejects_plan_wider_than_col_chunk_size():
             LmmConfig(check_memory=False, show_progress=False),
             LocoConfig(col_chunk_size=wide.conservative_chunks.chunk_size - 1),
             wide,
-            plan_loco_eigen_driver(wide, 100.0),
         )
 
 

@@ -52,8 +52,9 @@ def compute_kinship(config: PipelineConfig, mode: Literal[1, 2]) -> KinshipResul
         A KinshipResult with the written paths, dimensions, and timing.
 
     Raises:
-        ValueError: If ``mode`` is not 1 or 2, or if ``config.loco`` is
-            combined with ``mode == 2`` or with ``config.write_eigen``.
+        ValueError: If ``mode`` is not 1 or 2, if ``config.loco`` is
+            combined with ``mode == 2`` or with ``config.write_eigen``, or if
+            ``config.weight_file`` is combined with ``config.write_eigen``.
         FileNotFoundError: If a genotype file does not exist.
     """
     if mode not in (1, 2):
@@ -62,6 +63,13 @@ def compute_kinship(config: PipelineConfig, mode: Literal[1, 2]) -> KinshipResul
         raise ValueError(
             "-eigen not supported with -gk -loco mode. "
             "Use -lmm -loco -eigen to write per-chromosome eigen files."
+        )
+    if config.weight_file is not None and config.write_eigen:
+        raise ValueError(
+            "-widv (individual weights) is not supported with -gk -eigen. "
+            "GEMMA weights eigen files only when it decomposes a supplied "
+            "kinship: write the kinship with -gk, then run "
+            "-lmm -k <kinship> -widv <weights> -eigen."
         )
     if config.loco and mode == 2:
         raise ValueError(

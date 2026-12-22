@@ -79,6 +79,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   added to them was never checked.
 - `pip install -e '.[dev]'` installs `hatch-fancy-pypi-readme` and
   `readme-renderer[md]`, as `uv sync` already did. A test compares the two lists.
+- `compute_kinship` refuses `weight_file` together with `write_eigen`. It
+  ignored the weights and wrote unweighted eigen files with no warning. GEMMA
+  has no run that both computes a kinship and writes weighted eigen files:
+  `-gk` ignores `-widv` and rejects `-eigen`. Only `-eigen -k` weights the
+  kinship it decomposes, which JAMMA does as
+  `-lmm -k <kinship> -widv <weights> -eigen`, or
+  `gwas(kinship_file=..., weight_file=..., write_eigen=True)`. A kinship
+  written without `write_eigen` is unchanged, as in GEMMA. The command line
+  already warned that `-gk` ignores `-widv`, and still does.
 
 ## [8.3.4] - 2026-12-17
 

@@ -136,8 +136,9 @@ class LocoRun:
         execution: The association plan, with its kinship shape resolved.
 
     Raises:
-        ValueError: If ``execution`` resolves no kinship shape, or plans chunks
-            wider than ``loco.col_chunk_size``.
+        ValueError: If ``execution`` resolves no kinship shape or plans chunks
+            wider than ``loco.col_chunk_size``, or a SNP index falls outside
+            ``dataset``.
     """
 
     dataset: GenotypeDataset
@@ -155,6 +156,9 @@ class LocoRun:
                 f"execution plans {chunk_size}-SNP chunks but "
                 f"loco.col_chunk_size is {self.loco.col_chunk_size}"
             )
+        n_snps = self.dataset.n_variants
+        validate_snp_indices(self.loco.snps_indices, n_snps)
+        validate_snp_indices(self.loco.ksnps_indices, n_snps, "-ksnps", kinship=True)
 
     @property
     def analysed_rows(self) -> np.ndarray:

@@ -171,6 +171,30 @@ def test_loco_run_rejects_plan_wider_than_col_chunk_size():
         )
 
 
+@pytest.mark.tier0
+@pytest.mark.parametrize("field", ["snps_indices", "ksnps_indices"])
+@pytest.mark.parametrize("index", [-1, 500])
+def test_loco_run_rejects_snp_index_outside_its_dataset(field, index):
+    """A caller-built run gets the bound check that ``plan_loco_run`` makes."""
+    from dataclasses import replace
+
+    from jamma.lmm.loco import plan_loco_run
+    from jamma.lmm.prepare_common import AnalysedPhenotype
+
+    dataset = GenotypeDataset.open_plink(_LOCO_BFILE)
+    assert dataset.n_variants == 500
+    phenotypes = read_fam_phenotypes(_LOCO_BFILE.with_suffix(".fam"))
+    run = plan_loco_run(
+        dataset,
+        AnalysedPhenotype.from_inputs(phenotypes, None),
+        LmmConfig(check_memory=False, show_progress=False),
+        LocoConfig(),
+    )
+    loco = replace(run.loco, **{field: np.array([index])})
+    with pytest.raises(ValueError, match=f"index {index} out of range"):
+        replace(run, loco=loco)
+
+
 @pytest.mark.tier1
 def test_run_lmm_loco_forwards_grid_params(monkeypatch):
     """run_lmm_loco forwards n_grid/n_refine all the way to the chunk optimizer.

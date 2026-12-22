@@ -10,13 +10,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The pipeline and `run_lmm_loco` resolve a LOCO run through one function,
-  `plan_loco_run` in `jamma.lmm.loco`. Each had its own copy of the plan, the
-  kinship shape and the SNP-list checks. Results are unchanged.
+  `plan_loco_run` in `jamma.lmm.loco`. Each had its own copy of the association
+  plan and the kinship shape. Results are unchanged.
 
 ### Removed
 
 - `LocoRun` no longer takes `eigen_plan`. Only tests set it. The planner
   chooses the eigen driver from the run's size, memory and cache mode.
+  `LocoRun` now checks the SNP indices against its dataset when it is built,
+  which `run_loco` did before.
 
 ### Fixed
 

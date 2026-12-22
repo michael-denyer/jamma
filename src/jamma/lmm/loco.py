@@ -129,7 +129,6 @@ def plan_loco_run(
     """
     n_snps = dataset.n_variants
     validate_snp_indices(loco.snps_indices, n_snps)
-    validate_snp_indices(loco.ksnps_indices, n_snps, "-ksnps", kinship=True)
     execution = plan_association(
         samples.n_samples,
         n_snps,

@@ -122,8 +122,8 @@ class CachedEigenPair:
         """Load the pair without writing a sidecar.
 
         Raises:
-            ValueError: If a file is malformed, resolves outside ``eigen_dir``
-                or holds another sample count.
+            ValueError: If a file is empty or malformed, resolves outside
+                ``eigen_dir`` or holds another sample count.
             OSError: If a file cannot be read.
         """
         try:
@@ -134,12 +134,16 @@ class CachedEigenPair:
                 allowed_root=self.eigen_dir,
                 read_only=True,
             )
-        except (ValueError, OSError) as e:
-            error = type(e) if isinstance(e, OSError) else ValueError
-            raise error(
+        except (ValueError, EOFError, OSError) as e:
+            message = (
                 f"LOCO eigen cache for chromosome {self.chromosome} "
                 f"({self.eigenvalues}, {self.eigenvectors}): {e}"
-            ) from e
+            )
+            if not isinstance(e, OSError):
+                raise ValueError(message) from e
+            error = type(e)(message)
+            error.errno = e.errno
+            raise error from e
 
 
 @dataclass(frozen=True)

@@ -12,6 +12,7 @@ Validates:
 
 from __future__ import annotations
 
+import errno
 import os
 import shutil
 import tempfile
@@ -238,6 +239,28 @@ class TestValidatedEigenCache:
         np.testing.assert_array_equal(values, np.ones(n))
         np.testing.assert_array_equal(vectors, np.eye(n))
         assert set(tmp_path.iterdir()) == {d_path, u_path}
+
+    @pytest.mark.parametrize(
+        ("damage", "error", "code"),
+        [("deleted", FileNotFoundError, errno.ENOENT), ("emptied", ValueError, None)],
+    )
+    def test_member_lost_after_validation_is_named(
+        self, tmp_path: Path, damage: str, error: type[Exception], code: int | None
+    ) -> None:
+        """A pair can be damaged between the lookup and the read."""
+        loco = LocoConfig(eigen_dir=tmp_path)
+        _write_cache_entries(loco, ["7"])
+        pair = _cache(loco, ["7"])["7"]
+        if damage == "deleted":
+            pair.eigenvalues.unlink()
+        else:
+            pair.eigenvalues.write_bytes(b"")
+
+        with pytest.raises(error, match="chromosome 7") as failure:
+            pair.read()
+        assert str(pair.eigenvalues) in str(failure.value)
+        assert str(pair.eigenvectors) in str(failure.value)
+        assert getattr(failure.value, "errno", None) == code
 
     def test_empty_dir_returns_no_hits(self, tmp_path: Path) -> None:
         result = _cache(LocoConfig(eigen_dir=tmp_path), ["1", "2"])

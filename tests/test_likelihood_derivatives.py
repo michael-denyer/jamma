@@ -26,7 +26,13 @@ from jamma.genotype.dataset import GenotypeDataset
 from jamma.io import read_fam_phenotypes
 from jamma.kinship.io import read_kinship_matrix
 from jamma.lmm.eigen import eigendecompose_kinship
-from jamma.lmm.likelihood import compute_null_model_lambda, reml_log_likelihood
+from jamma.lmm.likelihood import (
+    _golden_section_minimize,
+    compute_null_model_lambda,
+    compute_null_model_mle,
+    mle_log_likelihood,
+    reml_log_likelihood,
+)
 from jamma.lmm.pab import calc_pab, compute_Uab
 from jamma.lmm.prepare_common import compute_and_log_pve, compute_valid_mask
 from jamma.lmm.reml_score import null_reml_dev2
@@ -492,31 +498,53 @@ class TestComputeAndLogPveMultiCvt:
             np.testing.assert_allclose(pve_se, pve_se_check, rtol=1e-2)
 
 
-def _reml_curvature_at_60_digits(lam, eigenvalues, UtW, Uty):
-    """Second derivative in lambda of the null REML log-likelihood.
+def _null_log_likelihood_in_mpmath(eigenvalues, UtW, Uty, *, reml):
+    """Null log-likelihood as a function of lambda, up to a constant.
 
     Written from the GLS form in the eigenbasis, with no Pab recursion and no
-    JAMMA code.
+    JAMMA code. Call it, and the function it returns, inside one ``workdps``.
     """
+    values = [mpmath.mpf(float(v)) for v in eigenvalues]
+    W = mpmath.matrix(UtW.tolist())
+    y = mpmath.matrix(Uty.tolist())
+    df = W.rows - W.cols if reml else W.rows
+
+    def log_likelihood(ratio):
+        Hi = mpmath.diag([1 / (1 + ratio * v) for v in values])
+        information = W.T * Hi * W
+        moment = W.T * Hi * y
+        explained = moment.T * mpmath.lu_solve(information, moment)
+        rss = (y.T * Hi * y)[0] - explained[0]
+        logdet = mpmath.fsum(mpmath.log(1 + ratio * v) for v in values)
+        if reml:
+            logdet += mpmath.log(mpmath.det(information))
+        return -(logdet + df * mpmath.log(rss)) / 2
+
+    return log_likelihood
+
+
+def _reml_curvature_at_60_digits(lam, eigenvalues, UtW, Uty):
+    """Second derivative in lambda of the null REML log-likelihood."""
     with mpmath.workdps(60):
-        values = [mpmath.mpf(float(v)) for v in eigenvalues]
-        W = mpmath.matrix(UtW.tolist())
-        y = mpmath.matrix(Uty.tolist())
+        log_likelihood = _null_log_likelihood_in_mpmath(
+            eigenvalues, UtW, Uty, reml=True
+        )
+        return float(mpmath.diff(log_likelihood, mpmath.mpf(float(lam)), 2))
 
-        def reml(ratio):
-            Hi = mpmath.diag([1 / (1 + ratio * v) for v in values])
-            information = W.T * Hi * W
-            moment = W.T * Hi * y
-            explained = moment.T * mpmath.lu_solve(information, moment)
-            rss = (y.T * Hi * y)[0] - explained[0]
-            logdet_h = mpmath.fsum(mpmath.log(1 + ratio * v) for v in values)
-            logdet_information = mpmath.log(mpmath.det(information))
-            return (
-                -(logdet_h + logdet_information + (W.rows - W.cols) * mpmath.log(rss))
-                / 2
-            )
 
-        return float(mpmath.diff(reml, mpmath.mpf(float(lam)), 2))
+def _null_lambda_root_at_40_digits(eigenvalues, UtW, Uty, *, reml):
+    """The lambda in [0.01, 100] where the null score changes sign."""
+    with mpmath.workdps(40):
+        log_likelihood = _null_log_likelihood_in_mpmath(
+            eigenvalues, UtW, Uty, reml=reml
+        )
+
+        def score(log_lambda):
+            return mpmath.diff(lambda x: log_likelihood(mpmath.exp(x)), log_lambda)
+
+        bracket = (mpmath.log("0.01"), mpmath.log(100))
+        root = mpmath.findroot(score, bracket, solver="anderson", tol=1e-50)
+        return float(mpmath.exp(root))
 
 
 def _null_study(seed, phenotype_scale, n_cvt, n=60):
@@ -601,3 +629,42 @@ class TestPveStandardError:
                 assert actual is None
             else:
                 assert actual == pytest.approx(expected, rel=1e-11)
+
+
+NULL_FITS = {
+    "reml": (compute_null_model_lambda, reml_log_likelihood),
+    "mle": (compute_null_model_mle, mle_log_likelihood),
+}
+
+
+class TestNullLambda:
+    """The null lambda is the root of the null score, not a search midpoint."""
+
+    @pytest.mark.parametrize("n_cvt", [1, 2, 4])
+    @pytest.mark.parametrize("kind", NULL_FITS)
+    def test_is_the_root_of_an_independent_score(self, kind, n_cvt):
+        fit, log_likelihood = NULL_FITS[kind]
+        eigenvalues, UtW, Uty = _null_study(3, _kinship_aligned, n_cvt)
+        root = _null_lambda_root_at_40_digits(
+            eigenvalues, UtW, Uty, reml=kind == "reml"
+        )
+
+        lam, logl = fit(eigenvalues, UtW, Uty, n_cvt)
+
+        assert lam == pytest.approx(root, rel=1e-9, abs=0.0)
+        assert logl == log_likelihood(lam, eigenvalues, compute_Uab(UtW, Uty), n_cvt)
+
+    @pytest.mark.parametrize("study", ["lower-bound-peak", "lower-bound-concave"])
+    @pytest.mark.parametrize("kind", NULL_FITS)
+    def test_a_fit_at_the_lower_bound_keeps_the_search_result(self, kind, study):
+        fit, log_likelihood = NULL_FITS[kind]
+        eigenvalues, UtW, Uty = _null_study(*PVE_SE_STUDIES[study])
+        n_cvt = UtW.shape[1]
+        Uab = compute_Uab(UtW, Uty)
+
+        searched = _golden_section_minimize(
+            lambda lam: -log_likelihood(lam, eigenvalues, Uab, n_cvt)
+        )
+
+        assert searched[0] == pytest.approx(1e-5, rel=1e-4)
+        assert fit(eigenvalues, UtW, Uty, n_cvt) == searched

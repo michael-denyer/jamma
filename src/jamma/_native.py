@@ -244,7 +244,7 @@ _REBUILT_STALE_MODULES: set[str] = set()
 def _load_c_module(spec: BuildSpec, expected_abi: int) -> ModuleType | None:
     """Load and validate a C extension, rebuilding once on a stale/missing .so.
 
-    The one seam both C-extension callers use in place of a hand-written
+    The one seam every extension loads through, in place of a hand-written
     import/ABI/recompile/retry block. Honours ``JAMMA_FORCE_NUMPY_FALLBACK``:
     when truthy it returns None WITHOUT importing or recompiling, so the
     ASAN/UBSAN sanitizer workflow's ``dlopen`` never runs (RESEARCH §"Pitfall 4":

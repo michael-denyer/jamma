@@ -18,7 +18,13 @@ from loguru import logger
 
 from jamma.io.matrix_writer import _estimate_text_size, write_matrix_parallel
 from jamma.utils.atomic_publish import OutputBatch
-from jamma.utils.npy_cache import read_array_artifact, save_npy_atomic, sidecar_npy_path
+from jamma.utils.npy_cache import (
+    read_array_artifact,
+    require_path_within_root,
+    save_npy_atomic,
+    sidecar_npy_path,
+    validate_path_token,
+)
 
 _SYMMETRY_RTOL = 1e-10
 
@@ -145,20 +151,6 @@ def write_kinship_matrix(
         return npy_path
 
 
-def _validate_path_token(value: str, label: str) -> str:
-    """Reject path separators, parent traversal, and NUL bytes in filename tokens."""
-    if (
-        not value
-        or value in {".", ".."}
-        or "/" in value
-        or "\\" in value
-        or "\x00" in value
-        or ".." in value
-    ):
-        raise ValueError(f"Unsafe {label}: {value!r}")
-    return value
-
-
 def loco_kinship_path(
     output_dir: Path,
     prefix: str,
@@ -179,24 +171,15 @@ def loco_kinship_path(
         ValueError: If ``chr_name`` contains unsafe path tokens, ``prefix``
             contains a NUL byte, or the resolved path escapes ``output_dir``.
     """
-    _validate_path_token(chr_name, "chromosome name")
+    validate_path_token(chr_name, "chromosome name")
     if "\x00" in prefix:
         raise ValueError(f"Unsafe prefix: {prefix!r}")
     output_dir = Path(output_dir)
     suffix = ".txt" if legacy_text else ".npy"
     candidate = output_dir / f"{prefix}.loco.cXX.chr{chr_name}{suffix}"
-    try:
-        resolved_output_dir = output_dir.resolve()
-        resolved_candidate = candidate.resolve()
-    except (OSError, RuntimeError) as exc:
-        raise ValueError(
-            f"Cannot resolve LOCO kinship path {candidate}: {exc}"
-        ) from exc
-    if not resolved_candidate.is_relative_to(resolved_output_dir):
-        raise ValueError(
-            f"LOCO kinship path escapes output directory {resolved_output_dir}: "
-            f"{candidate}"
-        )
+    require_path_within_root(
+        candidate, output_dir, what="LOCO kinship", root_name="output directory"
+    )
     return candidate
 
 

@@ -22,7 +22,7 @@ from jamma.lmm.genotype_source import SampleBasis
 from jamma.lmm.prepare_common import compute_valid_mask, with_intercept
 from jamma.pipeline_config import PipelineConfig, PlinkInput
 
-__all__ = ["AnalysedSamples", "load_analysed_samples", "load_covariates"]
+__all__ = ["AnalysedSamples", "load_analysed_samples"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,14 +46,6 @@ class AnalysedSamples:
     def n_covariates(self) -> int:
         """Effective covariate count, 1 for the intercept-only model."""
         return 1 if self.covariates is None else self.covariates.shape[1]
-
-
-def load_covariates(config: PipelineConfig, n_samples: int) -> np.ndarray | None:
-    """Read covariates, encoding categorical levels over the supplied file."""
-    covariates = _read_covariates(config, n_samples)
-    if covariates is not None and config.cat_columns is not None:
-        return encode_categorical_covariates(covariates, config.cat_columns)
-    return covariates
 
 
 def _read_covariates(config: PipelineConfig, n_samples: int) -> np.ndarray | None:

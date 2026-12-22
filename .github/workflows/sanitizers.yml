@@ -69,8 +69,8 @@ jobs:
         with:
           persist-credentials: false
 
-      # JAMMA_SANITIZE (job env, above) flows through apply_sanitizer_overrides()
-      # in _build_support/compile_and_link.py during the action's compile steps.
+      # JAMMA_SANITIZE (job env, above) flows through resolve_flags() in
+      # _build_support/build_models.py during the action's compile steps.
       - name: Set up JAMMA
         uses: ./.github/actions/setup-jamma
 

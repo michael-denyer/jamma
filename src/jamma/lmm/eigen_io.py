@@ -41,6 +41,7 @@ from jamma.utils.npy_cache import (
     require_path_within_root,
     save_npy_atomic,
     sidecar_npy_path,
+    validate_path_token,
     write_npy_cache,
 )
 
@@ -365,20 +366,6 @@ WHOLE_GENOME = None
 """The partition of a whole-genome generation; LOCO partitions are chromosomes."""
 
 Partition = str | None
-
-
-def validate_path_token(value: str, label: str) -> str:
-    """Reject path separators, parent traversal, and NUL bytes in filename tokens."""
-    if (
-        not value
-        or value in {".", ".."}
-        or "/" in value
-        or "\\" in value
-        or "\x00" in value
-        or ".." in value
-    ):
-        raise ValueError(f"Unsafe {label}: {value!r}")
-    return value
 
 
 @dataclass(frozen=True)

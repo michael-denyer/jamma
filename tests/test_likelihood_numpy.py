@@ -24,7 +24,6 @@ from jamma.lmm import accel
 from jamma.lmm.likelihood_numpy import (
     golden_section_optimize_lambda_numpy,
 )
-from jamma.lmm.pab import compute_Uab
 from jamma.lmm.reml_score import _batch_reml_score_log_lambda_numpy
 from jamma.lmm.uab import (
     batch_compute_iab_numpy,
@@ -145,69 +144,6 @@ def test_p_yy_warn_once_scalar():
         )
     finally:
         logger.remove(sink_id)
-
-
-def test_mle_null_scalar_ncvt1():
-    """Null-model mle_log_likelihood with n_cvt=1 matches the full Pab path."""
-    from jamma.lmm.likelihood import (
-        _mle_p_yy_scalar_null_ncvt1,
-        mle_log_likelihood,
-    )
-    from jamma.lmm.pab import calc_pab, get_ab_index
-
-    rng = np.random.default_rng(789)
-    n_samples = 50
-    n_cvt = 1
-
-    eigenvalues = np.sort(rng.uniform(0.1, 5.0, n_samples))
-    UtW = np.ones((n_samples, 1))
-    Uty = rng.standard_normal(n_samples)
-
-    lambda_val = 0.3
-    v_temp = lambda_val * eigenvalues + 1.0
-    Hi_eval = 1.0 / v_temp
-
-    Uab = compute_Uab(UtW, Uty, Utx=None)
-
-    nc_total = n_cvt
-    Pab = calc_pab(n_cvt, Hi_eval, Uab)
-    index_yy = get_ab_index(n_cvt + 2, n_cvt + 2, n_cvt)
-    p_yy_full = Pab[nc_total, index_yy]
-
-    p_yy_scalar = _mle_p_yy_scalar_null_ncvt1(Hi_eval, Uab)
-
-    np.testing.assert_allclose(
-        p_yy_scalar,
-        p_yy_full,
-        rtol=1e-14,
-        err_msg="_mle_p_yy_scalar_null_ncvt1 does not match calc_pab P_yy",
-    )
-
-    logl = mle_log_likelihood(lambda_val, eigenvalues, Uab, n_cvt)
-    assert np.isfinite(logl), (
-        f"null-model mle_log_likelihood returned non-finite: {logl}"
-    )
-
-
-def test_mle_scalar_degenerate_s_ww_zero():
-    """Scalar null MLE P_yy returns s_yy when s_ww == 0 (degenerate intercept)."""
-    from jamma.lmm.likelihood import _mle_p_yy_scalar_null_ncvt1
-    from jamma.lmm.pab import calc_pab, get_ab_index
-
-    n_samples = 50
-    Uab = np.zeros((n_samples, 6), dtype=np.float64)
-    rng = np.random.default_rng(111)
-    Uab[:, 5] = rng.standard_normal(n_samples) ** 2
-
-    Hi_eval = np.ones(n_samples)
-
-    p_yy_null = _mle_p_yy_scalar_null_ncvt1(Hi_eval, Uab)
-    expected_s_yy = float(Hi_eval @ Uab[:, 5])
-    assert p_yy_null == expected_s_yy, f"Expected s_yy={expected_s_yy}, got {p_yy_null}"
-
-    Pab = calc_pab(1, Hi_eval, Uab)
-    p_yy_full = Pab[1, get_ab_index(3, 3, 1)]
-    np.testing.assert_allclose(p_yy_null, p_yy_full, rtol=1e-12)
 
 
 def test_reml_const_precomputed():

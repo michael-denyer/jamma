@@ -4,11 +4,12 @@
 Usage: check_formal_models.py --tla | --lean
 
 FORMAL_VERIFY_DIR names the formal-verify skill directory of agent-formal-verify.
-TLA+ runs on everystate. Every tla/<Spec>.matrix must pass in full. The rows
-that fail on purpose sit in tla/<Spec>.cex.matrix, apart from the passing rows,
-so tlc.py still checks that every action of <Spec> fired. EXPECTED_FAILURES pins
-each of those rows to the invariant it breaks; any other FAIL line, or a pinned
-row that passes, fails the check. Every mutation must be detected.
+Every tla/<Spec>.tla and lean/Model/<Model>.lean is checked. TLA+ runs on
+everystate. Every tla/<Spec>.matrix must pass in full. The rows that fail on
+purpose sit in tla/<Spec>.cex.matrix, apart from the passing rows, so tlc.py
+still checks that every action of <Spec> fired. EXPECTED_FAILURES pins each of
+those rows to the invariant it breaks; any other FAIL line, or a pinned row that
+passes, fails the check. Every mutation must be detected.
 
 Exit 0 when every check passed, 1 when one failed, 3 when a tool is missing.
 """
@@ -22,18 +23,6 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-
-TLA_MODELS = (
-    "ChunkPipeline",
-    "JoiningThreadPool",
-    "LocoWorkers",
-    "MatrixWriter",
-    "SpawnPool",
-    "TimedProgress",
-    "EigenCache",
-    "OutputBatch",
-)
-LEAN_MODELS = ("ChunkSlots", "LogdetProduct", "MatrixBlocks", "TempNames")
 
 EXPECTED_FAILURES = {
     ("ChunkPipeline", "slots=1 items=3 unsafe-boundary workers=1"): "Ownership",
@@ -59,6 +48,18 @@ SUMMARY_LINE = re.compile(
     r"^SUMMARY (?P<passed>\d+) of (?P<runs>\d+) runs passed"
     r"(?:, (?P<reached>\d+) of (?P<reaches>\d+) reach checks passed)?"
 )
+
+
+def model_names(pattern: str) -> list[str]:
+    """Name every model source under ROOT that matches ``pattern``.
+
+    The names come from the ``.tla`` and ``.lean`` sources, so a model added
+    without its ``.matrix`` or ``.mutations`` file fails instead of being skipped.
+    """
+    names = sorted(path.stem for path in ROOT.glob(pattern))
+    if not names:
+        raise SystemExit(f"no model matches {ROOT / pattern}")
+    return names
 
 
 def matrix_problems(matrix: str, output: str, returncode: int) -> list[str]:
@@ -135,7 +136,7 @@ def check_tla(scripts: Path) -> list[str]:
     if run("bash", scripts / "setup.sh", "tla").returncode != 0:
         raise SystemExit(3)
     problems = []
-    for model in TLA_MODELS:
+    for model in model_names("tla/*.tla"):
         result = run(
             "bash", scripts / "tlc-matrix.sh", ROOT / "tla" / f"{model}.matrix"
         )
@@ -164,7 +165,7 @@ def check_lean(scripts: Path) -> list[str]:
     audit = run("bash", scripts / "lean-check.sh", lean)
     if audit.returncode != 0 or not LEAN_PASS.search(audit.stdout):
         problems.append("lean-check.sh did not report a full PASS")
-    for model in LEAN_MODELS:
+    for model in model_names("lean/Model/*.lean"):
         mutations = run(
             "python3", scripts / "mutate.py", lean / "Model" / f"{model}.mutations"
         )

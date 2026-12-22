@@ -250,6 +250,13 @@ complement chain rule. Probes and accepted candidates stay inside the original
 coarse bracket; acceptance requires negative curvature and a smaller score
 residual. Monotone brackets retain their bounded golden-section estimate.
 
+The null-model REML and MLE fits (`lmm/likelihood.py`) follow the same rule.
+Each fit is one scalar problem, so `refine_null_optimum` takes the curvature
+from the analytic second derivative and sums over samples with BLAS. The MLE
+fit weights every Score test. `tests/test_likelihood_derivatives.py` checks
+both fits against 40-digit roots at `1e-9` relative tolerance, for one, two and
+four covariates.
+
 ### Unimodality Assumption
 
 Both methods assume the REML/MLE log-likelihood is **unimodal** in log-lambda
@@ -579,7 +586,7 @@ silently produced binary `.npy` artifacts instead of the GEMMA-compatible
 **Fixed.** `LocoConfig.legacy_text` carries the flag to `run_lmm_loco()`, which threads it
 through the kinship save (filename suffix + `write_kinship_matrix`) and the
 per-chromosome eigen write (`EigenGeneration.write_member`); the cache reader
-follows whichever format its manifest names. `resolve_analysis_plan()` sets it from
+follows whichever format its manifest names. `resolve_loco_config()` sets it from
 `config.legacy_text`, so `-loco --legacy-text` now writes GEMMA text artifacts
 on the LOCO path identically to the standard path. As with the non-LOCO path,
 text mode writes the `.txt` files plus `.npy` sidecars for fast reload.

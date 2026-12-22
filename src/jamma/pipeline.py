@@ -60,8 +60,7 @@ from jamma.lmm.eigen_io import (
 )
 from jamma.lmm.eigen_plan import EigenDriverPlan
 from jamma.lmm.genotype_source import SampleBasis
-from jamma.lmm.loco import LocoRun, run_loco
-from jamma.lmm.loco_config import DEFAULT_LOCO_CONFIG
+from jamma.lmm.loco import LocoRun, plan_loco_run, run_loco
 from jamma.lmm.prepare_common import AnalysedPhenotype
 from jamma.pipeline_banner import log_dataset_banner, log_pipeline_banner
 from jamma.pipeline_config import (
@@ -77,9 +76,9 @@ from jamma.pipeline_memory import memory_preflight
 from jamma.pipeline_phenotype_loop import run_phenotype_loop
 from jamma.pipeline_plan import (
     KinshipSource,
-    LocoAnalysisPlan,
     StandardAnalysisPlan,
     resolve_analysis_plan,
+    resolve_loco_config,
 )
 from jamma.pipeline_samples import AnalysedSamples, load_analysed_samples
 
@@ -380,40 +379,44 @@ class PipelineRunner:
         )
         warn_if_small_sample(n_valid)
 
-        execution = plan_association(
-            n_valid,
-            n_snps,
-            config=self.config.lmm_config(),
-            backend="loco" if self.config.loco else requested,
-            n_cvt=samples.n_covariates,
-            n_input_samples=n_samples,
-            genotype_encoding=dataset.encoding,
-            n_phenotypes=len(pheno_columns),
-            largest_partition=dataset.largest_partition_size(
-                None if self.config.write_eigen else snps_indices
-            )
-            if self.config.loco
-            else None,
-            defer_sizing=self.config.check_memory and not self.config.loco,
-            stats_panel_size=len(snps_indices)
-            if snps_indices is not None
-            and (self.config.loco or dataset.guarantees_hard_calls)
-            else None,
-            include_hwe=self.config.hwe_threshold > 0,
-            max_chunk_size=DEFAULT_LOCO_CONFIG.col_chunk_size
-            if self.config.loco
-            else None,
-        )
-        analysis = resolve_analysis_plan(
-            self.config,
-            execution=execution,
-            snps_indices=snps_indices,
-            ksnps_indices=ksnps_indices,
-        )
+        analysis: LocoRun | StandardAnalysisPlan
         eigen_plan = None
-        if isinstance(analysis, StandardAnalysisPlan):
+        if self.config.loco:
+            analysis = plan_loco_run(
+                dataset,
+                AnalysedPhenotype.from_mask(
+                    samples.phenotypes[pheno_columns[0]],
+                    samples.covariates,
+                    samples.valid_mask,
+                ),
+                self.config.lmm_config(check_memory=self.config.check_memory),
+                resolve_loco_config(
+                    self.config, snps_indices=snps_indices, ksnps_indices=ksnps_indices
+                ),
+            )
+        else:
+            execution = plan_association(
+                n_valid,
+                n_snps,
+                config=self.config.lmm_config(),
+                backend=requested,
+                n_cvt=samples.n_covariates,
+                n_input_samples=n_samples,
+                genotype_encoding=dataset.encoding,
+                n_phenotypes=len(pheno_columns),
+                defer_sizing=self.config.check_memory,
+                stats_panel_size=len(snps_indices)
+                if snps_indices is not None and dataset.guarantees_hard_calls
+                else None,
+                include_hwe=self.config.hwe_threshold > 0,
+            )
             analysis, eigen_plan = memory_preflight(
-                analysis,
+                resolve_analysis_plan(
+                    self.config,
+                    execution=execution,
+                    snps_indices=snps_indices,
+                    ksnps_indices=ksnps_indices,
+                ),
                 check_memory=self.config.check_memory,
                 allow_streaming=requested == "auto",
             )
@@ -422,10 +425,8 @@ class PipelineRunner:
         log_pipeline_banner(plan)
 
         match analysis:
-            case LocoAnalysisPlan():
-                phenotype_results, timing = self._associate_loco(
-                    analysis, samples, dataset, assoc_path
-                )
+            case LocoRun():
+                phenotype_results, timing = self._associate_loco(analysis, assoc_path)
             case StandardAnalysisPlan():
                 phenotype_results, timing = self._associate_standard(
                     analysis, samples, dataset, assoc_path, eigen_plan, t_start
@@ -485,11 +486,7 @@ class PipelineRunner:
         )
 
     def _associate_loco(
-        self,
-        analysis: LocoAnalysisPlan,
-        samples: AnalysedSamples,
-        dataset: GenotypeDataset,
-        assoc_path: Path,
+        self, run: LocoRun, assoc_path: Path
     ) -> tuple[list[PhenotypeResult], PipelineTiming]:
         """Hand the single phenotype to the LOCO orchestrator.
 
@@ -497,21 +494,10 @@ class PipelineRunner:
         eigendecomposition. Multi-phenotype LOCO is rejected at
         ``PipelineConfig.__post_init__``.
         """
-        column = self.config.phenotype_columns[0]
         t_loco = time.perf_counter()
-        execution = analysis.execution
-        run = LocoRun(
-            dataset,
-            AnalysedPhenotype.from_mask(
-                samples.phenotypes[column], samples.covariates, samples.valid_mask
-            ),
-            analysis.lmm,
-            analysis.loco,
-            execution,
-        )
         loco = run_loco(run, assoc_path)
         phenotype = PhenotypeResult(
-            column=column,
+            column=self.config.phenotype_columns[0],
             associations=loco.associations,
             n_snps_tested=loco.n_tested,
             assoc_path=assoc_path,

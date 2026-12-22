@@ -20,7 +20,7 @@
 /* Bump this constant whenever the public ABI changes (new fields in
  * structs, changed function signatures, etc.). pymodule.c exposes
  * this as a Python-level integer so callers can guard against ABI mismatches. */
-#define JLINALG_ABI_VERSION 22
+#define JLINALG_ABI_VERSION 23
 
 /* ---------------------------------------------------------------------------
  * External BLAS dispatch (vendor BLAS / LAPACK discovery)
@@ -70,16 +70,6 @@ typedef void (*jlinalg_dsyevd_ilp64_fn)(
     const long long *n, double *a, const long long *lda,
     double *w, double *work, const long long *lwork,
     long long *iwork, const long long *liwork, long long *info);
-
-/* LAPACKE dsyevd (C interface): handles row-major natively, no manual transpose.
- * lapack_int is int for LP64 builds, long long for MKL ILP64 (int64_t for
- * OpenBLAS ILP64).  Used as fallback when Fortran ILP64 symbols are unavailable
- * -- Fortran is preferred because its suffixed symbol names (dsyevd_64_,
- * dsyevd$NEWLAPACK$ILP64) are unambiguous for LP64/ILP64. */
-enum { JLINALG_LAPACK_ROW_MAJOR = 101, JLINALG_LAPACK_COL_MAJOR = 102 };
-typedef long long (*jlinalg_lapacke_dsyevd_ilp64_fn)(
-    int matrix_layout, char jobz, char uplo,
-    long long n, double *a, long long lda, double *w);
 
 /* LAPACK dsyevr (Fortran): dsyevr_(jobz, range, uplo, n, a, lda, vl, vu, il, iu,
  *   abstol, m, w, z, ldz, isuppz, work, lwork, iwork, liwork, info) */
@@ -154,10 +144,6 @@ int blas_has_dsyevr(void);
 
 /** Returns 1 if vendor dsyrdb and dstedc are both wired (MKL only), 0 otherwise. */
 int blas_has_eigh_factored(void);
-
-/* Returns 1 if LAPACKE C interface for dsyevd is available (MKL).
- * When true, jlinalg_dsyevd_ext uses row-major LAPACKE -- no transpose needed. */
-int blas_has_lapacke_dsyevd(void);
 
 /* Return codes for vendor-dispatch functions.
  *

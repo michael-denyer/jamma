@@ -76,10 +76,6 @@ static const char *_detect_backend_name(const char *lib_path, int is_ilp64) {
 static blas_candidate_t g_active = {0};
 static const char *g_backend_name = "numpy-fallback";
 
-static int candidate_has_dsyevd(const blas_candidate_t *c) {
-    return c->dsyevd_ilp64 != NULL || c->lapacke_dsyevd_ilp64 != NULL;
-}
-
 /* ---------------------------------------------------------------------------
  * Symbol resolution -- one resolver, driven by a name table
  *
@@ -234,7 +230,6 @@ static const char *const dsyevr_names[] = {"dsyevr$NEWLAPACK$ILP64", /* Accelera
 /** dsyrdb is an MKL extension, so both lists carry the MKL ILP64 name only. */
 static const char *const dsyrdb_names[] = {"dsyrdb_64_", NULL};
 static const char *const dstedc_names[] = {"dstedc_64_", NULL};
-static const char *const lapacke_dsyevd_names[] = {"LAPACKE_dsyevd", NULL};
 
 static const blas_sym_entry_t SYMS[] = {
     {"cblas_dsyrk", cblas_dsyrk_names, offsetof(blas_candidate_t, cblas_dsyrk_ilp64), SYM_CBLAS},
@@ -262,16 +257,6 @@ static void resolve_syms_table(void *handle, blas_candidate_t *c) {
         }
         *(void **)((char *)c + entry->field_offset) = sym;
         if (dbg) fprintf(stderr, "jlinalg_dispatch:   resolved %s (%s)\n", matched, entry->label);
-    }
-    if (!c->lapacke_dsyevd_ilp64) {
-        const char *matched = NULL;
-        void *le64 = resolve_first_symbol(handle, lapacke_dsyevd_names, &matched);
-        if (le64) {
-            /* When loaded from an ILP64 library, LAPACKE_dsyevd uses
-             * lapack_int = long long.  Cast to our ILP64 typedef. */
-            c->lapacke_dsyevd_ilp64 = (jlinalg_lapacke_dsyevd_ilp64_fn)le64;
-            if (dbg) fprintf(stderr, "jlinalg_dispatch:   resolved %s (ILP64)\n", matched);
-        }
     }
 }
 
@@ -630,7 +615,7 @@ static int _visit_pip_mkl_dir(const char *kind, const char *dirpath, blas_candid
     resolve_secondary_ops(RTLD_DEFAULT, c);
     if (dbg)
         fprintf(stderr, "jlinalg_dispatch: pip-mkl -- resolved (ilp64=%d, lapack=%d)\n",
-                c->is_ilp64, candidate_has_dsyevd(c));
+                c->is_ilp64, c->dsyevd_ilp64 != NULL);
     return 1;
 }
 
@@ -652,7 +637,7 @@ static void discover_pip_mkl(blas_candidate_t *c) {
 
 static int _score_candidate(const blas_candidate_t *c) {
     if (!c->found) return 0;
-    if (c->is_ilp64 && candidate_has_dsyevd(c)) return 4;
+    if (c->is_ilp64 && c->dsyevd_ilp64) return 4;
     if (c->is_ilp64) return 3;
     return 1; /* LP64 */
 }
@@ -729,11 +714,7 @@ int blas_dispatch_init(void) {
 
         if (dbg) {
             if (blas_has_dsyrk()) fprintf(stderr, "jlinalg_dispatch: vendor dsyrk wired\n");
-            if (blas_has_dsyevd()) {
-                fprintf(stderr, "jlinalg_dispatch: vendor dsyevd wired (%s)\n",
-                        blas_has_lapacke_dsyevd() ? "LAPACKE, row-major"
-                                                  : "Fortran, transpose required");
-            }
+            if (blas_has_dsyevd()) fprintf(stderr, "jlinalg_dispatch: vendor dsyevd wired\n");
             if (blas_has_dsyevr())
                 fprintf(stderr,
                         "jlinalg_dispatch: vendor dsyevr wired (memory-pressure fallback)\n");
@@ -779,10 +760,7 @@ int blas_has_dsyrk(void) {
     return g_active.cblas_dsyrk_ilp64 != NULL || g_active.dsyrk_ilp64 != NULL;
 }
 int blas_has_dsyevd(void) {
-    return candidate_has_dsyevd(&g_active);
-}
-int blas_has_lapacke_dsyevd(void) {
-    return g_active.lapacke_dsyevd_ilp64 != NULL;
+    return g_active.dsyevd_ilp64 != NULL;
 }
 int blas_has_dsyevr(void) {
     return g_active.dsyevr_ilp64 != NULL;

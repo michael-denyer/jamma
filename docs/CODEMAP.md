@@ -172,7 +172,7 @@ Two user-facing entry points: the `gwas()` API for programmatic use and the CLI 
 | 1a | `_run_lmm()` | LMM association (`-lmm 1/2/3/4`) | [cli.py:455](../src/jamma/cli.py#L455) |
 | 1b | `gwas()` | One-call GWAS pipeline (load -> kinship -> LMM -> results) | [gwas.py:38](../src/jamma/gwas.py#L38) |
 | 1c | `PipelineRunner` | `-lmm` orchestration (validate -> parse -> memory -> kinship -> LMM); passes `valid_indices` for early sample filtering when `save_kinship=False` | [pipeline.py](../src/jamma/pipeline.py) |
-| 1c | `resolve_analysis_plan()` | Converts the validated flat public config into explicit standard/LOCO and eigen/kinship variants | [pipeline_plan.py](../src/jamma/pipeline_plan.py) |
+| 1c | `resolve_analysis_plan()` | Converts the validated flat public config into the standard run's explicit eigen/kinship source | [pipeline_plan.py](../src/jamma/pipeline_plan.py) |
 | 1c | `run_phenotype_loop()` | Prepares shared genotype selection and covariates once, then runs each phenotype and retains its result metadata | [pipeline_phenotype_loop.py](../src/jamma/pipeline_phenotype_loop.py) |
 | 1c | `compute_kinship()` | `-gk` kinship orchestration (compute + write), returns `KinshipResult` | [pipeline_kinship.py](../src/jamma/pipeline_kinship.py) |
 | 1c | `load_analysed_samples()` | GEMMA's `indicator_idv` for both `-lmm` and `-gk`: phenotype columns, validated covariates, and the `SampleBasis` their masks intersect to | [pipeline_samples.py](../src/jamma/pipeline_samples.py) |
@@ -189,16 +189,16 @@ Reads PLINK binary and BGEN v1.2 genotypes, covariates, and kinship matrices. Wr
 | ID | Component | Description | File:Line |
 |----|-----------|-------------|-----------|
 | 2a | `GenotypeDataset` | Samples x variants behind a reader strategy: metadata at open, `blocks()` and `stats()` stream columns (O(n x chunk)), `partitions`, `fingerprint()` | [genotype/dataset.py:373](../src/jamma/genotype/dataset.py#L373) |
-| 2a | `materialize()` | Batch mode: every variant read once into a float32 in-memory HARD_CALLS dataset | [genotype/dataset.py:499](../src/jamma/genotype/dataset.py#L499) |
+| 2a | `materialize()` | Batch mode: every variant read once into a float32 in-memory HARD_CALLS dataset | [genotype/dataset.py:495](../src/jamma/genotype/dataset.py#L495) |
 | 2a | `PlinkReader` | bed-reader behind `GenotypeDataset.open_plink`: float64 blocks, float32 for statistics | [plink.py:192](../src/jamma/io/plink.py#L192) |
 | 2a | `validate_plink_dimensions()` | .bed size against .fam and .bim line counts, checked at open | [plink.py:50](../src/jamma/io/plink.py#L50) |
-| 2a | `open_bgen()` | BGEN v1.2 layout 2 as a PROBABILITIES dataset: variants from the `.bgi`, samples from the `.sample`, header counts and sample IDs cross-checked at open | [genotype/dataset.py:433](../src/jamma/genotype/dataset.py#L433) |
+| 2a | `open_bgen()` | BGEN v1.2 layout 2 as a PROBABILITIES dataset: variants from the `.bgi`, samples from the `.sample`, header counts and sample IDs cross-checked at open | [genotype/dataset.py:429](../src/jamma/genotype/dataset.py#L429) |
 | 2a | `BgenReader` | Reads variant blocks by `.bgi` offset, inflates zstd in Python, decodes in C; yields `ProbabilityBlock`s (float64 first-allele dosages, the quantised q11/q12 and missing mask, and INFO sums over the requested `info_rows`) | [io/bgen.py:462](../src/jamma/io/bgen.py#L462) |
 | 2a | `decode_bgen_probabilities_c` | C: zlib inflate and B-bit unpack (B 1..16) per variant, accumulating the exact INFO sums over a row mask in the same loop; OpenMP across variants, GIL released | [_lmm_accel_bgen.c](../src/jamma/lmm/_lmm_accel_bgen.c) |
 | 2b | `read_covariate_file()` | Whitespace-delimited covariate matrix | [covariate.py:23](../src/jamma/io/covariate.py#L23) |
 | 2b | `read_phenotype_table()` | GEMMA `-p` phenotype file; `phenotype_file_column()` selects a column, `NA`/`-9` missing | [io/phenotype.py](../src/jamma/io/phenotype.py) |
-| 2c | `read_kinship_matrix()` | Load kinship (auto-detects `.npy` or `.txt`; prefers `.npy` sibling) | [kinship/io.py:55](../src/jamma/kinship/io.py#L55) |
-| 2c | `write_kinship_matrix()` | Write `.cXX.npy` (default) or `.cXX.txt` (legacy_text=True) | [kinship/io.py:95](../src/jamma/kinship/io.py#L95) |
+| 2c | `read_kinship_matrix()` | Load kinship (auto-detects `.npy` or `.txt`; prefers `.npy` sibling) | [kinship/io.py:61](../src/jamma/kinship/io.py#L61) |
+| 2c | `write_kinship_matrix()` | Write `.cXX.npy` (default) or `.cXX.txt` (legacy_text=True) | [kinship/io.py:101](../src/jamma/kinship/io.py#L101) |
 | 2d | `IncrementalAssocWriter` | Per-SNP disk writer (no memory accumulation) | [lmm/assoc_output.py:101](../src/jamma/lmm/assoc_output.py#L101) |
 | 2e | `read_snp_list_file()` | Parse SNP list file (one RS ID per line) | [io/snp_list.py](../src/jamma/io/snp_list.py) |
 | 2e | `resolve_snp_list_to_indices()` | Map SNP IDs to dataset indices | [io/snp_list.py](../src/jamma/io/snp_list.py) |
@@ -228,18 +228,18 @@ GEMMA algorithm reimplementation: kinship -> eigendecomp -> REML -> test statist
 | 3b | `impute_and_center()` | NaN -> mean, then center (in-place for writable NumPy float arrays) | [missing.py:22](../src/jamma/kinship/missing.py#L22) |
 | 3b | `impute_missing_inplace()` | In-place NaN -> col-mean for genotype chunks (used by all runners) | [lmm/impute.py:6](../src/jamma/lmm/impute.py#L6) |
 | 3c | `eigendecompose_kinship()` | Eigendecomp via `jlinalg.eigh` with BLAS thread control | [eigen.py](../src/jamma/lmm/eigen.py) |
-| 3c' | `jlinalg.eigh()` | Facade dispatch to vendor DSYEVD/DSYEVR or the operation-specific NumPy fallback | [jlinalg/\_\_init\_\_.py:161](../src/jamma/jlinalg/__init__.py#L161), [jlinalg/\_eigh.py](../src/jamma/jlinalg/_eigh.py) |
+| 3c' | `jlinalg.eigh()` | Facade dispatch to vendor DSYEVD/DSYEVR or the operation-specific NumPy fallback | [jlinalg/\_\_init\_\_.py:159](../src/jamma/jlinalg/__init__.py#L159), [jlinalg/\_eigh.py](../src/jamma/jlinalg/_eigh.py) |
 | 3c' | `jlinalg_dsyevd_ext()` | C: vendor DSYEVD dispatch (O(n^2) workspace) | [blas_operations.c](../src/jamma/jlinalg/src/blas_operations.c) |
 | 3c' | `jlinalg_dsyevr_ext()` | C: vendor DSYEVR dispatch (O(n) workspace, memory-pressure fallback) | [blas_operations.c](../src/jamma/jlinalg/src/blas_operations.c) |
-| 3c' | `jlinalg.eigh_factored()` | Vendor DSYRDB + DSTEDC: eigenvalues and the eigenvectors as two factors, MKL-ILP64 only | [jlinalg/\_\_init\_\_.py:206](../src/jamma/jlinalg/__init__.py#L206), [blas_operations.c](../src/jamma/jlinalg/src/blas_operations.c) |
-| 3d | `reml_log_likelihood()` | Null-model REML l(lambda) for variance component estimation | [likelihood.py:48](../src/jamma/lmm/likelihood.py#L48) |
-| 3d | `mle_log_likelihood()` | Null-model MLE l(lambda) for LRT | [likelihood.py:256](../src/jamma/lmm/likelihood.py#L256) |
+| 3c' | `jlinalg.eigh_factored()` | Vendor DSYRDB + DSTEDC: eigenvalues and the eigenvectors as two factors, MKL-ILP64 only | [jlinalg/\_\_init\_\_.py:204](../src/jamma/jlinalg/__init__.py#L204), [blas_operations.c](../src/jamma/jlinalg/src/blas_operations.c) |
+| 3d | `reml_log_likelihood()` | Null-model REML l(lambda) for variance component estimation | [likelihood.py:49](../src/jamma/lmm/likelihood.py#L49) |
+| 3d | `mle_log_likelihood()` | Null-model MLE l(lambda) for LRT | [likelihood.py:239](../src/jamma/lmm/likelihood.py#L239) |
 | 3d | `reml_log_likelihood_alt()` | Alternative-model REML l(lambda), scalar reference for the batch Wald path; tests only | [tests/reference/likelihood.py](../tests/reference/likelihood.py) |
 | 3d | `compute_Uab()` | Element-wise products of rotated vectors | [pab.py:164](../src/jamma/lmm/pab.py#L164) |
 | 3d | `calc_pab()` | Recursive Schur complement projection (GEMMA CalcPab) | [pab.py:219](../src/jamma/lmm/pab.py#L219) |
 | 3d | `get_ab_index()` | GEMMA GetabIndex -- 1-based upper triangular | [pab.py:110](../src/jamma/lmm/pab.py#L110) |
-| 3d | `compute_null_model_lambda()` | Null model REML for Score test | [likelihood.py:219](../src/jamma/lmm/likelihood.py#L219) |
-| 3d | `compute_null_model_mle()` | Null model MLE for LRT | [likelihood.py:308](../src/jamma/lmm/likelihood.py#L308) |
+| 3d | `compute_null_model_lambda()` | Null model REML for PVE, refined on the analytic score | [likelihood.py:200](../src/jamma/lmm/likelihood.py#L200) |
+| 3d | `compute_null_model_mle()` | Null model MLE for Score and LRT, refined on the analytic score | [likelihood.py:286](../src/jamma/lmm/likelihood.py#L286) |
 | 3e | `golden_section_optimize_lambda_numpy()` | REML optimization per SNP (Wald) | [likelihood_numpy.py](../src/jamma/lmm/likelihood_numpy.py) |
 | 3e | `golden_section_optimize_lambda_mle_numpy()` | MLE optimization per SNP (LRT) | [likelihood_numpy.py](../src/jamma/lmm/likelihood_numpy.py) |
 | 3f | `AssocResult` | Per-SNP result dataclass (all test fields) | [assoc_output.py:42](../src/jamma/lmm/assoc_output.py#L42) |
@@ -300,8 +300,8 @@ Pure-NumPy LMM implementation. Works on all platforms (Intel Mac, Windows, Linux
 | 4Nd | `compute_lmm_chunk_c()` | C extension: chunked compute with OpenMP for any workspace. n_cvt=1 runs one loop for Wald/LRT/mode 4 and a separate standalone-Score loop; the general family runs one loop for every mode | [_lmm_accel.c](../src/jamma/lmm/_lmm_accel.c) |
 | 4Nd | `alloc_thread_scratch()` / `free_thread_scratch()` | C: per-thread scratch buffer alloc/free helpers | [_lmm_support.c:51](../src/jamma/lmm/_lmm_support.c#L51) |
 | 4Nd | `logdet_h_lambda()` | C: logdet(H) as a mantissa product with an exact exponent, shared by every REML/MLE evaluation and both grid precomputes | [_lmm_logdet.h](../src/jamma/lmm/_lmm_logdet.h) |
-| 4Nd | `_compile_accel.py` | Dev-mode / runtime recompile for `_lmm_accel` | [_compile_accel.py](../src/jamma/lmm/_compile_accel.py) |
-| 4Nd | `_compile_jlinalg.py` | Dev-mode / runtime recompile for jlinalg | [_compile_jlinalg.py](../src/jamma/jlinalg/_compile_jlinalg.py) |
+| 4Nd | `_compile_accel.py` | Manual dev-mode compile for `_lmm_accel` | [_compile_accel.py](../src/jamma/lmm/_compile_accel.py) |
+| 4Nd | `_compile_jlinalg.py` | Manual dev-mode compile for jlinalg | [_compile_jlinalg.py](../src/jamma/jlinalg/_compile_jlinalg.py) |
 | 4Nd | `build_models.py` | Immutable source manifests, compile/link flag policy, and `BuildSpec` values | [build_models.py](../src/jamma/_build_support/build_models.py) |
 | 4Nd | `build_execution.py` | Toolchain detection and atomic compile/link execution | [build_execution.py](../src/jamma/_build_support/build_execution.py) |
 | 4Nd | `compile_and_link.py` | Composition root and compatibility facade used by wheel and dev builds | [compile_and_link.py](../src/jamma/_build_support/compile_and_link.py) |
@@ -310,10 +310,11 @@ Pure-NumPy LMM implementation. Works on all platforms (Intel Mac, Windows, Linux
 | 4Nh | `ModeSpec` | Per-mode test set and column specification (single source of truth) | [lmm/schema.py:89](../src/jamma/lmm/schema.py#L89) |
 | 4Ni | `build_results()` | Table-driven result building from numpy arrays | [lmm/assoc_output.py:390](../src/jamma/lmm/assoc_output.py#L390) |
 | 4Ni | `_count_lambda_boundary_hits()` | Diagnostic: count SNPs at lambda bounds | [lmm/chunk_runner_numpy.py:51](../src/jamma/lmm/chunk_runner_numpy.py#L51) |
-| 4Nj | `run_lmm_loco()` | LOCO: per-chromosome kinship -> eigen -> LMM over a `GenotypeDataset` | [lmm/loco.py:64](../src/jamma/lmm/loco.py#L64) |
-| 4Nj | `run_loco()` | Filters per-chromosome statistics from kinship or the cached panel and sends global SNP indices to association | [lmm/loco.py:157](../src/jamma/lmm/loco.py#L157) |
-| 4Nj | `eigen_pairs_for()` | Resolves cache hits and checks disk space before kinship, orders reads and solves, and publishes new pairs | [lmm/loco_eigen.py:230](../src/jamma/lmm/loco_eigen.py#L234) |
-| 4Nj | `plan_loco_eigen_driver()` | Per-chromosome eigen driver against what the retained set leaves; factored only where it pays and fits | [lmm/loco_eigen.py:118](../src/jamma/lmm/loco_eigen.py#L121) |
+| 4Nj | `run_lmm_loco()` | LOCO: per-chromosome kinship -> eigen -> LMM over a `GenotypeDataset` | [lmm/loco.py:65](../src/jamma/lmm/loco.py#L65) |
+| 4Nj | `plan_loco_run()` | Resolves the association plan and kinship shape of one LOCO run, for `run_lmm_loco()` and the pipeline | [lmm/loco.py](../src/jamma/lmm/loco.py) |
+| 4Nj | `run_loco()` | Filters per-chromosome statistics from kinship or the cached panel and sends global SNP indices to association | [lmm/loco.py:166](../src/jamma/lmm/loco.py#L166) |
+| 4Nj | `eigen_pairs_for()` | Resolves cache hits and checks disk space before kinship, orders reads and solves, and publishes new pairs | [lmm/loco_eigen.py:272](../src/jamma/lmm/loco_eigen.py#L272) |
+| 4Nj | `plan_loco_eigen_driver()` | Per-chromosome eigen driver against what the retained set leaves; factored only where it pays and fits | [lmm/loco_eigen.py:159](../src/jamma/lmm/loco_eigen.py#L159) |
 | 4Nj | `solve_eigen_pairs()` | Ordered eigenpairs with `workers` solves in flight under one consumer-thread BLAS scope | [lmm/loco_workers.py](../src/jamma/lmm/loco_workers.py) |
 | 4Nj | `plan_loco_workers()` | Worker cap and complete consumer memory reservation | [lmm/loco_workers.py](../src/jamma/lmm/loco_workers.py) |
 
@@ -447,7 +448,7 @@ flowchart LR
     end
 
     subgraph Score["-lmm 3: Score"]
-        NULL["Null REML lambda0<br/><small>3d</small>"]
+        NULL["Null MLE lambda0<br/><small>3d</small>"]
         SC["p_score (no per-SNP opt)<br/><small>3f</small>"]
     end
 
@@ -589,7 +590,7 @@ Priority order: `JAMMA_BACKEND` env var -> `--backend` CLI flag -> auto (batch i
 | Matrix writer | [io/matrix_writer.py:82](../src/jamma/io/matrix_writer.py#L82) |
 | Kinship compute | [stream.py:382](../src/jamma/kinship/stream.py#L382) |
 | Eigendecomposition | [eigen.py](../src/jamma/lmm/eigen.py) |
-| REML likelihood (`reml_log_likelihood()`) | [likelihood.py:48](../src/jamma/lmm/likelihood.py#L48) |
+| REML likelihood (`reml_log_likelihood()`) | [likelihood.py:49](../src/jamma/lmm/likelihood.py#L49) |
 | Pab projection/indexing | [pab.py](../src/jamma/lmm/pab.py) |
 | Uab/Pab/Iab batches | [uab.py](../src/jamma/lmm/uab.py) |
 | Lambda optimization | [likelihood_numpy.py](../src/jamma/lmm/likelihood_numpy.py) |

@@ -134,8 +134,45 @@ def test_pinned_row_in_the_main_matrix_is_reported():
     ]
 
 
-def test_every_expected_failure_names_a_listed_model():
-    assert {model for model, _ in checker.EXPECTED_FAILURES} <= set(checker.TLA_MODELS)
+def test_every_expected_failure_names_a_model():
+    pinned = {spec for spec, _ in checker.EXPECTED_FAILURES}
+    assert pinned <= set(checker.model_names("tla/*.tla"))
+
+
+@pytest.fixture
+def formal_tree(tmp_path, monkeypatch):
+    """Build an empty model tree beside tools that fail when their file is absent."""
+    tools = tmp_path / "scripts"
+    tools.mkdir()
+    (tools / "setup.sh").write_text("exit 0\n")
+    (tools / "tlc-matrix.sh").write_text('test -f "$1"\n')
+    (tools / "lean-check.sh").write_text("exit 0\n")
+    (tools / "mutate.py").write_text(
+        "import pathlib, sys\nsys.exit(not pathlib.Path(sys.argv[1]).is_file())\n"
+    )
+    (tmp_path / "tla").mkdir()
+    (tmp_path / "lean" / "Model").mkdir(parents=True)
+    monkeypatch.setattr(checker, "ROOT", tmp_path)
+    return tmp_path
+
+
+@pytest.mark.parametrize(
+    ("check", "source", "tools"),
+    [
+        (checker.check_tla, "tla/Added.tla", ["tlc-matrix.sh", "mutate.py"]),
+        (checker.check_lean, "lean/Model/Added.lean", ["mutate.py"]),
+    ],
+)
+def test_model_added_without_its_checks_is_reported(formal_tree, check, source, tools):
+    (formal_tree / source).touch()
+    problems = check(formal_tree / "scripts")
+    assert {f"Added: {tool} exited 1" for tool in tools} <= set(problems)
+
+
+@pytest.mark.parametrize("check", [checker.check_tla, checker.check_lean])
+def test_tree_without_models_fails(formal_tree, check):
+    with pytest.raises(SystemExit, match="no model matches"):
+        check(formal_tree / "scripts")
 
 
 def test_cex_matrices_match_expected_failures():

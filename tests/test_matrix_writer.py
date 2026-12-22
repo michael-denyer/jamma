@@ -11,7 +11,10 @@ import numpy as np
 import pytest
 
 from jamma.io._parallel_text import MAX_WORKERS
-from jamma.io.matrix_writer import write_matrix_parallel
+from jamma.io.matrix_writer import _estimate_text_size, write_matrix_parallel
+from jamma.kinship.io import read_kinship_matrix
+from tests.fixture_paths import MOUSE
+from tests.support import require_fixture
 
 pytestmark = pytest.mark.tier0
 
@@ -139,6 +142,28 @@ class TestByteIdentity:
         expected = _savetxt_bytes(matrix, savetxt_path)
 
         assert parallel_path.read_bytes() == expected
+
+
+class TestTextSizeBound:
+    """The LOCO disk checks refuse a run on this size, so no file may exceed it."""
+
+    def test_covers_mouse_kinship_and_eigenvectors(self, tmp_path: Path) -> None:
+        """Real kinship and eigenvector files fit the size quoted for them."""
+        require_fixture(MOUSE.kinship)
+        kinship = read_kinship_matrix(MOUSE.kinship)
+        _, eigenvectors = np.linalg.eigh(kinship)
+        path = tmp_path / "matrix.txt"
+        for name, matrix in (("kinship", kinship), ("eigenvectors", eigenvectors)):
+            write_matrix_parallel(matrix, path)
+            assert path.stat().st_size <= _estimate_text_size(*matrix.shape), name
+
+    @pytest.mark.parametrize("n_rows", [3, 600], ids=["serial", "parallel"])
+    def test_covers_the_longest_values(self, tmp_path: Path, n_rows: int) -> None:
+        """Negative values with ten digits and a three-digit exponent still fit."""
+        matrix = np.full((n_rows, 4), -1.234567891e-300)
+        path = tmp_path / "matrix.txt"
+        write_matrix_parallel(matrix, path)
+        assert path.stat().st_size <= _estimate_text_size(*matrix.shape)
 
 
 class TestFormatLanguage:

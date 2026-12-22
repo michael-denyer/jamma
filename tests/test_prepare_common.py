@@ -30,8 +30,8 @@ pytestmark = pytest.mark.tier0
 def test_null_model_populated_regardless_of_caller_intent():
     """fit_null populates the null model the same way for every lmm_mode.
 
-    The mode gate this replaced saved nothing: the null MLE costs 0.8 ms at
-    n=2k and 28.8 ms at n=100k. A caller that only wants Wald gets the
+    The mode gate this replaced saved nothing: the null MLE costs about 2 ms
+    at n=2k and 70 ms at n=100k. A caller that only wants Wald gets the
     identical logl_H0 and Hi_eval_null a Score/All caller would get from the
     same rotated inputs, proven here by comparing fit_null's fields for each
     mode directly against _compute_null_model_common on the same UtW/Uty.
@@ -407,7 +407,9 @@ def test_math_edge_cases_reml_score_golden_and_betainc(monkeypatch):
     evals = np.array([0.2, 0.5, 1.0, 2.0])
     zero_w_uab = compute_Uab(np.zeros((4, 1)), Uty, Utx=None)
     assert np.isnan(likelihood.reml_log_likelihood(1.0, evals, zero_w_uab, 1))
-    assert np.isnan(reml_score.null_reml_dev2(1.0, evals, zero_w_uab, 1))
+    assert np.isnan(
+        reml_score.null_likelihood_derivatives(1.0, evals, zero_w_uab, 1, reml=True)
+    ).all()
 
     log_grid = np.linspace(np.log(1e-5), np.log(1e5), 10)
     grid_logls = -((log_grid[:, None] - 0.0) ** 2)

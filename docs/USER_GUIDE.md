@@ -980,7 +980,7 @@ golden section refinement. Both converge to within 1e-5 of the true optimum for
 strong-signal SNPs. However, weak-signal SNPs — where the optimization landscape is
 flat and lambda converges near the lower bound (1e-5) — can produce slightly different
 optima between the two methods. On mouse_hs1940 the MLE lambda (`l_mle`) differs
-by up to ~8.4e-6 relative with the C accelerator and ~2.4e-5 with the NumPy-only backend. The quantities that drive scientific conclusions (p-values,
+by up to ~8.4e-6 relative, with the C accelerator and with the NumPy-only backend. The quantities that drive scientific conclusions (p-values,
 effect directions, significance rankings) are unaffected.
 
 See [GEMMA_EQUIVALENCE.md](GEMMA_EQUIVALENCE.md) for empirical validation and formal error

@@ -7,8 +7,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- LOCO kinship files and eigen files share one path check, in
+  `jamma.utils.npy_cache`. It rejects the same names and paths as before. When
+  a LOCO kinship path cannot be resolved, the error now names the output
+  directory too. The LOCO eigen manifest error says `LOCO manifest`, not
+  `Loco manifest`.
+- The pipeline and `run_lmm_loco` resolve a LOCO run through one function,
+  `plan_loco_run` in `jamma.lmm.loco`. Each had its own copy of the association
+  plan and the kinship shape. Results are unchanged.
+- The `kinship-digest.yml` workflow takes a `digest` input, `assoc` or
+  `kinship`, and replaces `assoc-digest.yml`.
+
+### Removed
+
+- `jamma.pipeline_samples.load_covariates`. Only tests called it, and it chose
+  `-cat` levels over every row, where the pipeline uses the analysed rows.
+  Use `load_analysed_samples`.
+- `LocoRun` no longer takes `eigen_plan`. Only tests set it. The planner
+  chooses the eigen driver from the run's size, memory and cache mode.
+  `LocoRun` now checks the SNP indices against its dataset when it is built,
+  which `run_loco` did before.
+- `jamma.jlinalg.blas_has_lapacke_dsyevd`, and the `LAPACKE_dsyevd` route that
+  it reported. The unsuffixed symbol does not say whether its integers are 32-bit
+  or 64-bit, and jlinalg called it with 64-bit ones. It could run only on a
+  vendor library with no ILP64 Fortran `dsyevd`, and every supported backend has
+  one, so eigendecomposition is unchanged. The jlinalg ABI version is now 23.
+
 ### Fixed
 
+- The null-model lambda gets the Newton refinement that every per-SNP lambda
+  has. The null REML and MLE fits returned the golden-section midpoint, up to
+  1.9e-5 from the optimum over 27 real and simulated traits on the
+  `mouse_hs1940` kinship. Interior fits now lie within about 1e-10 of a 40-digit
+  root, and a fit that stops at a lambda bound keeps its lambda. `p_score`,
+  `p_lrt`, `pve` and `se(pve)` move, as do `beta` and `se` in `-lmm 3`. On `mouse_hs1940` with covariates, `p_score` moves by up to
+  1.1e-4 relative, and its largest difference from GEMMA falls from 1.1e-4 to
+  9.3e-7. `reml_score.null_likelihood_derivatives` replaces `null_reml_dev2`.
+- A LOCO run that reads some eigenpairs from the cache and solves the rest now
+  names the chromosome and both files when a cached pair cannot be read. Only
+  a run with every pair cached named the chromosome.
 - The wheel and container smoke tests now fail when vendor BLAS or LAPACK is
   lost. `smoke_test_eigen_extension.py` exited 0 when it found no LAPACK and
   when the C `eigh` raised, including on an ABI mismatch. `smoke_test_jlinalg.py`
@@ -19,6 +58,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   files share no key. They reported zero drift.
 - The CI coverage floors for `jlinalg` and `kinship` rise from 18% and 50% to
   80%, against 90.6% and 96.6% measured.
+- The disk-space check for `--legacy-text` LOCO output no longer underestimates
+  the files. It assumed 13 bytes per value, but the mouse_hs1940 kinship takes
+  14.8, so a run on a nearly full disk could pass the check and fail later. It
+  now assumes 18, the most a `%.10g` value and its delimiter can take. A run
+  that writes eigenpairs and fits only by the old estimate is now refused
+  before it starts. A run that saves only kinship matrices still gets a
+  warning, at the higher figure.
+- `check_formal_models.py` reads its model lists from `tla/*.tla` and
+  `lean/Model/*.lean`. The lists were kept by hand, so a model that nobody
+  added to them was never checked.
+- `pip install -e '.[dev]'` installs `hatch-fancy-pypi-readme` and
+  `readme-renderer[md]`, as `uv sync` already did. A test compares the two lists.
 
 ## [8.3.4] - 2026-12-17
 

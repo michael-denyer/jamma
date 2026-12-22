@@ -747,6 +747,32 @@ Full test suite passing. Kinship tolerance aligned from 1e-10 to 1e-8 in v2.5.7 
 
 ---
 
+## Kernel benchmark scripts
+
+Two scripts time single kernels. No table in this document comes from them. Run
+them one at a time on an otherwise idle machine. Both print JSON to stdout.
+
+`scripts/bench_memory.py` measures the current checkout:
+
+| Subcommand | Measures |
+|------------|----------|
+| `impute` | Time and traced peak memory of missing-genotype imputation, for C and F layouts at three missing rates |
+| `snp-stats` | Time and traced peak memory of the native SNP statistics, for C and F layouts in float32 and float64. Needs the jlinalg C extension |
+| `kinship` | Traced peak memory of streaming kinship on mouse_hs1940, next to the memory estimate for the same run |
+
+`scripts/bench_mode4_shared_grid.py` compares the no-covariate association
+kernel between two checkouts, in alternating ABBA and BAAB blocks. `--mode 4`,
+the default, runs all tests and `--mode 1` runs Wald only. Compile the LMM C
+extension in both checkouts first. The script fails if the two kernels return
+different bits, so it suits only changes that must preserve results.
+
+```bash
+uv run python scripts/bench_memory.py kinship
+uv run python scripts/bench_mode4_shared_grid.py --a-root /tmp/jamma-base --b-root . --threads 8
+```
+
+---
+
 ## Backend interpretation
 
 GEMMA's OpenBLAS and Accelerate builds are reported separately. The JAMMA NumPy

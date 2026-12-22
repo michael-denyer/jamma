@@ -3,10 +3,11 @@
 The one place that imports, ABI-validates, and (on failure) auto-recompiles
 `_lmm_accel`, through the shared seam in `jamma._native`.
 
-``available()`` and ``HAS_OPENMP`` are read at call time, not cached at
-import time in the caller, so a test that clears ``accel._accel`` (directly,
-or through the ``no_c_kernels`` fixture in ``tests/conftest.py``) drives the
-fallback for real rather than describing it.
+``available()`` and ``require()`` read ``_accel`` on every call, so a test that
+clears ``accel._accel`` (directly, or through the ``no_c_kernels`` fixture in
+``tests/conftest.py``) drives the fallback for real rather than describing it.
+``HAS_OPENMP`` is computed once, at import, and does not follow a later change
+to ``_accel``.
 """
 
 from __future__ import annotations

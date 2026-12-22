@@ -48,7 +48,7 @@ from jamma.jlinalg._dsyrk import mirror_lower
 from jamma.jlinalg._eigh import Driver, EighStatus
 from jamma.jlinalg._snp_stats import compute_snp_stats_chunk as _numpy_snp_stats
 
-_EXPECTED_JLINALG_ABI = 22
+_EXPECTED_JLINALG_ABI = 23
 _so_exists = importlib.util.find_spec("jamma.jlinalg._jlinalg") is not None
 _force_numpy = Env.current().force_numpy_fallback
 
@@ -69,7 +69,6 @@ if _module is not None:
     blas_has_dsyevr = _module.blas_has_dsyevr
     blas_has_dsyrk = _module.blas_has_dsyrk
     blas_has_eigh_factored = _module.blas_has_eigh_factored
-    blas_has_lapacke_dsyevd = _module.blas_has_lapacke_dsyevd
     blas_is_ilp64 = _module.blas_is_ilp64
     compute_snp_stats_chunk = _module.compute_snp_stats_chunk
     get_n_threads = _module.get_n_threads
@@ -98,7 +97,6 @@ else:
     blas_has_dsyevd = 0
     blas_has_dsyevr = 0
     blas_has_eigh_factored = 0
-    blas_has_lapacke_dsyevd = 0
     compute_snp_stats_chunk = _numpy_snp_stats
 
     if not _force_numpy:
@@ -258,7 +256,6 @@ __all__ = [
     "blas_has_dsyevr",
     "blas_has_dsyrk",
     "blas_has_eigh_factored",
-    "blas_has_lapacke_dsyevd",
     "blas_is_ilp64",
     "compute_snp_stats_chunk",
     "dgemm",

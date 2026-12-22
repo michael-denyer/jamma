@@ -459,10 +459,10 @@ void calc_pab_ncvt1_null(
     double s_wx = 0.0, s_xx = 0.0, s_xy = 0.0;
     #pragma omp simd reduction(+:s_wx,s_xx,s_xy)
     for (int i = 0; i < n_samples; i++) {
-        double h = hi_eval_null[i];
-        s_wx += h * (w[i] * x[i]);
-        s_xx += h * (x[i] * x[i]);
-        s_xy += h * (x[i] * Uty[i]);
+        double hx = hi_eval_null[i] * x[i];
+        s_wx += hx * w[i];
+        s_xx += hx * x[i];
+        s_xy += hx * Uty[i];
     }
 
     calc_pab_ncvt1_split(s_ww, s_wx, s_wy, s_xx, s_xy, s_yy, pab);

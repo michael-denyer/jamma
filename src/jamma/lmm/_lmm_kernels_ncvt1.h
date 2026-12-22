@@ -88,7 +88,8 @@ void calc_pab_ncvt1_split(
 
 /** Pab of one SNP under the null model. s_ww, s_wy and s_yy are the invariant
  * sums already weighted by hi_eval_null; this forms the other three from w, x
- * and Uty.
+ * and Uty. All three share the factor hi_eval_null * x, so a sample takes four
+ * multiplications and not six.
  *
  * Modes 3 and 4 both call this function so that their p_scores are equal to
  * the last bit. The same products in two separate loops are not enough: GCC 16

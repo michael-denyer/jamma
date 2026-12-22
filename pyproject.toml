@@ -55,7 +55,8 @@ Changelog = "https://github.com/michael-denyer/jamma/blob/master/CHANGELOG.md"
 Issues = "https://github.com/michael-denyer/jamma/issues"
 
 # Mirror of [dependency-groups] dev — kept so `pip install -e '.[dev]'` works
-# for contributors not using uv. Update both sections together.
+# for contributors not using uv. Update both sections together;
+# tests/test_dev_extra.py fails when they differ.
 # NOTE: scipy is intentionally excluded here (present in [dependency-groups] only)
 # because `pip install .[dev]` would overwrite ILP64 numpy with LP64 scipy's numpy.
 [project.optional-dependencies]
@@ -79,6 +80,8 @@ dev = [
     "pyyaml>=6.0.3",
     "slipcover>=1.0.17",
     "hatchling>=1.29.0",
+    "hatch-fancy-pypi-readme>=25.1.0",
+    "readme-renderer[md]>=46.0",
     "mpmath==1.4.1",
     "bgen>=1.10.3",
     "backports-zstd>=1.7.0 ; python_full_version < '3.14'",

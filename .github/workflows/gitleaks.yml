@@ -8,9 +8,11 @@ on:
 permissions:
   contents: read
 
+# Give each push to master its own concurrency group so consecutive pushes never
+# cancel an earlier push's commit-range scan. PR runs still cancel their own stale runs.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 jobs:
   gitleaks:
@@ -37,13 +39,16 @@ jobs:
           tar -xzf "$archive" -C "$RUNNER_TEMP/bin" gitleaks
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       # Scans only the commits this event adds; falls back to full history when
-      # the base commit is absent (first push of a branch, force push).
+      # the base commit is absent (first push of a branch, force push). git log
+      # shows no diff for merge commits by default. --diff-merges=remerge shows
+      # what the merge itself added, without repeating the merged branch's diff.
+      # It shows nothing for a merge of three or more branches.
       - name: Scan new commits
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           if [ -n "$BASE_SHA" ] && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
-            gitleaks git --redact --no-banner --verbose --log-opts="$BASE_SHA..HEAD"
+            gitleaks git --redact --no-banner --verbose --log-opts="--diff-merges=remerge $BASE_SHA..HEAD"
           else
-            gitleaks git --redact --no-banner --verbose
+            gitleaks git --redact --no-banner --verbose --log-opts="--diff-merges=remerge --full-history --all"
           fi

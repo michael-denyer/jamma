@@ -52,13 +52,6 @@ typedef struct {
     double mle_const;  /* 0.5 * n * (log(n) - log(2*pi) - 1) */
 } ncvt1_lrt_t;
 
-/* Score block: h_null_w/h_null_Uty fold hi_eval_null into w and Uty once per
- * run so the mode-3-only loop sums (h*w)*x per SNP. NULL unless mode is 3. */
-typedef struct {
-    double *h_null_w;    /* (n_samples,) hi_eval_null * w */
-    double *h_null_Uty;  /* (n_samples,) hi_eval_null * Uty */
-} ncvt1_score_t;
-
 /* Element count of every buffer the family allocates; zero for a buffer the
  * mode does not use. The creator and the test loop allocate from it, and
  * ncvt1_layout_bytes prices it, so the plan and the allocation cannot drift. */
@@ -68,7 +61,6 @@ typedef struct {
     size_t grid_points;     /* lambda_grid, logdet_h_grid and grid_inv each */
     size_t hi_eval_grid;    /* aligned doubles */
     size_t hi_eval_null;    /* aligned doubles */
-    size_t score_vector;    /* aligned doubles, h_null_w and h_null_Uty each */
     size_t thread_scratch;  /* aligned doubles, per creator thread, three */
 } ncvt1_layout_t;
 
@@ -81,8 +73,6 @@ static ncvt1_layout_t ncvt1_layout(int n_samples, int n_grid, lmm_tests_t tests)
         l.grid_points = (size_t)n_grid;
         l.hi_eval_grid = n * (size_t)n_grid;
         l.thread_scratch = n;
-    } else {
-        l.score_vector = n;
     }
     if (tests.score) l.hi_eval_null = n;
     return l;
@@ -94,8 +84,7 @@ static workspace_bytes_t ncvt1_layout_bytes(const ncvt1_layout_t *l)
     b.persistent = l->retained * sizeof(double)
         + l->grid_points * (2 * sizeof(double) + sizeof(grid_invariant_t))
         + aligned_double_bytes(l->hi_eval_grid)
-        + aligned_double_bytes(l->hi_eval_null)
-        + 2 * aligned_double_bytes(l->score_vector);
+        + aligned_double_bytes(l->hi_eval_null);
     if (l->thread_scratch)
         b.per_thread =
             3 * (aligned_double_bytes(l->thread_scratch) + sizeof(double *));
@@ -131,7 +120,6 @@ typedef struct {
     ncvt1_grid_t *grid;
     ncvt1_null_model_t *null_model;
     ncvt1_lrt_t *lrt;
-    ncvt1_score_t *score;
     /* Fused Uab fields -- w and Uty stored for on-the-fly wx/xx/xy computation */
     const double *w;          /* the (n_samples, 1) UtW's data -- borrowed */
     const double *Uty;        /* rotated phenotype -- (n_samples,) borrowed */
@@ -161,11 +149,6 @@ static void lmm_workspace_free(lmm_workspace_t *ws)
         free(ws->null_model);
     }
     free(ws->lrt);
-    if (ws->score) {
-        free(ws->score->h_null_w);
-        free(ws->score->h_null_Uty);
-        free(ws->score);
-    }
     Py_XDECREF(ws->eigenvalues_ref);
     Py_XDECREF(ws->uab_inv_ref);
     Py_XDECREF(ws->w_ref);
@@ -337,34 +320,6 @@ static int set_ncvt1_null_logl(lmm_workspace_t *ws, double logl_H0)
     return 0;
 }
 
-/* Score (mode 3) folds hi_eval_null into w and Uty once per run. The kernel
- * then sums (h*w)*x per SNP; mode 4 sums h*(w*x) instead, and the two
- * associations are not bit-identical, so this stays a mode-3 block.
- * Requires init_ncvt1_null_hi first. 0, or -1 with PyErr set. */
-static int init_ncvt1_score_vectors(lmm_workspace_t *ws)
-{
-    int n_samples = ws->n_samples;
-    ncvt1_score_t *sc = (ncvt1_score_t *)calloc(1, sizeof(ncvt1_score_t));
-    if (!sc) { PyErr_NoMemory(); return -1; }
-
-    sc->h_null_w = alloc_aligned_doubles(ws->layout.score_vector);
-    sc->h_null_Uty = alloc_aligned_doubles(ws->layout.score_vector);
-    if (!sc->h_null_w || !sc->h_null_Uty) {
-        free(sc->h_null_w);
-        free(sc->h_null_Uty);
-        free(sc);
-        PyErr_NoMemory();
-        return -1;
-    }
-    const double *hi = ws->null_model->hi_eval_null;
-    for (int i = 0; i < n_samples; i++) {
-        sc->h_null_w[i]   = hi[i] * ws->w[i];
-        sc->h_null_Uty[i] = hi[i] * ws->Uty[i];
-    }
-    ws->score = sc;
-    return 0;
-}
-
 /* The n_cvt=1 workspace for in->tests. The (n_samples, 1) UtW is the null
  * model's w column. */
 PyObject *ncvt1_create_workspace(const workspace_inputs_t *in)
@@ -382,14 +337,29 @@ PyObject *ncvt1_create_workspace(const workspace_inputs_t *in)
         goto err;
     if (in->tests.lrt && set_ncvt1_null_logl(ws, in->logl_H0) < 0)
         goto err;
-    if (ws->layout.score_vector && init_ncvt1_score_vectors(ws) < 0)
-        goto err;
 
     capsule = PyCapsule_New(ws, NCVT1_CAPSULE, lmm_workspace_destructor);
     if (capsule) return capsule;
 err:
     lmm_workspace_free(ws);
     return NULL;
+}
+
+/** The null-model Score test for one SNP: writes beta and SE, returns the
+ * p-value. */
+static double ncvt1_score_block(const lmm_workspace_t *ws, const double *x,
+                                double *beta_out, double *se_out)
+{
+    const ncvt1_null_model_t *nm = ws->null_model;
+    double pab[3][6];
+    calc_pab_ncvt1_null(nm->hi_eval_null, ws->w, x, ws->Uty, ws->n_samples,
+                        nm->s_ww, nm->s_wy, nm->s_yy, pab);
+
+    double f_stat;
+    int is_valid = score_stats(pab_terms_ncvt1(pab), ws->n_samples, ws->df,
+                               beta_out, se_out, &f_stat);
+    return f_to_pvalue(f_stat, ws->df, is_valid,
+                       ws->beta_a, ws->beta_b, ws->lbeta_ab);
 }
 
 static PyObject *ncvt1_test_loop(
@@ -453,28 +423,8 @@ static PyObject *ncvt1_test_loop(
 
         /* ---- (a) Score: null-model Pab ---- */
         if (tests.score) {
-            const ncvt1_null_model_t *nm = ws->null_model;
-            double s_wx = 0.0, s_xx = 0.0, s_xy = 0.0;
-            #pragma omp simd reduction(+:s_wx,s_xx,s_xy)
-            for (int i = 0; i < n_samples; i++) {
-                double h = nm->hi_eval_null[i];
-                s_wx += h * vwx[i];
-                s_xx += h * vxx[i];
-                s_xy += h * vxy[i];
-            }
-
-            double pab_null[3][6];
-            calc_pab_ncvt1_split(nm->s_ww, s_wx, nm->s_wy,
-                                  s_xx, s_xy, nm->s_yy, pab_null);
-
-            double score_beta, score_se, score_f;
-            int score_valid = score_stats(pab_terms_ncvt1(pab_null),
-                                          n_samples, df,
-                                          &score_beta, &score_se, &score_f);
-
-            out_p_scores[snp] = f_to_pvalue(
-                score_f, df, score_valid,
-                ws->beta_a, ws->beta_b, ws->lbeta_ab);
+            double score_beta, score_se;
+            out_p_scores[snp] = ncvt1_score_block(ws, x, &score_beta, &score_se);
         }
 
         double logdet_iab = 0.0;
@@ -547,8 +497,7 @@ static PyObject *ncvt1_test_loop(
     return result;
 }
 
-/* Standalone Score sums (h*w)*x; mode 4's Score block sums h*(w*x). The two
- * are not bit-identical, so standalone Score keeps its own loop. */
+/** Score alone (mode 3). No lambda search, so no grid and no thread scratch. */
 static PyObject *ncvt1_score_loop(
     lmm_workspace_t *ws, const double *utg_t_data, int n_snps,
     int actual_threads)
@@ -565,17 +514,6 @@ static PyObject *ncvt1_score_loop(
     double *out_ses      = (double *)PyArray_DATA(out.ses);
     double *out_p_scores = (double *)PyArray_DATA(out.p_scores);
 
-    const double *h_null_w   = ws->score->h_null_w;
-    const double *h_null_Uty = ws->score->h_null_Uty;
-    const double *hi_eval_null = ws->null_model->hi_eval_null;
-    double null_s_ww = ws->null_model->s_ww;
-    double null_s_wy = ws->null_model->s_wy;
-    double null_s_yy = ws->null_model->s_yy;
-    int df       = ws->df;
-    double a     = ws->beta_a;
-    double b_val = ws->beta_b;
-    double lbeta_ab = ws->lbeta_ab;
-
     Py_BEGIN_ALLOW_THREADS
 
 #ifdef _OPENMP
@@ -583,26 +521,7 @@ static PyObject *ncvt1_score_loop(
 #endif
     for (int s = 0; s < n_snps; s++) {
         const double *x = utg_t_data + (size_t)s * n_samples;
-
-        double s_wx = 0.0, s_xx = 0.0, s_xy = 0.0;
-        #pragma omp simd reduction(+:s_wx,s_xx,s_xy)
-        for (int i = 0; i < n_samples; i++) {
-            s_wx += h_null_w[i]   * x[i];
-            s_xx += hi_eval_null[i] * x[i] * x[i];
-            s_xy += h_null_Uty[i] * x[i];
-        }
-
-        double pab[3][6];
-        calc_pab_ncvt1_split(null_s_ww, s_wx, null_s_wy,
-                              s_xx, s_xy, null_s_yy, pab);
-
-        double beta, se, f_stat;
-        int is_valid = score_stats(pab_terms_ncvt1(pab), n_samples, df,
-                                   &beta, &se, &f_stat);
-
-        out_betas[s] = beta;
-        out_ses[s] = se;
-        out_p_scores[s] = f_to_pvalue(f_stat, df, is_valid, a, b_val, lbeta_ab);
+        out_p_scores[s] = ncvt1_score_block(ws, x, &out_betas[s], &out_ses[s]);
     }
 
     Py_END_ALLOW_THREADS
@@ -637,9 +556,9 @@ int ncvt1_compute_chunk(PyObject *capsule, PyObject *utg_t_obj, int n_threads,
     int actual_threads = clamp_threads(n_threads, n_snps, ws->n_threads);
     const double *utg_t_data = (const double *)PyArray_DATA(utg_t_arr);
 
-    *result = ws->score
-        ? ncvt1_score_loop(ws, utg_t_data, n_snps, actual_threads)
-        : ncvt1_test_loop(ws, utg_t_data, n_snps, actual_threads);
+    *result = ws->grid
+        ? ncvt1_test_loop(ws, utg_t_data, n_snps, actual_threads)
+        : ncvt1_score_loop(ws, utg_t_data, n_snps, actual_threads);
     ws->in_use = 0;
 
     Py_DECREF(utg_t_arr);

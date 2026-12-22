@@ -37,6 +37,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- With one covariate, the C code for `-lmm 3` and `-lmm 4` computes equal
+  `p_score` values, bit for bit, from the same rotated inputs. It summed the
+  same products in two orders, so about half the values differed in their last
+  bits. Both modes now call one kernel, as they already did with two or more
+  covariates. With one covariate, the last bits of `beta`, `se` and `p_score`
+  can move for `-lmm 3`, and those of `p_score` for `-lmm 4`. On simulated data
+  with 1,003 to 100,000 samples, the largest relative change in `p_score` was
+  1.7e-11, and `beta` moved by at most 1.3e-14 of its standard error. The
+  `-lmm 3` workspace holds two fewer vectors of one double per sample.
 - The null-model lambda gets the Newton refinement that every per-SNP lambda
   has. The null REML and MLE fits returned the golden-section midpoint, up to
   1.9e-5 from the optimum over 27 real and simulated traits on the

@@ -23,6 +23,8 @@ import pytest
 
 from jamma.lmm import accel
 from jamma.lmm.compute_numpy import compute_lmm_chunk_numpy
+from jamma.lmm.uab import compute_uab_invariant_soa
+from tests.builders import rotated_lmm_inputs
 from tests.lmm_accel._helpers import _null_model_ncvt1
 from tests.support import requires_c
 
@@ -219,3 +221,37 @@ def test_mode4_fused_multithreaded_parity(fused_data):
             multi[key],
             err_msg=f"Mode-4 {key}: multi-thread vs single-thread mismatch",
         )
+
+
+@requires_c
+@pytest.mark.parametrize("n_cvt", [1, 2])
+def test_score_alone_and_mode4_report_the_same_p_scores(n_cvt):
+    """``-lmm 3`` and ``-lmm 4`` give the same Score p-values, bit for bit.
+
+    The odd sample count puts part of every sum in the remainder of the
+    vectorised loop.
+    """
+    inputs = rotated_lmm_inputs(1003, 200, n_cvt=n_cvt, intercept=False)
+    hi_eval_null = 1.0 / (0.5 * inputs.eigenvalues + 1.0)
+    utg_t = np.ascontiguousarray(inputs.UtG.T)
+
+    def p_scores(lmm_mode, **null_model):
+        ws = accel.require().create_workspace_c(
+            inputs.eigenvalues,
+            compute_uab_invariant_soa(inputs.UtW, inputs.Uty, n_cvt),
+            inputs.UtW,
+            inputs.Uty,
+            inputs.n_samples,
+            1e-5,
+            1e5,
+            50,
+            20,
+            1,
+            n_cvt,
+            lmm_mode=lmm_mode,
+            hi_eval_null=hi_eval_null,
+            **null_model,
+        )
+        return accel.require().compute_lmm_chunk_c(ws, utg_t, 1)["p_scores"]
+
+    np.testing.assert_array_equal(p_scores(3), p_scores(4, logl_H0=-50.0))

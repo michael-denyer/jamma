@@ -448,3 +448,22 @@ void calc_pab_ncvt1_split(
     double inv_xx = (ps_xx != 0.0) ? 1.0 / ps_xx : 0.0;
     pab[2][5] = pab[1][5] - pab[1][4] * pab[1][4] * inv_xx;
 }
+
+void calc_pab_ncvt1_null(
+    const double *hi_eval_null, const double *w, const double *x,
+    const double *Uty, int n_samples,
+    double s_ww, double s_wy, double s_yy,
+    double pab[3][6]
+)
+{
+    double s_wx = 0.0, s_xx = 0.0, s_xy = 0.0;
+    #pragma omp simd reduction(+:s_wx,s_xx,s_xy)
+    for (int i = 0; i < n_samples; i++) {
+        double hx = hi_eval_null[i] * x[i];
+        s_wx += hx * w[i];
+        s_xx += hx * x[i];
+        s_xy += hx * Uty[i];
+    }
+
+    calc_pab_ncvt1_split(s_ww, s_wx, s_wy, s_xx, s_xy, s_yy, pab);
+}

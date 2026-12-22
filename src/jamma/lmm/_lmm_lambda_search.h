@@ -41,11 +41,15 @@ static inline double search_lambda(const lambda_search_t *search,
 
 typedef double (*lambda_objective_fn)(const void *ctx, double lambda);
 
-/* Log-lambda optimum of objective within the grid cells either side of
+/** Log-lambda optimum of objective within the grid cells either side of
  * best_idx, which must be a valid index (callers handle a fully degenerate
  * SNP before calling). When score is non-NULL it is the analytic
  * d(objective)/d(log lambda), and up to three safeguarded Newton steps polish
- * a peak the golden section left strictly inside the coarse bracket. */
+ * a peak the golden section left strictly inside the coarse bracket.
+ *
+ * A NaN objective is compared as it is, not mapped to REML_SENTINEL as the
+ * coarse grids map it. It fails the > test, so the bracket moves to larger
+ * lambda. */
 static inline double golden_section_log_lambda(
     lambda_objective_fn objective, lambda_objective_fn score, const void *ctx,
     const lambda_search_t *search, int best_idx)

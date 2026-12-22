@@ -53,11 +53,6 @@ static inline double logdet_diag_term(double d)
 }
 
 /* REML sentinel: replaces NaN log-likelihood from a degenerate SNP.
- * reml_finish returns NaN when P_yy < 0 or a Pab/Iab diagonal entry is
- * non-positive (logdet_diag_term); the golden section callers
- * map NaN -> REML_SENTINEL so the > comparison skips degenerate points
- * without needing an isnan() guard on every iteration.
- * Matches the Python path's np.where(isnan, -inf, logl).
  * Here rather than in _lmm_support.h for the same reason as
  * P_YY_ZERO_REPLACEMENT: the lambda optimizers read it and must not need
  * <Python.h> to do so. */

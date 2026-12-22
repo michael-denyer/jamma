@@ -35,7 +35,7 @@ from jamma.lmm.likelihood import (
 )
 from jamma.lmm.pab import calc_pab, compute_Uab
 from jamma.lmm.prepare_common import compute_and_log_pve, compute_valid_mask
-from jamma.lmm.reml_score import null_reml_dev2
+from jamma.lmm.reml_score import null_likelihood_derivatives
 from tests.fixture_paths import MOUSE, SYNTHETIC
 from tests.reference.likelihood import (
     calc_ppab,
@@ -311,7 +311,7 @@ class TestRemlLogLikelihoodDev2:
 
         np.testing.assert_allclose(
             reml_log_likelihood_dev2(lam, eigenvalues, Uab, n_cvt),
-            null_reml_dev2(lam, eigenvalues, Uab, n_cvt),
+            null_likelihood_derivatives(lam, eigenvalues, Uab, n_cvt, reml=True)[1],
             rtol=1e-4,
         )
 
@@ -581,7 +581,9 @@ class TestPveStandardError:
         eigenvalues *= 1e-10
         lam = 0.5
         expected = _reml_curvature_at_60_digits(lam, eigenvalues, UtW, Uty)
-        actual = null_reml_dev2(lam, eigenvalues, compute_Uab(UtW, Uty), 1)
+        _, actual = null_likelihood_derivatives(
+            lam, eigenvalues, compute_Uab(UtW, Uty), 1, reml=True
+        )
         assert 0 < abs(expected) < np.finfo(float).eps
         assert actual == pytest.approx(expected, rel=1e-9, abs=0.0)
 
@@ -593,7 +595,9 @@ class TestPveStandardError:
         Uab[:, 5] = 1.0
 
         assert np.isnan(reml_log_likelihood(1.0, eigenvalues, Uab, 1))
-        assert np.isnan(null_reml_dev2(1.0, eigenvalues, Uab, 1))
+        assert np.isnan(
+            null_likelihood_derivatives(1.0, eigenvalues, Uab, 1, reml=True)
+        ).all()
 
     @pytest.mark.parametrize("study", PVE_SE_STUDIES)
     def test_matches_the_curvature_computed_at_60_digits(self, study):

@@ -23,7 +23,7 @@ from jamma.lmm.likelihood import (
     compute_null_model_mle,
 )
 from jamma.lmm.pab import compute_Uab
-from jamma.lmm.reml_score import null_reml_dev2
+from jamma.lmm.reml_score import null_likelihood_derivatives
 from jamma.lmm.schema import DEFAULT_L_MAX, DEFAULT_L_MIN, LmmConfig
 
 
@@ -593,7 +593,9 @@ def compute_and_log_pve(
     logger.info(f"pve estimate in the null model = {pve:.6f}")
 
     Uab = compute_Uab(UtW, Uty, Utx=None)
-    dev2 = null_reml_dev2(lambda_remle, eigenvalues_np, Uab, n_cvt)
+    _dev1, dev2 = null_likelihood_derivatives(
+        lambda_remle, eigenvalues_np, Uab, n_cvt, reml=True
+    )
 
     pve_se: float | None = None
     if dev2 < 0:

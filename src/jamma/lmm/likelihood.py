@@ -23,6 +23,7 @@ Reference: Zhou & Stephens (2012) Nature Genetics, Supplementary Information
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import partial
 
 import numpy as np
 from loguru import logger
@@ -36,6 +37,7 @@ from jamma.lmm.pab import (
     guard_p_yy,
     reset_p_yy_warned,
 )
+from jamma.lmm.reml_score import refine_null_optimum
 
 __all__ = [
     "compute_null_model_lambda",
@@ -133,12 +135,15 @@ def _golden_section_minimize(
     l_max: float = 1e5,
     n_grid: int = 50,
     n_iter: int = 20,
+    refine: Callable[[float, float, float], float] | None = None,
 ) -> tuple[float, float]:
     """Minimize a scalar function over [l_min, l_max] using golden section search.
 
     Pure Python implementation using grid search + golden section refinement:
     1. Log-spaced grid search to bracket the minimum
     2. Golden section refinement within the bracket
+    3. Optional ``refine`` step, when the refined bracket left both coarse
+       endpoints
 
     Operates in log-lambda space for numerical stability across the wide
     lambda range (1e-5 to 1e5). After 20 iterations, achieves relative
@@ -151,6 +156,8 @@ def _golden_section_minimize(
         l_max: Upper bound for lambda search.
         n_grid: Number of coarse grid points.
         n_iter: Golden section refinement iterations.
+        refine: Maps the golden section log-lambda and the coarse grid bracket
+            around it to a more accurate log-lambda.
 
     Returns:
         (optimal_lambda, positive_logl) where positive_logl = -func(optimal_lambda).
@@ -208,6 +215,9 @@ def _golden_section_minimize(
             fd = _eval(math.exp(d))
 
     log_opt = (a + b) / 2.0
+    coarse_a, coarse_b = log_lambdas[idx_low], log_lambdas[idx_high]
+    if refine is not None and a > coarse_a and b < coarse_b:
+        log_opt = refine(log_opt, coarse_a, coarse_b)
     opt_lambda = math.exp(log_opt)
     opt_val = func(opt_lambda)
     if math.isnan(opt_val):
@@ -248,9 +258,10 @@ def compute_null_model_lambda(
     def neg_reml_null(lam: float) -> float:
         return -reml_log_likelihood(lam, eigenvalues, Uab, n_cvt)
 
-    lambda_null, logl_null = _golden_section_minimize(neg_reml_null, l_min, l_max)
-
-    return lambda_null, logl_null
+    refine = partial(
+        refine_null_optimum, eigenvalues=eigenvalues, Uab=Uab, n_cvt=n_cvt, reml=True
+    )
+    return _golden_section_minimize(neg_reml_null, l_min, l_max, refine=refine)
 
 
 def mle_log_likelihood(
@@ -337,6 +348,7 @@ def compute_null_model_mle(
     def neg_mle_null(lam: float) -> float:
         return -mle_log_likelihood(lam, eigenvalues, Uab, n_cvt)
 
-    lambda_null_mle, logl_H0 = _golden_section_minimize(neg_mle_null, l_min, l_max)
-
-    return lambda_null_mle, logl_H0
+    refine = partial(
+        refine_null_optimum, eigenvalues=eigenvalues, Uab=Uab, n_cvt=n_cvt, reml=False
+    )
+    return _golden_section_minimize(neg_mle_null, l_min, l_max, refine=refine)

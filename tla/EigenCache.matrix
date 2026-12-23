@@ -44,8 +44,8 @@ run pair legacy+whole | NW=1 NChr=1 FullWriters={} OtherKey={} OtherDig={} Whole
 run pair otherkey+prior | NW=1 NChr=2 FullWriters={1} OtherKey={1} OtherDig={} Whole=FALSE Legacy=FALSE SideFail=FALSE Kill=FALSE PowerLoss=FALSE Prior="ok"
 run pair otherdig+whole | NW=1 NChr=1 FullWriters={} OtherKey={} OtherDig={1} Whole=TRUE Legacy=FALSE SideFail=FALSE Kill=FALSE PowerLoss=FALSE Prior="none"
 # A legacy text member torn by a power cut before #458 passes the size check
-# (eigen_cache.py:284-285); without a further power cut the reader still
-# recomputes, after one it raises (LocoFallsBack fails).
+# in src/jamma/lmm/eigen_cache.py::_member_complete; without a further power cut
+# the reader still recomputes, after one it raises (LocoFallsBack fails).
 run pair legacy+tear | NW=1 NChr=1 FullWriters={} OtherKey={} OtherDig={} Whole=FALSE Legacy=TRUE SideFail=FALSE Kill=FALSE PowerLoss=FALSE Prior="torn"
 # One run per reach check, with only the options its state needs.
 run reach-postcrash | NW=1 NChr=1 FullWriters={} OtherKey={} OtherDig={} Whole=FALSE Legacy=FALSE SideFail=FALSE Kill=FALSE PowerLoss=TRUE Prior="none"

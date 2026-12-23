@@ -17,12 +17,12 @@ consumer interruption, and first-thread, later-thread and BLAS-entry failures.
 
 ## Confirmed startup cleanup bug
 
-Before the fix, workers started at `loco_workers.py:131-132`, followed by BLAS
-scope entry at line 136. Cleanup did not begin until the inner `try` at line
-137. If the second `Thread.start()` raised `RuntimeError`, the first worker
-remained blocked at `SimpleQueue.get`, line 117. Closing the already-failed
-generator did not send the sentinel at lines 153-154 or join it at lines
-156-157. BLAS scope entry failure had the same effect on every started worker.
+Before `c74609e3`, `solve_eigen_pairs` started its workers and then entered the
+BLAS scope, both outside the `try` whose `finally` stops them. If the second
+`Thread.start()` raised `RuntimeError`, the first worker remained blocked at
+`SimpleQueue.get` in its run loop. Closing the already-failed generator neither
+sent that worker its sentinel nor joined it. BLAS scope entry failure had the
+same effect on every started worker.
 
 The reduced partial-start counterexample has these code events:
 

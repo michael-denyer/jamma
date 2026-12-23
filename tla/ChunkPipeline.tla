@@ -2,10 +2,12 @@
 (* Copyright (c) 2026 Michael Denyer
    SPDX-License-Identifier: GPL-3.0-only
 
-   src/jamma/lmm/chunk_pipeline.py:98-185 and
-   src/jamma/lmm/chunk_runner_numpy.py:266-374. Source read at d07f0d64.
-   LmmChunkPlan derives two buffers from use_pipeline (chunk_sizing.py:141-148),
-   so no plan pairs a pipeline with one buffer. Slots=1 checks the unsafe boundary.
+   src/jamma/lmm/chunk_pipeline.py::_overlapped_chunks,
+   src/jamma/lmm/chunk_pipeline.py::_drive_pipeline and
+   src/jamma/lmm/chunk_runner_numpy.py::_ChunkEngine. Source read at d07f0d64.
+   src/jamma/lmm/chunk_sizing.py::LmmChunkPlan.n_buffers derives two buffers from
+   use_pipeline, so no plan pairs a pipeline with one buffer. Slots=1 checks the
+   unsafe boundary.
 
    Foreground initial prepare, successor submit, compute and Future.result
    are separate steps. Background allocation and unlocked rotation are separate.

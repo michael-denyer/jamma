@@ -2,7 +2,8 @@
 (* Copyright (c) 2026 Michael Denyer
    SPDX-License-Identifier: GPL-3.0-only
 
-   src/jamma/core/thread_pool.py:21-99. Source read at 37a28545.
+   src/jamma/core/thread_pool.py::JoiningThreadPoolExecutor. Source read at
+   37a28545.
    One submitting/closing thread and
    Workers executor threads. Condition protects the _outstanding dictionary
    of pending/running tokens; token absence means settled. Token membership

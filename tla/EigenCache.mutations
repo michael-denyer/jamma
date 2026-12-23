@@ -4,14 +4,16 @@
 # optional `only <label-substring>` line limits the matrix runs. Labels that
 # start with a commit hash replay the behaviour before that fix.
 
-# #458 part 1: write_member did not fsync its members (eigen_io.py:453-454).
+# #458 part 1: src/jamma/lmm/eigen_io.py::EigenGeneration.write_member did not
+# fsync its members.
 mutation 2b55ca6a members are not fsynced before their manifest commits
 detects CommittedComplete
 only power
 - /\ mem' = [x \in Files |-> IF x \in {Here(w, "D"), Here(w, "U")} THEN [mem[x] EXCEPT !.st = Fsync(@)] ELSE mem[x]]
 + /\ mem' = mem
 
-# #458 part 2: publish_manifest did not fsync the directory first (eigen_io.py:522-523).
+# #458 part 2: src/jamma/lmm/eigen_io.py::publish_manifest did not fsync the
+# directory first.
 mutation 2b55ca6a publish_manifest does not fsync the directory before the rename
 detects CommittedComplete
 only power
@@ -20,23 +22,27 @@ only power
 -   /\ mfPend' = [s \in Slots |-> {}]
 + /\ UNCHANGED <<mem, mfDur, mfPend>>
 
-# #458 part 3: resolve_eigen_cache checked only that a member exists
-# (eigen_cache.py:265-269, 273-292), so a torn .npy failed on first read.
+# #458 part 3: src/jamma/lmm/eigen_cache.py::resolve_eigen_cache checked only
+# that a member exists, not src/jamma/lmm/eigen_cache.py::_member_complete, so a
+# torn .npy failed on first read.
 mutation 2b55ca6a resolve_eigen_cache accepts any member that exists
 detects LocoFallsBack
 only torn
 - PreCheck(st) == IF Legacy THEN st # "none" ELSE Readable(st)
 + PreCheck(st) == st # "none"
 
-# #52: the manifest temp was renamed without an fsync (eigen_io.py:524-527).
+# #52: src/jamma/lmm/eigen_io.py::publish_manifest renamed the manifest temp
+# without an fsync.
 mutation 5c045bbe the manifest temp is renamed without an fsync
 detects ManifestWhole
 only power
 -                parts |-> Parts(w), sync |-> TRUE]
 +                parts |-> Parts(w), sync |-> FALSE]
 
-# 406b1429: a legacy LOCO hit parsed text and stored the missing sidecar
-# (read_only at loco_eigen.py:563-569 and 640-643; npy_cache.py:265-270).
+# 406b1429: a legacy LOCO hit parsed text and stored the missing sidecar.
+# src/jamma/lmm/loco_eigen.py::CachedEigenPair.read now passes read_only to
+# src/jamma/lmm/eigen_io.py::read_eigen_files, so
+# src/jamma/utils/npy_cache.py::read_array_artifact stores no sidecar.
 mutation 406b1429 a legacy LOCO hit stores a missing sidecar
 detects ReadOnlyHits
 only legacy
@@ -44,7 +50,8 @@ only legacy
 + ReadOnly == FALSE
 
 # 11f582d7 introduced sample digests and per-chromosome manifests; before it
-# the reader validated only the cache key (loco_eigen.py:463-473).
+# the reader validated only the cache key. The check is
+# src/jamma/lmm/loco_eigen.py::_validated_eigen_cache.validated.
 mutation 11f582d7 the reader checks no sample digest
 detects AcceptedSound
 only otherdig
@@ -60,7 +67,9 @@ detects reach:ChrReuseAfterKill
 
 # #50: a rewrite overwrote the members the committed manifest still named.
 # Generations replaced the unlink #50 added; this writes under the committed
-# generation instead of a fresh one (eigen_io.py:397, loco_eigen.py:272).
+# generation instead of a fresh one (see
+# src/jamma/lmm/eigen_io.py::EigenGeneration and
+# src/jamma/lmm/loco_eigen.py::eigen_pairs_for).
 mutation 6eefc5c6 a rewrite writes under the generation the manifest already names
 detects ManifestCoherent
 only prior

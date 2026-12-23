@@ -1,9 +1,10 @@
 ----------------------------- MODULE MatrixWriter -----------------------------
-(* src/jamma/io/_native_matrix_writer.py:54-97;
-   src/jamma/utils/atomic_publish.py:60-118 (AtomicOutput publishes on a clean
+(* src/jamma/io/_native_matrix_writer.py::write_native_matrix;
+   src/jamma/utils/atomic_publish.py::AtomicOutput (publishes on a clean
    exit and discards the temp on an exception);
    Source read at 37a28545.
-   src/jamma/core/thread_pool.py, completion-barrier contract.
+   src/jamma/core/thread_pool.py::JoiningThreadPoolExecutor, completion-barrier
+   contract.
    Calling-code model, not a model of Python's executor implementation.
    Future.result() blocking is pc="wait"; atomic Future completion wakes it.
    No explicit mutex or spurious wakeup is invented for library-owned Futures.

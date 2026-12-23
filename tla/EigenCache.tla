@@ -7,46 +7,65 @@
    pair only through a committed manifest. Source read at d07f0d64.
 
    Sources and the steps they give:
-   - src/jamma/lmm/eigen_io.py: EigenGeneration 384-481 (a fresh uuid at 397;
-     write_member 439-455 writes D then U through AtomicOutput, then fsyncs
-     both at 453-454; resolve 457-481), member_record 484-486, load_manifest
-     489-501, _fsync_path 504-510, publish_manifest 513-527 (directory fsync
-     at 522-523, then a temp written, fsynced and renamed at 524-527),
-     write_eigen_files 530-582 (fresh generation at 562), eigen_manifest_path
-     585-587, resolve_eigen_generation 590-599, read_eigen_files 150-262 (one
-     manifest read at 195-202, sample digest from the generation name at
-     204-217, member reads at 221-226), _member_generation 265-272,
-     _stable_pair_identity 275-289, managed_eigen_pair_exists 292-301,
-     _write_array 304-329 (legacy text plus its .npy sidecar at 320-325),
-     _read_array 77-105 (read_only stores no sidecar).
-   - src/jamma/lmm/eigen_cache.py: eigen_cache_manifest_path 171-191,
-     write_eigen_cache_manifest 194-242, resolve_eigen_cache 245-270,
-     _member_complete 273-292, read_eigen_cache_manifest 295-318,
-     eigen_cache_manifest_is_valid 321-340.
-   - src/jamma/utils/npy_cache.py: save_npy_atomic 110-128, npy_cache_valid
-     131-160, write_npy_cache 163-181 (swallows OSError), load_npy_cache
-     184-207, read_array_artifact 210-273 (a .npy loads directly at 239-241;
-     a text member uses a valid sidecar or is parsed, and the sidecar is
-     stored only when write_sidecar at 265-272).
-   - src/jamma/utils/atomic_publish.py: AtomicOutput 47-118 and
-     publish_temp_path 121-144 (pid+uuid sibling temp, then os.replace; no
-     fsync of its own).
-   - src/jamma/lmm/loco_eigen.py: eigen_pairs_for 160-254 (one generation per
-     run at 195-201), _cached_source 288-352, _validated_eigen_cache 355-407
-     (full manifest read once at 389, then per chromosome the full manifest
-     or the chromosome's own at 391-406), _write_loco_eigen 433-452,
-     _cached_eigen_pairs 455-486 and load_or_solve 550-556 (read_only=True),
-     _computed_eigen_pairs 505-649 (misses only at 617; per-chromosome
-     manifest after each member at 625-633, the full manifest after the last
-     at 639-646). src/jamma/lmm/loco_config.py:81-82 makes cache_eigen and
-     write_eigen exclusive, and a write_eigen run reads no hits (202), so a
-     run publishes either chromosome manifests or one full manifest.
-   - Callers: src/jamma/pipeline.py:227-238 (managed_eigen_pair_exists),
-     552-557 (read_eigen_files, read_only=False), 596-603 and
-     src/jamma/pipeline_kinship.py:183-190 (write_eigen_files). Members and
-     manifests share one directory (eigen_io.py:569 and 579-580;
-     loco_eigen.py:272 and eigen_cache.py:188), and no eigen member is
-     enrolled in an OutputBatch (loco_eigen.py:506-509 stages only kinship).
+   - src/jamma/lmm/eigen_io.py::EigenGeneration (a fresh uuid by default)
+   - src/jamma/lmm/eigen_io.py::EigenGeneration.write_member (writes D then U
+     through AtomicOutput, then fsyncs both)
+   - src/jamma/lmm/eigen_io.py::EigenGeneration.resolve
+   - src/jamma/lmm/eigen_io.py::member_record
+   - src/jamma/lmm/eigen_io.py::load_manifest
+   - src/jamma/lmm/eigen_io.py::_fsync_path
+   - src/jamma/lmm/eigen_io.py::publish_manifest (directory fsync, then a temp
+     written, fsynced and renamed)
+   - src/jamma/lmm/eigen_io.py::write_eigen_files (a fresh generation per call)
+   - src/jamma/lmm/eigen_io.py::eigen_manifest_path
+   - src/jamma/lmm/eigen_io.py::resolve_eigen_generation
+   - src/jamma/lmm/eigen_io.py::read_eigen_files (one manifest read, the sample
+     digest from the generation name, then the member reads)
+   - src/jamma/lmm/eigen_io.py::_member_generation
+   - src/jamma/lmm/eigen_io.py::_stable_pair_identity
+   - src/jamma/lmm/eigen_io.py::managed_eigen_pair_exists
+   - src/jamma/lmm/eigen_io.py::_write_array (legacy text plus its .npy sidecar)
+   - src/jamma/lmm/eigen_io.py::_read_array (read_only stores no sidecar)
+   - src/jamma/lmm/eigen_cache.py::eigen_cache_manifest_path
+   - src/jamma/lmm/eigen_cache.py::write_eigen_cache_manifest
+   - src/jamma/lmm/eigen_cache.py::resolve_eigen_cache
+   - src/jamma/lmm/eigen_cache.py::_member_complete
+   - src/jamma/lmm/eigen_cache.py::read_eigen_cache_manifest
+   - src/jamma/lmm/eigen_cache.py::eigen_cache_manifest_is_valid
+   - src/jamma/utils/npy_cache.py::save_npy_atomic
+   - src/jamma/utils/npy_cache.py::npy_cache_valid
+   - src/jamma/utils/npy_cache.py::write_npy_cache (swallows OSError)
+   - src/jamma/utils/npy_cache.py::load_npy_cache
+   - src/jamma/utils/npy_cache.py::read_array_artifact (a .npy loads directly; a
+     text member uses a valid sidecar or is parsed, and the sidecar is stored
+     only when write_sidecar)
+   - src/jamma/utils/atomic_publish.py::AtomicOutput and
+     src/jamma/utils/atomic_publish.py::publish_temp_path (pid+uuid sibling
+     temp, then os.replace; no fsync of its own)
+   - src/jamma/lmm/loco_eigen.py::eigen_pairs_for (one generation per run)
+   - src/jamma/lmm/loco_eigen.py::_cached_source
+   - src/jamma/lmm/loco_eigen.py::_validated_eigen_cache (full manifest read
+     once, then per chromosome the full manifest or the chromosome's own)
+   - src/jamma/lmm/loco_eigen.py::_write_loco_eigen
+   - src/jamma/lmm/loco_eigen.py::_cached_eigen_pairs and
+     src/jamma/lmm/loco_eigen.py::_computed_eigen_pairs.load_or_solve, which
+     read a hit with src/jamma/lmm/loco_eigen.py::CachedEigenPair.read
+     (read_only=True)
+   - src/jamma/lmm/loco_eigen.py::_computed_eigen_pairs (publishes misses only;
+     a per-chromosome manifest after each member, or the full manifest after
+     the last)
+   - src/jamma/lmm/loco_config.py::LocoConfig.__post_init__ makes cache_eigen
+     and write_eigen exclusive, and a write_eigen run reads no hits, so a run
+     publishes either chromosome manifests or one full manifest.
+   - Callers: src/jamma/pipeline.py::PipelineRunner.validate_inputs
+     (managed_eigen_pair_exists),
+     src/jamma/pipeline.py::PipelineRunner._acquire_eigendecomposition
+     (read_eigen_files with read_only=False, and write_eigen_files) and
+     src/jamma/pipeline_kinship.py::compute_kinship (write_eigen_files).
+     Members and manifests share one directory, and no eigen member is enrolled
+     in an OutputBatch: in loco_eigen.py only
+     src/jamma/lmm/loco_eigen.py::_save_loco_kinship stages in one, and it
+     stages kinship.
 
    Shared state: member files mem[<<generation, chromosome, kind>>], their
    legacy .npy sidecars side, manifests mf (slot 0 is the whole-genome or full
@@ -72,14 +91,16 @@
      writers in OtherKey or OtherDig use values other than the reader's.
    - Every manifest records a sample digest, as every writer since 11f582d7
      does. A digest-less full LOCO manifest from an older release is
-     accepted on its key alone by design (loco_eigen.py:469-473); the key
+     accepted on its key alone by design
+     (src/jamma/lmm/loco_eigen.py::_validated_eigen_cache.validated); the key
      pins the analysed-row mask but not the fid/iid that basis_digest hashes.
      Row-count, shape, finiteness and schema checks fold into the digest.
    - Prior="ok" starts with a committed, durable generation 0 matching the
      reader. Prior="torn" tears its chromosome-1 eigenvector .npy, as a power
      cut before #458 could. Text members are checked only for size > 0
-     (eigen_cache.py:284-285), so with Legacy a torn text member passes
-     that check and fails its parse when read. Run cex legacy+tear+power
+     (src/jamma/lmm/eigen_cache.py::_member_complete), so with Legacy a torn
+     text member passes that check and fails its parse when read. Run cex
+     legacy+tear+power
      shows the LOCO reader then raises instead of recomputing.
    - A run is a writer (write_eigen full rewrite in FullWriters, cache_eigen
      per-chromosome publication otherwise, or write_eigen_files when Whole) or
@@ -87,8 +108,8 @@
      writes for misses a writer. Kill stops a writer at any step; a write
      error is the same, since AtomicOutput discards its temp. write_npy_cache
      may fail silently (SideFail). The is_file guard in
-     write_eigen_cache_manifest (eigen_cache.py:223-226) cannot fail here and
-     is omitted.
+     src/jamma/lmm/eigen_cache.py::write_eigen_cache_manifest cannot fail here
+     and is omitted.
    - The LOCO reader's misses are recomputed and not followed further. The
      whole-genome reader reads with read_only=False and stores sidecars;
      managed_eigen_pair_exists only precedes that read, which resolves the

@@ -8,6 +8,7 @@ carrying a known-stale anchor and assert that it fails and says why.
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -29,31 +30,35 @@ def alpha() -> int:
 
 
 class Beta:
-    pass
+    def method(self) -> None:
+        def inner() -> None:
+            pass
 '''
 
 
-def _run(tmp_path: Path, doc_body: str) -> subprocess.CompletedProcess[str]:
+def _run(
+    tmp_path: Path, doc_body: str, files: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
     """Build a miniature git repo around ``doc_body`` and run the lint inside it.
 
     A real repo with the doc committed, because the lint enumerates its inputs
     with ``git ls-files``. That is what keeps it from carrying a third copy of the
     ignore list that .markdownlint-cli2.jsonc and lychee.toml both hold, and it
     means these tests exercise the same enumeration the pre-commit hook does.
+
+    ``files`` adds tracked files by repo-relative path.
     """
     script_copy = install_lint_script(_SCRIPT, tmp_path / "scripts")
 
-    src = tmp_path / "src"
-    src.mkdir(parents=True, exist_ok=True)
-    (src / "stub.py").write_text(_MODULE)
-
-    docs = tmp_path / "docs"
-    docs.mkdir(parents=True, exist_ok=True)
-    (docs / "MAP.md").write_text(doc_body)
+    tracked = {"src/stub.py": _MODULE, "docs/MAP.md": doc_body, **(files or {})}
+    for name, body in tracked.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body)
 
     for args in (
         ["init"],
-        ["add", "docs/MAP.md", "src/stub.py"],
+        ["add", *tracked],
     ):
         subprocess.run(
             ["git", "-C", str(tmp_path), *args],
@@ -144,6 +149,109 @@ def test_a_keyword_in_backticks_is_not_read_as_a_symbol(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+def test_citations_by_name_pass(tmp_path: Path) -> None:
+    result = _run(
+        tmp_path,
+        "",
+        {
+            "src/kernel.c": "static int kernel(void)\n{\n    return 0;\n}\n",
+            "tla/Model.tla": (
+                "(* src/stub.py::alpha, src/stub.py::Beta.method.inner and\n"
+                "   src/kernel.c::kernel *)\n"
+            ),
+        },
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "3 symbol citations OK" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("citation", "match"),
+    [
+        ("stub.py:4", "stub.py:4"),
+        ("src/stub.py:4-9", "src/stub.py:4-9"),
+        ("src/stub.py#L52-L60", "#L52-L60"),
+        ("src/stub.py::alpha:52", "::alpha:52"),
+        ("(:136)", ":136"),
+        ("at line 52", "line 52"),
+        ("Lines 4-9", "Lines 4-9"),
+        ("lines\n123-132", "lines 123-132"),
+        ("at 639", "at 639"),
+        ("639-646", "639-646"),
+        ("(121)", "(121)"),
+    ],
+)
+def test_a_line_citation_fails(tmp_path: Path, citation: str, match: str) -> None:
+    result = _run(tmp_path, "", {"tla/Model.tla": f"(* read {citation} *)\n"})
+    assert result.returncode == 1
+    assert f"tla/Model.tla:1: line citation '{match}'" in result.stdout
+
+
+def test_ordinary_numbers_in_prose_pass(tmp_path: Path) -> None:
+    body = "On 2026-12-23, 0-20 workers ran 100 samples 10..20 times below 2^53.\n"
+    result = _run(tmp_path, "", {"docs/formal-model.md": body})
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize(
+    "formal",
+    [
+        "tla/Model.matrix",
+        "tla/Model.cex.matrix",
+        "tla/Model.mutations",
+        "lean/Model/Model.lean",
+        "lean/Model/Model.mutations",
+        "docs/formal-model.md",
+    ],
+)
+def test_every_kind_of_formal_file_is_read(tmp_path: Path, formal: str) -> None:
+    result = _run(tmp_path, "", {formal: "see stub.py:4\n"})
+    assert result.returncode == 1
+    assert f"{formal}:1: line citation 'stub.py:4'" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("citation", "problem"),
+    [
+        ("src/stub.py::gamma", "`gamma` is not defined in src/stub.py"),
+        ("src/stub.py::Beta.alpha", "`Beta.alpha` is not defined in src/stub.py"),
+        ("src/gone.py::alpha", "src/gone.py does not exist"),
+        ("src/kernel.c::other", "`other` is not defined in src/kernel.c"),
+        ("src/stub.py`::alpha", "'src/stub.py`::' is not a citation"),
+        ("src/stub.py::\nalpha", "'src/stub.py::' is not a citation"),
+        ("scripts/run.sh::main", "'scripts/run.sh::' is not a citation"),
+    ],
+)
+def test_a_citation_of_nothing_fails(
+    tmp_path: Path, citation: str, problem: str
+) -> None:
+    files = {
+        "src/kernel.c": "static int kernel(void)\n{\n    return 0;\n}\n",
+        "tla/Model.tla": f"(* {citation} *)\n",
+    }
+    result = _run(tmp_path, "", files)
+    assert result.returncode == 1
+    assert problem in result.stdout
+
+
+def test_a_line_citation_pinned_to_a_commit_passes(tmp_path: Path) -> None:
+    result = _run(tmp_path, "", {"docs/formal-model.md": "stub.py:4-9@6ac76bd\n"})
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_a_commit_named_elsewhere_pins_nothing(tmp_path: Path) -> None:
+    body = "(* Source read at 6ac76bd. See stub.py:4. *)\n"
+    result = _run(tmp_path, "", {"tla/Model.tla": body})
+    assert result.returncode == 1
+    assert "line citation 'stub.py:4'" in result.stdout
+
+
+def test_a_markdown_anchor_is_not_a_line_citation(tmp_path: Path) -> None:
+    body = "[`alpha`](../src/stub.py#L4)\n"
+    result = _run(tmp_path, "", {"docs/formal-model.md": body})
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 def test_the_real_repository_docs_are_clean() -> None:
     """The lint must pass on the tree it ships with, or it cannot gate."""
     result = subprocess.run(
@@ -153,3 +261,6 @@ def test_the_real_repository_docs_are_clean() -> None:
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+    checked = re.search(r"and (\d+) symbol citations", result.stdout)
+    assert checked is not None, result.stdout
+    assert int(checked[1]) > 0, result.stdout

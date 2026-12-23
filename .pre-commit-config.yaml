@@ -237,9 +237,8 @@ repos:
       # resolves and only the line is wrong. Whole-project (a moved function
       # invalidates an anchor in a file the commit never touched), so
       # always_run with pass_filenames false, same shape as the ty hook.
-      # Runs in ~0.2s.
       - id: check-doc-anchors
-        name: doc line anchors point at the symbols they name
+        name: doc anchors and model citations point at what they name
         entry: scripts/check_doc_anchors.py
         language: system
         always_run: true

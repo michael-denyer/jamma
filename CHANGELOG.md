@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The formal models and `docs/formal-*.md` cite code as `path::qualified.name`,
+  not by line number. `scripts/check_doc_anchors.py` fails on a line citation
+  that names no commit, and on a cited name that the file does not define.
 - The macOS tests moved from `ci.yml` to `test-macos.yml`, which runs on a push
   to master, weekly and on dispatch. GitHub often had no free macOS runner, which
   failed the CI run and stopped `numerical-validation` from running. A release

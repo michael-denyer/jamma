@@ -2,11 +2,11 @@
 (* Copyright (c) 2026 Michael Denyer
    SPDX-License-Identifier: GPL-3.0-only
 
-   timed_progress, src/jamma/core/progress.py:142-222. Source read at 37a28545.
-   Worker fn returns or raises at :191-193, publishes a result/error, notifies
-   Event at :194-195, then exits. Consumer waits with a positive finite timeout
-   at :203, polls at :204-209, finishes at :213-215, joins at :216-218 and
-   reports the result/error at :220-222. Progressbar.finish default behavior is an
+   src/jamma/core/progress.py::timed_progress. Source read at 37a28545.
+   In src/jamma/core/progress.py::timed_progress._worker, fn returns or raises,
+   the worker publishes a result/error, notifies the Event and exits. Consumer
+   waits on the Event with a positive finite timeout, polls, finishes the bar,
+   joins and reports the result/error. Progressbar.finish default behavior is an
    implicit update(100), the only full update; dirty=True preserves value.
    Library Event/Thread operations are atomic contracts. There is no caller
    mutex. fn allocations/errors occur outside application locks. Python list

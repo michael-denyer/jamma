@@ -1,7 +1,7 @@
 import Std.Tactic
 /-!
-Source: src/jamma/lmm/chunk_runner_numpy.py:313-314 and
-src/jamma/lmm/chunk_sizing.py:141-148. Source read at d07f0d64.
+Source: src/jamma/lmm/chunk_runner_numpy.py::_ChunkEngine.prepare and
+src/jamma/lmm/chunk_sizing.py::LmmChunkPlan.n_buffers. Source read at d07f0d64.
 Python integers are unbounded. Counters are nonnegative and slot counts positive.
 The shipped overlapped pipeline uses two slots. This proves arithmetic only;
 TLA+ separately checks that the foreground relinquishes a slot before reuse.

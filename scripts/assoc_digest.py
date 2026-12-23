@@ -21,11 +21,19 @@ Key axes:
 - ``pipeline/<backend>/multi``: the same with two phenotype columns, which
   is the branch that preloads genotypes once for the batch runner.
 - ``pipeline/loco/<snps>``: the LOCO pipeline over ``gemma_loco``.
+- ``pipeline/<backend>/dropped/<kinship>`` and ``pipeline/loco/dropped/<kinship>``:
+  ``-lmm 4`` with every tenth phenotype missing, so the kinship matrix has to be
+  restricted to the analysed samples and centred again. ``loaded`` reads it from
+  a file, ``saved`` computes and saves it over every sample, ``weighted`` adds
+  ``-widv`` weights to ``loaded``, and ``built`` accumulates it over the analysed
+  samples alone. The digest also covers each ``.npy`` file that the run writes.
 - ``api/batch/lmm<mode>/<covar>/<chunk>``: ``run_lmm_association_numpy`` on
   in-memory genotypes, with results kept in memory so the digest covers the
   raw float64 bytes of every statistic rather than the ``.6e`` text.
 - ``api/streaming/lmm<mode>/<snps>/<chunk>``: the same for
   ``run_lmm_association_numpy_streaming``.
+- ``api/<runner>/dropped``: each runner in mode 4 with every tenth phenotype
+  missing and a kinship matrix over every sample.
 
 Usage::
 
@@ -46,7 +54,12 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from _digest_common import digest_values, run_cli
+from _digest_common import (
+    digest_matrix_files,
+    digest_values,
+    phenotypes_missing_every_tenth,
+    run_cli,
+)
 from loguru import logger
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -126,6 +139,8 @@ def _run_pipeline(config: PipelineConfig) -> str:
     payload: list[Any] = [result.n_snps_tested, result.pve_estimate, result.pve_se]
     for path in result.assoc_paths:
         payload.append(path.read_bytes())
+    for matrix, digest in digest_matrix_files(config.output_dir).items():
+        payload += [matrix, digest]
     return digest_values(*payload)
 
 
@@ -192,6 +207,56 @@ def _pipeline_keys(work: Path) -> dict[str, str]:
     return digests
 
 
+def _dropped_sample_keys(work: Path) -> dict[str, str]:
+    digests: dict[str, str] = {}
+    phenotypes = phenotypes_missing_every_tenth(SYNTHETIC.fam, work)
+    n_samples = len(phenotypes.read_text().splitlines())
+    weights = work / "weights.txt"
+    np.savetxt(weights, np.random.default_rng(20261223).uniform(0.5, 2.0, n_samples))
+    runs: dict[str, dict[str, Any]] = {
+        "loaded": {"kinship_file": SYNTHETIC.kinship},
+        "saved": {"save_kinship": True, "write_eigen": True},
+        "weighted": {
+            "kinship_file": SYNTHETIC.kinship,
+            "weight_file": weights,
+            "write_eigen": True,
+        },
+    }
+    for backend in BACKENDS:
+        for label, options in runs.items():
+            digests[f"pipeline/{backend}/dropped/{label}"] = _run_pipeline(
+                PipelineConfig(
+                    bfile=SYNTHETIC.bfile,
+                    phenotype_file=phenotypes,
+                    lmm_mode=4,
+                    output_dir=work / f"{backend}-{label}",
+                    backend=backend,
+                    check_memory=False,
+                    show_progress=False,
+                    no_telemetry=True,
+                    **options,
+                )
+            )
+
+    loco_phenotypes = phenotypes_missing_every_tenth(LOCO.fam, work / "loco")
+    for label, save_kinship in (("built", False), ("saved", True)):
+        digests[f"pipeline/loco/dropped/{label}"] = _run_pipeline(
+            PipelineConfig(
+                bfile=LOCO.bfile,
+                phenotype_file=loco_phenotypes,
+                lmm_mode=4,
+                output_dir=work / f"loco-{label}",
+                loco=True,
+                save_kinship=save_kinship,
+                backend="numpy",
+                check_memory=False,
+                show_progress=False,
+                no_telemetry=True,
+            )
+        )
+    return digests
+
+
 def _api_keys(work: Path) -> dict[str, str]:
     digests: dict[str, str] = {}
     dataset = GenotypeDataset.open_plink(SYNTHETIC.bfile)
@@ -230,6 +295,19 @@ def _api_keys(work: Path) -> dict[str, str]:
                 digests[f"api/streaming/lmm{mode}/{snps_label}/{chunk_label}"] = (
                     digest_results(run.associations, run.n_tested, run.pve, run.pve_se)
                 )
+
+    phenotypes[::10] = np.nan
+    config = LmmConfig(lmm_mode=4, check_memory=False, show_progress=False)
+    batch = run_lmm_association_numpy(
+        genotypes, phenotypes, kinship.copy(), dataset.variants, config=config
+    )
+    streaming = run_lmm_association_numpy_streaming(
+        dataset, phenotypes, kinship.copy(), config=config
+    )
+    for runner, run in (("batch", batch), ("streaming", streaming)):
+        digests[f"api/{runner}/dropped"] = digest_results(
+            run.associations, run.n_tested, run.pve, run.pve_se
+        )
     return digests
 
 
@@ -240,6 +318,7 @@ def compute_all_digests() -> dict[str, str]:
         (work / "loco").mkdir()
         (work / "api").mkdir()
         digests = _pipeline_keys(work)
+        digests.update(_dropped_sample_keys(work))
         digests.update(_api_keys(work))
     return digests
 

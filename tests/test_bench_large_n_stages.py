@@ -49,6 +49,25 @@ def test_stage_parser_rejects_duplicate_stage() -> None:
         benchmark._parse_stages("eigen,eigen")
 
 
+@pytest.mark.parametrize("stage", ["lmm", "loco", "runner", "gk-eigen"])
+def test_whole_run_stage_repeats_exactly_and_reports_its_peak(stage) -> None:
+    """A stage whose output varies between runs can compare no two revisions."""
+    benchmark = _load_script_module()
+    root = Path(__file__).resolve().parent.parent
+    n_samples, n_analysed = 60, 57
+
+    result = benchmark.compare(root, root, n_samples, 45, 1, 1, (stage,))
+    report = result["stages"][stage]
+
+    assert report["outputs_match"]
+    for side in ("a", "b"):
+        (traced,) = report[f"{side}_peak_traced_bytes"]
+        (resident,) = report[f"{side}_peak_rss_bytes"]
+        (before,) = report[f"{side}_inputs_rss_bytes"]
+        assert traced >= 8 * n_analysed**2
+        assert resident >= before > 10_000_000
+
+
 def test_bench_common_leaves_jamma_unimported() -> None:
     """A/B workers import it before pinning jamma to their own source tree."""
     script_dir = Path(__file__).resolve().parent.parent / "scripts"

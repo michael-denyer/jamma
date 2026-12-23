@@ -27,6 +27,11 @@ Key axes (the committed coverage matrix):
   ``valid_indices``, dropping the last 10% of samples)
 - filter: ``unfiltered`` or ``maf0.05``
 
+``<fixture>/gk-eigen/dropped/<matrix>`` covers ``-gk 1 -eigen`` with every tenth
+phenotype missing. The kinship file spans every sample. The eigenvalue and
+eigenvector files span the analysed samples, because ``-eigen`` restricts the
+matrix to them and centres it again.
+
 LOCO keys carry one extra segment, the chromosome name, since
 ``compute_loco_kinship_streaming`` yields one matrix per chromosome rather than
 one matrix for the whole run.
@@ -51,10 +56,16 @@ import os
 os.environ.setdefault("MKL_CBWR", "COMPATIBLE")
 
 import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
-from _digest_common import digest_array, run_cli
+from _digest_common import (
+    digest_array,
+    digest_matrix_files,
+    phenotypes_missing_every_tenth,
+    run_cli,
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
@@ -65,6 +76,8 @@ from jamma.kinship import (  # noqa: E402
     compute_kinship_streaming,
     compute_loco_kinship_streaming,
 )
+from jamma.pipeline_config import PipelineConfig  # noqa: E402
+from jamma.pipeline_kinship import compute_kinship  # noqa: E402
 from tests.builders import read_plink_genotypes  # noqa: E402
 from tests.fixture_paths import LOCO, MOUSE, SYNTHETIC  # noqa: E402
 from tests.reference.kinship import (  # noqa: E402
@@ -183,6 +196,27 @@ def _eigen_keys(fixture: str, bfile: Path) -> dict[str, str]:
     }
 
 
+def _gk_eigen_keys(fixture: str, bfile: Path) -> dict[str, str]:
+    with tempfile.TemporaryDirectory(prefix="kinship-digest-") as tmp:
+        work = Path(tmp)
+        config = PipelineConfig(
+            bfile=bfile,
+            phenotype_file=phenotypes_missing_every_tenth(
+                bfile.with_suffix(".fam"), work
+            ),
+            output_dir=work / "out",
+            write_eigen=True,
+            check_memory=False,
+            show_progress=False,
+            no_telemetry=True,
+        )
+        compute_kinship(config, 1)
+        return {
+            f"{fixture}/gk-eigen/dropped/{matrix}": digest
+            for matrix, digest in digest_matrix_files(config.output_dir).items()
+        }
+
+
 def compute_all_digests() -> dict[str, str]:
     digests: dict[str, str] = {}
     for fixture, bfile in FIXTURES.items():
@@ -190,6 +224,7 @@ def compute_all_digests() -> dict[str, str]:
         if fixture in LOCO_FIXTURES:
             digests.update(_loco_keys(fixture, bfile))
         digests.update(_eigen_keys(fixture, bfile))
+        digests.update(_gk_eigen_keys(fixture, bfile))
     return digests
 
 

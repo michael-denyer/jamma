@@ -227,6 +227,7 @@ GEMMA algorithm reimplementation: kinship -> eigendecomp -> REML -> test statist
 | 3a | `_filter_snps()` (in-memory oracle, no production caller) | MAF, missing rate, monomorphism filters | [kinship.py:46](../tests/reference/kinship.py#L46) |
 | 3b | `impute_and_center()` | NaN -> mean, then center (in-place for writable NumPy float arrays) | [missing.py:22](../src/jamma/kinship/missing.py#L22) |
 | 3b | `impute_missing_inplace()` | In-place NaN -> col-mean for genotype chunks (used by all runners) | [lmm/impute.py:6](../src/jamma/lmm/impute.py#L6) |
+| 3c | `AnalysedKinship` | Keeps the analysed samples of a kinship, then `decompose()` centres, weights, solves and scales the eigenvectors; every path that decomposes a kinship uses it | [analysed_kinship.py](../src/jamma/lmm/analysed_kinship.py) |
 | 3c | `eigendecompose_kinship()` | Eigendecomp via `jlinalg.eigh` with BLAS thread control | [eigen.py](../src/jamma/lmm/eigen.py) |
 | 3c' | `jlinalg.eigh()` | Facade dispatch to vendor DSYEVD/DSYEVR or the operation-specific NumPy fallback | [jlinalg/\_\_init\_\_.py:159](../src/jamma/jlinalg/__init__.py#L159), [jlinalg/\_eigh.py](../src/jamma/jlinalg/_eigh.py) |
 | 3c' | `jlinalg_dsyevd_ext()` | C: vendor DSYEVD dispatch (O(n^2) workspace) | [blas_operations.c](../src/jamma/jlinalg/src/blas_operations.c) |
@@ -278,12 +279,12 @@ Pure-NumPy LMM implementation. Works on all platforms (Intel Mac, Windows, Linux
 | 4Nb | `LmmRunSpec` | One run's policy: config, execution plan, SNP restriction, HWE and INFO thresholds, PVE choice, labels, statistics block size; `snp_filters` builds its `SnpFilterSpec` | [runner_numpy.py:96](../src/jamma/lmm/runner_numpy.py#L96) |
 | 4Nb | `prepare_genotypes()` | Accepts SNP statistics from kinship or measures them over the analysed rows, narrowing BED reads to the SNP list. Filters them and binds the dataset's float64 chunk stream | [runner_numpy.py:159](../src/jamma/lmm/runner_numpy.py#L159) |
 | 4Nb | `SampleBasis` | Immutable mapping from analyzed rows to source-local rows | [genotype_source.py:25](../src/jamma/lmm/genotype_source.py#L25) |
-| 4Nb | `PreparedGenotypes` | Bound SNP selection, statistics, metadata, and chunk factory | [genotype_source.py:65](../src/jamma/lmm/genotype_source.py#L65) |
+| 4Nb | `PreparedGenotypes` | Bound SNP selection, statistics, metadata, and chunk factory | [genotype_source.py:75](../src/jamma/lmm/genotype_source.py#L75) |
 | 4Nb | `run_lmm_association_numpy()` | Public batch entry: plans, gates memory, then the shared body over `GenotypeDataset.from_matrix` | [runner_numpy.py:425](../src/jamma/lmm/runner_numpy.py#L425) |
-| 4Nb | `AnalysedPhenotype` | One phenotype and its covariates restricted to the analysed samples, with the valid mask | [prepare_common.py:135](../src/jamma/lmm/prepare_common.py#L135) |
-| 4Nb | `restrict_eigen_input()` | Restrict a kinship to the analysed samples, or check eigenpairs match them | [prepare_common.py:204](../src/jamma/lmm/prepare_common.py#L204) |
-| 4Nb | `RotatedBasis` | Eigenbasis and rotated covariates every phenotype in a group shares | [prepare_common.py:333](../src/jamma/lmm/prepare_common.py#L333) |
-| 4Nb | `fit_null()` | Rotate one phenotype, solve its null model, and estimate PVE into a `NullFit` | [prepare_common.py:488](../src/jamma/lmm/prepare_common.py#L488) |
+| 4Nb | `AnalysedPhenotype` | One phenotype and its covariates restricted to the analysed samples, with the valid mask | [prepare_common.py:140](../src/jamma/lmm/prepare_common.py#L140) |
+| 4Nb | `restrict_eigen_input()` | Restrict a kinship to the analysed samples, or check eigenpairs match them | [prepare_common.py:209](../src/jamma/lmm/prepare_common.py#L209) |
+| 4Nb | `RotatedBasis` | Eigenbasis and rotated covariates every phenotype in a group shares | [prepare_common.py:338](../src/jamma/lmm/prepare_common.py#L338) |
+| 4Nb | `fit_null()` | Rotate one phenotype, solve its null model, and estimate PVE into a `NullFit` | [prepare_common.py:494](../src/jamma/lmm/prepare_common.py#L494) |
 | 4Nb | `run_lmm_chunk_source_numpy_group()` | Shared NumPy chunk-loop orchestrator for batch, streaming, LOCO, and phenotype groups; rotates each chunk once for every phenotype | [chunk_runner_numpy.py:353](../src/jamma/lmm/chunk_runner_numpy.py#L353) |
 | 4Nb | `_ChunkEngine` | Chunk buffers, live thread split, and loop counters | [chunk_runner_numpy.py:253](../src/jamma/lmm/chunk_runner_numpy.py#L253) |
 | 4Nb | `rotate()`, `rotate_genotypes()` | `U.T @ X` and `G.T @ U` for eigenvectors held as one matrix or as two factors | [eigenvectors.py:56](../src/jamma/lmm/eigenvectors.py#L56) |
@@ -313,8 +314,8 @@ Pure-NumPy LMM implementation. Works on all platforms (Intel Mac, Windows, Linux
 | 4Nj | `run_lmm_loco()` | LOCO: per-chromosome kinship -> eigen -> LMM over a `GenotypeDataset` | [lmm/loco.py:65](../src/jamma/lmm/loco.py#L65) |
 | 4Nj | `plan_loco_run()` | Resolves the association plan and kinship shape of one LOCO run, for `run_lmm_loco()` and the pipeline | [lmm/loco.py](../src/jamma/lmm/loco.py) |
 | 4Nj | `run_loco()` | Filters per-chromosome statistics from kinship or the cached panel and sends global SNP indices to association | [lmm/loco.py:166](../src/jamma/lmm/loco.py#L166) |
-| 4Nj | `eigen_pairs_for()` | Resolves cache hits and checks disk space before kinship, orders reads and solves, and publishes new pairs | [lmm/loco_eigen.py:277](../src/jamma/lmm/loco_eigen.py#L277) |
-| 4Nj | `plan_loco_eigen_driver()` | Per-chromosome eigen driver against what the kinship stream leaves; factored only where it pays and fits | [lmm/loco_eigen.py:159](../src/jamma/lmm/loco_eigen.py#L159) |
+| 4Nj | `eigen_pairs_for()` | Resolves cache hits and checks disk space before kinship, orders reads and solves, and publishes new pairs | [lmm/loco_eigen.py:279](../src/jamma/lmm/loco_eigen.py#L279) |
+| 4Nj | `plan_loco_eigen_driver()` | Per-chromosome eigen driver against what the kinship stream leaves; factored only where it pays and fits | [lmm/loco_eigen.py:161](../src/jamma/lmm/loco_eigen.py#L161) |
 | 4Nj | `solve_eigen_pairs()` | Ordered eigenpairs with `workers` solves in flight under one consumer-thread BLAS scope | [lmm/loco_workers.py](../src/jamma/lmm/loco_workers.py) |
 | 4Nj | `plan_loco_workers()` | Worker cap, and the memory solving and associating add to the kinship stream | [lmm/loco_workers.py](../src/jamma/lmm/loco_workers.py) |
 

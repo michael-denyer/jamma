@@ -88,6 +88,10 @@ FORBIDDEN: tuple[tuple[str, str], ...] = (
         "Patches null-model preparation. Drive it with inputs.",
     ),
     ("jamma.lmm.eigen", "Patches eigendecomposition. Use synthetic data."),
+    (
+        "jamma.lmm.analysed_kinship",
+        "Patches kinship preparation. Pass a small kinship and a solver.",
+    ),
     ("jamma.kinship.stream", "Patches kinship computation. Use synthetic data."),
     ("jamma.kinship.loco", "Patches LOCO kinship computation. Use synthetic data."),
 )

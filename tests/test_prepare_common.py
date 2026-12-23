@@ -11,6 +11,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from jamma.lmm.analysed_kinship import AnalysedKinship
+from jamma.lmm.genotype_source import SampleBasis
 from jamma.lmm.prepare_common import (
     EigenPairs,
     KinshipMatrix,
@@ -43,8 +45,12 @@ def test_null_model_populated_regardless_of_caller_intent():
     phenotypes = rng.standard_normal(n_samples)
     W = np.ones((n_samples, 1))
 
+    everyone = SampleBasis(np.arange(n_samples), n_samples)
     eigenvalues, U = _eigendecompose_or_reuse(
-        KinshipMatrix(kinship), show_progress=False, label="test", check_memory=False
+        AnalysedKinship(kinship, everyone),
+        show_progress=False,
+        label="test",
+        check_memory=False,
     )
     basis = rotate_basis(eigenvalues, U, W)
 

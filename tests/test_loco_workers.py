@@ -24,6 +24,7 @@ from jamma.genotype.dataset import GenotypeDataset
 from jamma.io import read_fam_phenotypes
 from jamma.lmm import loco_workers
 from jamma.lmm.assoc_output import AssocResult
+from jamma.lmm.genotype_source import SampleBasis
 from jamma.lmm.loco import LocoConfig, run_lmm_loco
 from jamma.lmm.loco_eigen import _computed_eigen_pairs
 from jamma.lmm.loco_workers import plan_loco_workers, solve_eigen_pairs
@@ -115,15 +116,19 @@ def test_worker_plan_respects_memory_and_execution_caps(
     assert plan.consumer_gb >= association
 
 
-_ORDER_BY_CHR = {"1": 8, "2": 9, "3": 10}
+_CHROMOSOMES = ("1", "2", "3")
+_ORDER = 8
 
 
 def _synthetic_stream() -> Iterator[tuple[str, np.ndarray]]:
-    """One symmetric matrix per chromosome, each a distinct order."""
-    rng = np.random.default_rng(0)
-    for chr_name, n in _ORDER_BY_CHR.items():
-        A = rng.standard_normal((n, n))
-        yield chr_name, np.ascontiguousarray(A @ A.T / n)
+    """The identity times the chromosome number, which survives centring."""
+    for chr_name in _CHROMOSOMES:
+        yield chr_name, int(chr_name) * np.eye(_ORDER)
+
+
+def _chromosome(K: np.ndarray) -> str:
+    """Name the chromosome a solver was handed, from the centred trace."""
+    return str(round(np.trace(K) / (_ORDER - 1)))
 
 
 def _computed_pairs(*, workers: int, solve):
@@ -134,8 +139,8 @@ def _computed_pairs(*, workers: int, solve):
     )
     return _computed_eigen_pairs(
         _synthetic_stream(),
-        {c: np.arange(5) for c in _ORDER_BY_CHR},
-        subset_rows=None,
+        {c: np.arange(5) for c in _CHROMOSOMES},
+        basis=SampleBasis(np.arange(_ORDER), _ORDER),
         config=LmmConfig(check_memory=False, show_progress=False),
         loco=LocoConfig(),
         cache_write=None,
@@ -170,15 +175,15 @@ def test_computed_eigen_pairs_overlaps_workers_and_keeps_chromosome_order(monkey
     def solve(K: np.ndarray, **kwargs) -> tuple[np.ndarray, np.ndarray]:
         idents.append(threading.get_ident())
         barrier.wait(timeout=10)
-        n = len(K)
-        if n == 8:
+        chr_name = _chromosome(K)
+        if chr_name == "1":
             assert chr3_done.wait(10)
-        return np.full(n, float(n)), np.eye(n)
+        return np.full(_ORDER, float(chr_name)), np.eye(_ORDER)
 
     pairs = list(_computed_pairs(workers=3, solve=solve))
 
     assert [chr_name for chr_name, _, _ in pairs] == ["1", "2", "3"]
-    assert [len(eigenvalues) for _, eigenvalues, _ in pairs] == [8, 9, 10]
+    assert [eigenvalues[0] for _, eigenvalues, _ in pairs] == [1.0, 2.0, 3.0]
     assert len(set(idents)) == 3
     assert threading.get_ident() not in idents
 
@@ -188,10 +193,9 @@ def test_computed_eigen_pairs_propagates_worker_failure_and_shuts_down():
     """A failing solve surfaces in chromosome order and the pool is gone after."""
 
     def solve(K: np.ndarray, **kwargs) -> tuple[np.ndarray, np.ndarray]:
-        n = len(K)
-        if n == _ORDER_BY_CHR["2"]:
+        if _chromosome(K) == "2":
             raise RuntimeError("chromosome 2 failed")
-        return np.zeros(n), np.eye(n)
+        return np.zeros(_ORDER), np.eye(_ORDER)
 
     pairs = _computed_pairs(workers=3, solve=solve)
 
@@ -270,14 +274,13 @@ def test_close_skips_the_join_only_while_a_keyboard_interrupt_unwinds(interrupte
     finished = threading.Event()
 
     def solve(K: np.ndarray, **kwargs) -> tuple[np.ndarray, np.ndarray]:
-        n = len(K)
-        if n == _ORDER_BY_CHR["2"]:
+        if _chromosome(K) == "2":
             entered.set()
             try:
                 assert release.wait(5)
             finally:
                 finished.set()
-        return np.zeros(n), np.eye(n)
+        return np.zeros(_ORDER), np.eye(_ORDER)
 
     pairs = _computed_pairs(workers=2, solve=solve)
     try:

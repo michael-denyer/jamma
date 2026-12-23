@@ -4,9 +4,11 @@ import ctypes
 import shutil
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from jamma.lmm import accel
+from jamma.lmm.analysed_kinship import AnalysedKinship
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -79,6 +81,20 @@ def require_fixture(*paths: Path) -> None:
         "wrong rather than absent. Fix the paths; do not skip the test. "
         "See docs/TESTING.md §1.11."
     )
+
+
+def prepared_kinship(
+    analysed: AnalysedKinship, weights: np.ndarray | None = None
+) -> np.ndarray:
+    """The very matrix ``analysed`` hands its eigensolver."""
+    given: list[np.ndarray] = []
+
+    def solve(kinship: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        given.append(kinship)
+        return np.ones(len(kinship)), np.eye(len(kinship))
+
+    analysed.decompose(solve, weights)
+    return given[0]
 
 
 def install_lint_script(script: Path, scripts_dir: Path) -> Path:

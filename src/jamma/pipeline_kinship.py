@@ -9,10 +9,10 @@ the startup banner, it is reached only from ``jamma.cli``, and it returns a
 from __future__ import annotations
 
 import time
+from functools import partial
 from pathlib import Path
 from typing import Literal
 
-import numpy as np
 from loguru import logger
 
 from jamma.core import memory
@@ -24,7 +24,8 @@ from jamma.kinship import (
     write_loco_kinship_matrices,
 )
 from jamma.kinship.io import warn_if_loco_family_exceeds_disk
-from jamma.lmm.eigen import center_kinship, eigendecompose_kinship
+from jamma.lmm.analysed_kinship import AnalysedKinship
+from jamma.lmm.eigen import eigendecompose_kinship
 from jamma.lmm.eigen_io import write_eigen_files
 from jamma.pipeline_banner import log_dataset_banner
 from jamma.pipeline_config import KinshipResult, PipelineConfig
@@ -172,24 +173,24 @@ def compute_kinship(config: PipelineConfig, mode: Literal[1, 2]) -> KinshipResul
 
     eigen_paths: tuple[Path, Path] | None = None
     if config.write_eigen:
-        if filter_samples is not None:
-            if config.check_memory:
-                memory.require(
-                    K.nbytes / 1e9
-                    + memory.array_gb(len(filter_samples), len(filter_samples)),
-                    memory.available_ram_gb(),
-                    "analysed kinship submatrix",
-                    budget_gb=config.mem_budget,
-                )
-            K = K[np.ix_(filter_samples, filter_samples)]
-        center_kinship(K)
-        eigenvalues, eigenvectors = eigendecompose_kinship(
-            K,
-            check_memory=config.check_memory,
-            mem_budget=config.mem_budget,
-            show_progress=config.show_progress,
-        )
+        if filter_samples is not None and config.check_memory:
+            memory.require(
+                K.nbytes / 1e9
+                + memory.array_gb(len(filter_samples), len(filter_samples)),
+                memory.available_ram_gb(),
+                "analysed kinship submatrix",
+                budget_gb=config.mem_budget,
+            )
+        analysed = AnalysedKinship(K, samples.basis)
         del K
+        eigenvalues, eigenvectors = analysed.decompose(
+            partial(
+                eigendecompose_kinship,
+                check_memory=config.check_memory,
+                mem_budget=config.mem_budget,
+                show_progress=config.show_progress,
+            )
+        )
         d_path, u_path = write_eigen_files(
             eigenvalues,
             eigenvectors,

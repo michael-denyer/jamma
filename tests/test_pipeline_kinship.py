@@ -26,7 +26,7 @@ from jamma.pipeline_kinship import compute_kinship
 from jamma.pipeline_plan import ComputedKinship, KinshipSource
 from tests.builders import write_fam
 from tests.fixture_paths import FIXTURES, LOCO, MOUSE, SYNTHETIC
-from tests.support import require_fixture
+from tests.support import prepared_kinship, require_fixture
 
 
 def _load_kinship(
@@ -35,7 +35,7 @@ def _load_kinship(
     valid_indices: np.ndarray | None = None,
     weights: np.ndarray | None = None,
 ) -> np.ndarray:
-    """Load kinship the way run() does: shared source derivation, then load."""
+    """The matrix run() decomposes: shared source derivation, then load."""
     kinship_file = runner.config.kinship_file
     source: KinshipSource = (
         ComputedKinship(None) if kinship_file is None else ProvidedKinship(kinship_file)
@@ -47,13 +47,13 @@ def _load_kinship(
         saved=runner.config.save_kinship,
     )
     positions = np.arange(n_samples) if valid_indices is None else valid_indices
-    return runner._load_kinship_from_source(
+    analysed = runner._load_kinship_from_source(
         source,
         kinship,
         SampleBasis(positions, n_samples),
-        weights,
         runner.config.genotypes().open(),
     )
+    return prepared_kinship(analysed, weights)
 
 
 BFILE = SYNTHETIC.bfile

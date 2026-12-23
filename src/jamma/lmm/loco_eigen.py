@@ -15,6 +15,7 @@ import shutil
 from collections.abc import Callable, Generator, Iterable
 from contextlib import closing
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -35,9 +36,9 @@ from jamma.kinship.io import (
     warn_if_loco_family_exceeds_disk,
 )
 from jamma.kinship.loco import LocoKinshipStream, LocoRetainedSet, loco_retained_set
+from jamma.lmm.analysed_kinship import AnalysedKinship
 from jamma.lmm.association_plan import DEFAULT_STATS_CHUNK, ExecutableAssociationPlan
 from jamma.lmm.eigen import (
-    center_kinship,
     eigendecompose_kinship_in_scope,
     plan_eigen_driver_for_machine,
 )
@@ -53,6 +54,7 @@ from jamma.lmm.eigen_cache import (
 from jamma.lmm.eigen_io import EigenGeneration, read_eigen_files
 from jamma.lmm.eigen_plan import EigenDriverPlan
 from jamma.lmm.eigenvectors import Eigenvectors
+from jamma.lmm.genotype_source import SampleBasis
 from jamma.lmm.loco_config import LocoConfig, LocoRun
 from jamma.lmm.loco_workers import plan_loco_workers, solve_eigen_pairs
 from jamma.lmm.schema import LmmConfig
@@ -290,7 +292,8 @@ def eigen_pairs_for(
             gate of ``factored_rotation_pays``.
     """
     loco, config = run.loco, run.config
-    rows = run.analysed_rows
+    basis = run.basis
+    rows = basis.positions
 
     if loco.snps_indices is not None and not loco.write_eigen:
         requested = set(run.dataset.variants.chr[loco.snps_indices])
@@ -367,7 +370,7 @@ def eigen_pairs_for(
     pairs = _computed_eigen_pairs(
         stream,
         chromosomes,
-        subset_rows=None if retained.solves_in_buffer else rows,
+        basis=basis.within(execution.resolved_kinship.n_samples),
         config=config,
         loco=loco,
         cache_write=cache_write,
@@ -431,7 +434,7 @@ def _cached_source(
         run.execution.require(
             quote, available_gb=available, operation="cached LOCO association"
         )
-    rows = run.analysed_rows
+    rows = run.basis.positions
     logger.info(
         f"Found complete LOCO eigen cache in {loco.eigen_dir} "
         f"({len(cache)} chromosomes). Skipping eigendecomposition."
@@ -604,27 +607,11 @@ def _cached_eigen_pairs(
         del eigenvalues, U
 
 
-def _analysed_subset(
-    K_loco: np.ndarray, subset_rows: np.ndarray | None, *, copy: bool
-) -> np.ndarray:
-    """K_loco over the analysed samples, owned by the caller when ``copy`` is set.
-
-    ``subset_rows`` is None when the stream already accumulated over the
-    analysed samples. Its buffer is then returned as-is when the caller
-    consumes it before the next pull; ``copy`` makes an owned array of it
-    instead, for a worker that outlives that pull. The np.ix_ subset is a
-    fresh array either way.
-    """
-    if subset_rows is not None:
-        return K_loco[np.ix_(subset_rows, subset_rows)]
-    return K_loco.copy() if copy else K_loco
-
-
 def _computed_eigen_pairs(
     loco_iter: Iterable[tuple[str, np.ndarray]],
     chromosomes: dict[str, np.ndarray],
     *,
-    subset_rows: np.ndarray | None,
+    basis: SampleBasis,
     config: LmmConfig,
     loco: LocoConfig,
     cache_write: _EigenCacheWrite | None,
@@ -637,9 +624,9 @@ def _computed_eigen_pairs(
 ) -> EigenPairs:
     """Yield per-chromosome eigenpairs by eigendecomposing streamed LOCO kinship.
 
-    Each K_loco is optionally saved, subset to ``subset_rows`` unless the
-    streamer already accumulated over the analysed samples, and
-    eigendecomposed. Cache artifacts are written as the consumer advances.
+    Each K_loco is optionally saved, cut to the analysed samples on the thread
+    that pulls it, and decomposed on a worker. Cache artifacts are written as
+    the consumer advances.
 
     Concurrent workers receive owned copies of the stream's reusable buffer
     and pairs come out in chromosome order with at most ``workers`` solves in
@@ -665,22 +652,25 @@ def _computed_eigen_pairs(
 
     hits = cache or {}
 
-    def load_or_solve(
-        K: np.ndarray | CachedEigenPair,
-    ) -> tuple[np.ndarray, Eigenvectors]:
-        if isinstance(K, CachedEigenPair):
-            return K.read()
-        center_kinship(K)
-        return solve(
-            K,
-            check_memory=config.check_memory,
-            mem_budget=config.mem_budget,
-            eigen_plan=eigen_plan,
-            show_progress=show_progress and workers == 1,
-            n_threads=n_threads,
-        )
+    solve_planned = partial(
+        solve,
+        check_memory=config.check_memory,
+        mem_budget=config.mem_budget,
+        eigen_plan=eigen_plan,
+        show_progress=show_progress and workers == 1,
+        n_threads=n_threads,
+    )
 
-    def inputs() -> Generator[tuple[str, np.ndarray | CachedEigenPair], None, None]:
+    def load_or_solve(
+        source: AnalysedKinship | CachedEigenPair,
+    ) -> tuple[np.ndarray, Eigenvectors]:
+        if isinstance(source, CachedEigenPair):
+            return source.read()
+        return source.decompose(solve_planned)
+
+    def inputs() -> Generator[
+        tuple[str, AnalysedKinship | CachedEigenPair], None, None
+    ]:
         """Start kinship before leading hits so pass-one stats are ready.
 
         Cached reads occupy a worker slot just like a solve, bounding live
@@ -704,7 +694,7 @@ def _computed_eigen_pairs(
                 else:
                     if name != chr_name:
                         raise RuntimeError(f"Missing LOCO matrix for chromosome {name}")
-                    yield name, _analysed_subset(K_loco, subset_rows, copy=workers > 1)
+                    yield name, AnalysedKinship(K_loco, basis, copy=workers > 1)
                 if name == chr_name:
                     break
             del K_loco

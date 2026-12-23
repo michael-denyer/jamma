@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import time
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -34,17 +35,14 @@ from jamma.core.constants import Env
 from jamma.core.telemetry import BenchmarkRecord, append_benchmark_record
 from jamma.genotype.dataset import GenotypeDataset
 from jamma.io.snp_list import resolve_snp_list_file
-from jamma.io.weight import (
-    apply_individual_weights,
-    apply_weights_to_eigenvectors,
-    read_analysis_weights,
-)
+from jamma.io.weight import read_analysis_weights
 from jamma.kinship import (
     compute_kinship_streaming,
     read_kinship_matrix,
     write_kinship_matrix,
 )
 from jamma.kinship.stream import SnpStatsSink
+from jamma.lmm.analysed_kinship import AnalysedKinship
 from jamma.lmm.association_plan import (
     VALID_BACKENDS,
     BackendRequest,
@@ -52,7 +50,7 @@ from jamma.lmm.association_plan import (
     KinshipShape,
     plan_association,
 )
-from jamma.lmm.eigen import center_kinship, eigendecompose_kinship
+from jamma.lmm.eigen import eigendecompose_kinship
 from jamma.lmm.eigen_io import (
     managed_eigen_pair_exists,
     read_eigen_files,
@@ -242,19 +240,15 @@ class PipelineRunner:
         source: KinshipSource,
         kinship: KinshipShape,
         basis: SampleBasis,
-        weights: np.ndarray | None,
         dataset: GenotypeDataset,
         *,
         stats_sink: SnpStatsSink | None = None,
-    ) -> np.ndarray:
+    ) -> AnalysedKinship:
         """Load or compute the kinship matrix over the valid samples.
 
         A ``ProvidedKinship`` source loads from disk; ``ComputedKinship``
         streams from genotypes. ``resolve_analysis_plan`` derives the source
         from ``PipelineConfig.source()``.
-
-        If weights are provided, applies individual weights to K via
-        K[i,j] /= sqrt(w_i * w_j) after centering the analysed matrix.
 
         If save_kinship is True, writes the kinship matrix to the output
         directory before analysis centering and weighting. The saved matrix is always
@@ -267,12 +261,11 @@ class PipelineRunner:
             source: Where the kinship comes from, per the resolved plan.
             kinship: The matrix order the plan resolved, full or analysed.
             basis: The analysed samples within the PLINK sample order.
-            weights: Weights already selected into analyzed-sample order, or None.
             dataset: The genotypes a ``ComputedKinship`` source streams.
             stats_sink: Optional statistics retained for association.
 
         Returns:
-            Kinship matrix of shape (n_valid, n_valid) over ``basis``.
+            The kinship over the analysed samples of ``basis``.
         """
         n_samples = basis.source_row_count
         valid_indices = None if basis.is_all_samples else basis.positions
@@ -305,15 +298,7 @@ class PipelineRunner:
             )
             logger.info(f"Kinship matrix saved to {actual_path}")
 
-        if full and valid_indices is not None:
-            K = K[np.ix_(valid_indices, valid_indices)]
-        center_kinship(K)
-
-        if weights is not None:
-            logger.info(f"Applying individual weights from {self.config.weight_file}")
-            K = apply_individual_weights(K, weights)
-
-        return K
+        return AnalysedKinship(K, basis.within(kinship.n_samples))
 
     def run(self) -> PipelineResult:
         """Execute the full GWAS pipeline.
@@ -561,23 +546,27 @@ class PipelineRunner:
                 if self.config.weight_file is not None
                 else None
             )
-            K = self._load_kinship_from_source(
+            kinship = self._load_kinship_from_source(
                 source.source,
                 analysis.execution.resolved_kinship,
                 samples.basis,
-                weights,
                 dataset,
                 stats_sink=stats_sink,
             )
-            eigenvalues, eigenvectors = eigendecompose_kinship(
-                K,
-                check_memory=self.config.check_memory,
-                mem_budget=self.config.mem_budget,
-                eigen_plan=eigen_plan,
-                show_progress=self.config.show_progress,
-            )
             if weights is not None:
-                eigenvectors = apply_weights_to_eigenvectors(eigenvectors, weights)
+                logger.info(
+                    f"Applying individual weights from {self.config.weight_file}"
+                )
+            eigenvalues, eigenvectors = kinship.decompose(
+                partial(
+                    eigendecompose_kinship,
+                    check_memory=self.config.check_memory,
+                    mem_budget=self.config.mem_budget,
+                    eigen_plan=eigen_plan,
+                    show_progress=self.config.show_progress,
+                ),
+                weights,
+            )
             if source.write_eigen:
                 d_path, u_path = write_eigen_files(
                     eigenvalues,

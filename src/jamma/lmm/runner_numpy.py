@@ -49,8 +49,8 @@ from jamma.lmm.genotype_source import (
     bind_prepared_genotypes,
 )
 from jamma.lmm.prepare_common import (
+    AnalysedEigenInput,
     AnalysedPhenotype,
-    EigenInput,
     RotatedBasis,
     _build_covariate_matrix,
     _eigendecompose_or_reuse,
@@ -317,7 +317,7 @@ def run_single(
     dataset: GenotypeDataset,
     spec: LmmRunSpec,
     samples: AnalysedPhenotype,
-    eigen_input: EigenInput,
+    eigen_input: AnalysedEigenInput,
     destination: AssocDestination,
     *,
     stats: SnpStats | None = None,

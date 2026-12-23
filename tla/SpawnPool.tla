@@ -4,16 +4,20 @@ EXTENDS Naturals, Sequences, FiniteSets, TLC
 Source: src/jamma/io/_parallel_text.py::temp_dir_beside,
 src/jamma/io/_parallel_text.py::run_spawn_pool,
 src/jamma/io/matrix_reader.py::read_matrix_parallel and
-src/jamma/io/matrix_writer.py::write_matrix_parallel. Source read at 37a28545.
-Model library-owned ordered imap and process handles
-as atomic transitions, not library locks. Each worker borrows one disjoint
-memmap slice. Parent polling is a real timeout, not a fairness-free spurious
-wake. A fatal worker exit loses its result even if the library replaces it.
+src/jamma/io/matrix_writer.py::write_matrix_parallel. Source read at eeca6d79.
+Each task runs in its own process and sends its outcome through its own pipe.
+A worker here is one of the n_workers places for a process; an idle one has no
+process. Process start, pipe and kill are atomic transitions. Each worker
+borrows one disjoint memmap slice. Parent polling is a real timeout, not a
+fairness-free spurious wake. A fatal worker exit loses its result.
 Without the poll the parent waits for that result for ever, a liveness
 violation; SpawnPool.mutations lists it with the other bugs the properties
 detect.
-Assume finite parsing/formatting, reliable process termination/join, one
-parent, no task-pickling/IPC failure or further SIGINT during terminate/join.
+Stop needs no assumption that a worker obeys a signal or frees a lock: the
+parent sends SIGKILL, which no process can catch, and shares no lock with a
+worker. Two mutations restore the Pool shutdown that lacked each property.
+Assume finite parsing/formatting, one parent, no task-pickling/IPC failure or
+further SIGINT during kill/join.
 No handwritten mutex, allocation under lock, longjmp or condition variable.
 Normal close is after draining; caller interruption can abort from any wait.
 ***************************************************************************)

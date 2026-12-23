@@ -33,3 +33,19 @@ detects NoLeak
 - Join == /\ pc = "join"
 -         /\ \A w \in W : worker[w] = "closed"
 + Join == /\ pc = "join"
+
+# A SIGTERM that reached a new process before exec ran the parent's handler,
+# and Pool.terminate then joined the surviving worker for ever.
+mutation eeca6d79 running worker survives the stop signal
+detects Closed
+only items=1
+- Stop(w) == /\ stopped /\ worker[w] # "closed"
++ Stop(w) == /\ stopped /\ worker[w] \notin {"running", "closed"}
+
+# Pool.terminate waited for the queue lock of an idle worker that was killed.
+mutation eeca6d79 parent waits for a lock that a dead worker holds
+detects Closed
+only items=1
+- Terminate == /\ pc = "terminate" /\ stopped' = TRUE /\ pc' = "join"
++ Terminate == /\ pc = "terminate" /\ (\A w \in W : worker[w] # "dead")
++              /\ stopped' = TRUE /\ pc' = "join"

@@ -17,6 +17,7 @@ from jamma.kinship import (
 )
 from jamma.kinship.memory import estimate_kinship_memory
 from tests.bgen_files import one_hot_bgen_from_plink
+from tests.fakes.memory import use_fake_psutil
 from tests.fixture_paths import MOUSE
 from tests.support import require_fixture, requires_c
 
@@ -55,15 +56,16 @@ def test_standalone_gate_prices_actual_kinship_dimensions(
 
 
 @requires_c
-def test_gwas_budget_accounts_for_kinship_preprocessing(tmp_path):
+def test_gwas_budget_accounts_for_kinship_preprocessing(monkeypatch, tmp_path):
     from jamma import gwas
 
     require_fixture(MOUSE.bed, MOUSE.bim, MOUSE.fam)
+    use_fake_psutil(monkeypatch, available=64e9)
     with pytest.raises(MemoryError, match="budget"):
         gwas(
             MOUSE.bfile,
             backend="numpy",
-            mem_budget=0.25,
+            mem_budget=memory.budget_needed_gb(0.25),
             output_dir=tmp_path,
             show_progress=False,
             no_telemetry=True,

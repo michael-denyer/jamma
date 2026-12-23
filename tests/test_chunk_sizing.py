@@ -133,7 +133,8 @@ def test_chunk_budget_auto_scales_with_memory():
     assert chunk_budget_bytes(None, available_bytes=int(400e9)) == 40_000_000_000
     assert chunk_budget_bytes(None, available_bytes=int(10e9)) == 2_000_000_000
     assert chunk_budget_bytes(None, available_bytes=int(100e9)) == 15_000_000_000
-    assert chunk_budget_bytes(1.5, available_bytes=int(400e9)) == 1_500_000_000
+    budgeted = chunk_budget_bytes(1.65, available_bytes=int(400e9))
+    assert budgeted == pytest.approx(1_500_000_000)
 
     chunk_big = compute_chunk_size_numpy(
         n_samples=50_000,

@@ -8,6 +8,7 @@ the startup banner, it is reached only from ``jamma.cli``, and it returns a
 
 from __future__ import annotations
 
+import math
 import time
 from functools import partial
 from pathlib import Path
@@ -25,7 +26,7 @@ from jamma.kinship import (
 )
 from jamma.kinship.io import warn_if_loco_family_exceeds_disk
 from jamma.lmm.analysed_kinship import AnalysedKinship
-from jamma.lmm.eigen import eigendecompose_kinship
+from jamma.lmm.eigen import eigendecompose_kinship, plan_eigen_driver_for_machine
 from jamma.lmm.eigen_io import write_eigen_files
 from jamma.pipeline_banner import log_dataset_banner
 from jamma.pipeline_config import KinshipResult, PipelineConfig
@@ -34,6 +35,30 @@ from jamma.pipeline_samples import load_analysed_samples
 __all__ = ["compute_kinship"]
 
 
+def _require_eigen_budget(
+    n_samples: int, n_analysed: int, budget_gb: float | None
+) -> None:
+    """Refuse a budget that the ``-eigen`` step will exceed, before computing K.
+
+    Free RAM is left to that step's own gates, because it can change while the
+    kinship is computed and the budget cannot.
+    """
+    subset_gb = 0.0
+    if n_analysed != n_samples:
+        subset_gb = memory.array_gb(n_samples, n_samples)
+        subset_gb += memory.array_gb(n_analysed, n_analysed)
+    plan = plan_eigen_driver_for_machine(
+        n_analysed, math.inf, budget_gb=budget_gb, inplace_blocker=None
+    )
+    memory.require(
+        max(plan.required_gb, subset_gb),
+        math.inf,
+        f"eigendecomposition of {n_analysed:,}x{n_analysed:,} kinship matrix",
+        budget_gb=budget_gb,
+    )
+
+
+@memory.budget_includes_process()
 def compute_kinship(config: PipelineConfig, mode: Literal[1, 2]) -> KinshipResult:
     """Compute and write the kinship matrix (the ``-gk`` path).
 
@@ -142,6 +167,11 @@ def compute_kinship(config: PipelineConfig, mode: Literal[1, 2]) -> KinshipResul
             mode=mode,
             is_loco=True,
             kinship_s=kinship_s,
+        )
+
+    if config.write_eigen and config.check_memory:
+        _require_eigen_budget(
+            n_samples, samples.basis.analyzed_sample_count, config.mem_budget
         )
 
     logger.info(f"Filtering: MAF >= {config.maf}, missing rate <= {config.miss}")

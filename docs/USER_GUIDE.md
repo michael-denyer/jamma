@@ -297,7 +297,7 @@ jamma -lmm 1 -bfile data/my_study -k output/kinship.cXX.npy \
 - `-cat INT [INT ...]` — Covariate column indices to one-hot encode as categorical (1-based)
 - `-maf FLOAT` — MAF threshold (default: 0.01)
 - `-miss FLOAT` — Missing rate threshold (default: 0.05)
-- `--mem-budget GB` — Memory ceiling in GB (default: none; the preflight checks against available RAM)
+- `--mem-budget GB` — Memory ceiling in GB for the whole process (default: none; the preflight checks against available RAM). See [Pre-flight checks](#pre-flight-checks)
 - `--no-check-memory` — Disable pre-flight memory checks
 - `--legacy-text` — Write kinship and eigen files in GEMMA text format instead of binary `.npy`
 - `--backend auto|numpy|numpy-streaming` — Force compute backend (default: auto)
@@ -1052,14 +1052,23 @@ jamma -lmm 1 -bfile data/large_study -k kinship.cXX.txt --mem-budget 64
 If the estimate exceeds available memory, you'll get a clear error:
 
 ```text
-Error: Estimated memory (128.5GB) for numpy-streaming exceeds budget (64.0GB). Use --no-check-memory to override.
+Error: Estimated memory (128.50GB, +10.00GB margin, +0.07GB already held by this process) for numpy-streaming exceeds budget (64.0GB). Use --mem-budget 138.58 or more, or --no-check-memory to override.
 ```
+
+A budget must cover three figures: the estimate, a safety margin of 10% of the
+estimate (at most 10 GB), and what the process already held when the run started.
+The CLI starts at about 0.07 GB (macOS, 2026-12-23). A Python session that calls
+`gwas()` or `run_lmm_loco()` with data already loaded starts with that data counted.
+The error names a budget that is enough for the step it refused. `-gk -eigen` checks its two steps in turn
+before it starts, so it can name one budget for each. A LOCO run can also name two:
+a budget far below what it needs shrinks the genotype chunk, and a larger budget
+allows a larger chunk.
 
 ### Controlling Memory Behavior
 
 ```bash
 # Set explicit memory budget (GB)
-jamma -lmm 1 ... --mem-budget 128
+jamma -lmm 1 ... --mem-budget 140
 
 # Disable checks (use at your own risk)
 jamma -lmm 1 ... --no-check-memory
@@ -1092,7 +1101,8 @@ print(f"Sufficient: {fits(quote.total_peak_gb, available_ram_gb())}")
 
 JAMMA runs a pre-flight memory check before kinship and eigendecomposition. The
 check estimates peak memory (dominated by eigendecomposition: K + U + workspace)
-and applies a 10% safety margin, capped at 10 GB. When vendor DSYEVR
+and applies a 10% safety margin, capped at 10 GB, against free RAM and against
+`--mem-budget` alike. When vendor DSYEVR
 is available (via jlinalg BLAS dispatch), JAMMA automatically falls back from DSYEVD
 (faster, O(N^2) workspace) to DSYEVR (slower, O(N) workspace) when DSYEVD won't
 fit — this can increase the maximum sample count by ~40% for a given machine size.

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from jamma.core import memory
 from jamma.lmm.dispatch import DispatchPath
 
 # Allow large chunks — no int32 buffer constraint.
@@ -36,7 +37,7 @@ _MIN_CHUNK = 100
 
 
 def chunk_budget_bytes(mem_budget_gb: float | None, *, available_bytes: int) -> int:
-    """Per-chunk memory budget: the user's ceiling, else a share of free RAM.
+    """Per-chunk memory budget: what the user's ceiling leaves, else a share of RAM.
 
     The auto budget is 15% of available RAM, floored at 2 GB and capped at
     40 GB. Modern machines (128-512 GB) can afford larger working sets; the
@@ -48,7 +49,7 @@ def chunk_budget_bytes(mem_budget_gb: float | None, *, available_bytes: int) -> 
         available_bytes: Free RAM at planning time, read once by the caller.
     """
     if mem_budget_gb is not None:
-        return int(mem_budget_gb * 1e9)
+        return int(memory.budget_headroom_gb(mem_budget_gb) * 1e9)
     return max(_MIN_BUDGET, min(int(available_bytes * 0.15), _MAX_BUDGET))
 
 

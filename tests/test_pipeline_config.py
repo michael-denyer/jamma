@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from jamma.core import memory
 from jamma.genotype.dataset import GenotypeEncoding
 from jamma.lmm.association_plan import plan_association
 from jamma.lmm.schema import MIN_N_GRID
@@ -216,7 +217,8 @@ class TestCheckMemory:
         from jamma.pipeline_memory import memory_preflight
         from jamma.pipeline_plan import StandardAnalysisPlan, resolve_analysis_plan
 
-        config = PipelineConfig(bfile=BFILE, mem_budget=0.3, hwe_threshold=0.01)
+        budget_gb = memory.budget_needed_gb(0.3)
+        config = PipelineConfig(bfile=BFILE, mem_budget=budget_gb, hwe_threshold=0.01)
         execution = plan_association(
             1_000,
             10_000,

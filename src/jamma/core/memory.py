@@ -7,6 +7,11 @@ price against it, and the shape-only size (``array_gb``) the quote is
 built from.
 """
 
+import math
+from collections.abc import Generator
+from contextlib import contextmanager
+from contextvars import ContextVar
+
 import numpy as np
 import psutil
 
@@ -76,6 +81,40 @@ def fits(required_gb: float, available_gb: float) -> bool:
     return (required_gb + margin_gb(required_gb)) < available_gb
 
 
+_process_gb: ContextVar[float] = ContextVar("process_gb", default=0.0)
+
+
+@contextmanager
+def budget_includes_process() -> Generator[None]:
+    """Count what this process already holds against every budget checked inside.
+
+    The entry point of a whole run wraps itself in this, so ``--mem-budget``
+    bounds the process. Free RAM needs no such charge, because the system
+    already counts this process as used. The process is read once, on entry:
+    a later reading would include arrays that the estimates list. For the same
+    reason a function that is handed such an array does not use this.
+    """
+    token = _process_gb.set(psutil.Process().memory_info().rss / 1e9)
+    try:
+        yield
+    finally:
+        _process_gb.reset(token)
+
+
+def budget_needed_gb(required_gb: float) -> float:
+    """The smallest budget that admits a peak of *required_gb*.
+
+    The estimate, the margin free RAM is held to, and what the process held
+    when the run started.
+    """
+    return required_gb + margin_gb(required_gb) + _process_gb.get()
+
+
+def budget_headroom_gb(budget_gb: float) -> float:
+    """The largest requirement *budget_gb* admits, inverting ``budget_needed_gb``."""
+    return headroom_gb(budget_gb - _process_gb.get())
+
+
 def admits(
     required_gb: float,
     *,
@@ -86,9 +125,10 @@ def admits(
     """Whether a peak of *required_gb* passes both of the run's ceilings.
 
     The one admission predicate: every memory gate and every planner that
-    sizes against the machine asks it. ``budget_gb`` bounds the whole peak.
-    Free RAM need only cover what is not already resident, so
-    ``resident_gb`` is credited against the RAM check alone.
+    sizes against the machine asks it. ``budget_gb`` bounds the whole peak,
+    its margin, and what the process held before the run
+    (``budget_needed_gb``). Free RAM need only cover what is not already
+    resident, so ``resident_gb`` is credited against the RAM check alone.
 
     Args:
         required_gb: Estimated peak requirement.
@@ -96,7 +136,7 @@ def admits(
         budget_gb: User-set ceiling in GB, or None for no ceiling.
         resident_gb: Storage already resident and included in required_gb.
     """
-    within_budget = budget_gb is None or not required_gb > budget_gb
+    within_budget = budget_gb is None or not budget_needed_gb(required_gb) > budget_gb
     return within_budget and fits(max(0.0, required_gb - resident_gb), available_gb)
 
 
@@ -132,7 +172,8 @@ def require(
 
     Two independent ceilings, checked in order:
 
-    1. ``budget_gb``, a user-set ``--mem-budget`` ceiling, when given.
+    1. ``budget_gb``, a user-set ``--mem-budget`` ceiling, when given, via
+       ``budget_needed_gb``.
     2. ``available_gb``, what the machine reports free, via ``fits``.
 
     Args:
@@ -143,7 +184,8 @@ def require(
         resident_gb: Storage already resident and included in required_gb.
 
     Raises:
-        MemoryError: Naming which ceiling failed, and how to override.
+        MemoryError: Naming which ceiling failed, how to override, and for a
+            budget the smallest one that would do.
     """
     if admits(
         required_gb,
@@ -153,10 +195,14 @@ def require(
     ):
         return
 
-    if budget_gb is not None and required_gb > budget_gb:
+    needed_gb = budget_needed_gb(required_gb)
+    if budget_gb is not None and needed_gb > budget_gb:
+        enough_gb = (math.floor(needed_gb * 100) + 1) / 100
         message = (
-            f"Estimated memory ({required_gb:.1f}GB) for {operation} exceeds "
-            f"budget ({budget_gb}GB). Use --no-check-memory to override."
+            f"Estimated memory ({required_gb:.2f}GB, +{margin_gb(required_gb):.2f}GB "
+            f"margin, +{_process_gb.get():.2f}GB already held by this process) for "
+            f"{operation} exceeds budget ({budget_gb}GB). Use --mem-budget "
+            f"{enough_gb:.2f} or more, or --no-check-memory to override."
         )
     else:
         incremental_gb = max(0.0, required_gb - resident_gb)

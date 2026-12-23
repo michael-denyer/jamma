@@ -6,7 +6,6 @@ import numpy as np
 import pytest
 
 from jamma import pipeline
-from jamma.core import memory
 from jamma.genotype.dataset import GenotypeDataset, GenotypeEncoding
 from jamma.io import read_fam_phenotypes
 from jamma.lmm import loco
@@ -23,6 +22,7 @@ from jamma.pipeline_plan import (
     resolve_analysis_plan,
     resolve_loco_config,
 )
+from tests.fakes.memory import use_fake_psutil
 from tests.fixture_paths import LOCO
 from tests.support import require_fixture
 
@@ -206,7 +206,7 @@ def test_pipeline_and_direct_api_plan_one_loco_run(
 ) -> None:
     """The memory quote and the chunk width cannot depend on the entry point."""
     require_fixture(LOCO.bed, LOCO.bim, LOCO.fam)
-    monkeypatch.setattr(memory, "available_ram_gb", lambda: 64.0)
+    use_fake_psutil(monkeypatch, available=64e9, rss=5e5)
     planned: list[LocoRun] = []
 
     def record(run: LocoRun, _output_path: Path | None) -> LmmRunResult:

@@ -168,8 +168,8 @@ Two user-facing entry points: the `gwas()` API for programmatic use and the CLI 
 | ID | Component | Description | File:Line |
 |----|-----------|-------------|-----------|
 | 1a | `main()` | Click command — all flags (`-gk`, `-lmm`, `-bfile`, `-o`, `-outdir`) | [cli.py](../src/jamma/cli.py) |
-| 1a | `_run_gk()` | Kinship CLI shell (`-gk 1/2`); delegates compute/write to `compute_kinship()` | [cli.py:408](../src/jamma/cli.py#L408) |
-| 1a | `_run_lmm()` | LMM association (`-lmm 1/2/3/4`) | [cli.py:458](../src/jamma/cli.py#L458) |
+| 1a | `_run_gk()` | Kinship CLI shell (`-gk 1/2`); delegates compute/write to `compute_kinship()` | [cli.py:413](../src/jamma/cli.py#L413) |
+| 1a | `_run_lmm()` | LMM association (`-lmm 1/2/3/4`) | [cli.py:463](../src/jamma/cli.py#L463) |
 | 1b | `gwas()` | One-call GWAS pipeline (load -> kinship -> LMM -> results) | [gwas.py:38](../src/jamma/gwas.py#L38) |
 | 1c | `PipelineRunner` | `-lmm` orchestration (validate -> parse -> memory -> kinship -> LMM); passes `valid_indices` for early sample filtering when `save_kinship=False` | [pipeline.py](../src/jamma/pipeline.py) |
 | 1c | `resolve_analysis_plan()` | Converts the validated flat public config into the standard run's explicit eigen/kinship source | [pipeline_plan.py](../src/jamma/pipeline_plan.py) |
@@ -221,7 +221,7 @@ GEMMA algorithm reimplementation: kinship -> eigendecomp -> REML -> test statist
 |----|-----------|-------------|-----------|
 | 3a | `compute_kinship_streaming()` | -gk 1/-gk 2 from a `GenotypeDataset` in one read: `_stream_kinship` accumulates one dsyrk per chunk from `filtered_kinship_chunks`, then mirrors the lower triangle once | [stream.py:382](../src/jamma/kinship/stream.py#L382) |
 | 3a | `filtered_kinship_chunks()` | Standard kinship and the first LOCO pass filter each block on analysed rows and retain statistics before the kinship SNP restriction. Centering and standardization use all source samples before selecting output rows | [stream.py:191](../src/jamma/kinship/stream.py#L191) |
-| 3a | `compute_loco_kinship_streaming()` | Returns a consume-once `LocoKinshipStream`. Later BED passes use first-pass statistics to read only surviving SNPs for the current chromosomes within each original block | [loco.py:407](../src/jamma/kinship/loco.py#L407) |
+| 3a | `compute_loco_kinship_streaming()` | Returns a consume-once `LocoKinshipStream`. Later BED passes use first-pass statistics to read only surviving SNPs for the current chromosomes within each original block | [loco.py:408](../src/jamma/kinship/loco.py#L408) |
 | 3a | `accumulate_kinship()` | The lower-triangle rank-k update both kinship paths call once per chunk, on a matrix from `new_accumulator()`, which writes its pages first; `symmetrize_kinship()` mirrors it once after the last chunk | [accumulation.py](../src/jamma/kinship/accumulation.py) |
 | 3a | `compute_centered_kinship()` (in-memory oracle, no production caller) | K = (1/p) x Xc x Xc' in batches of 10k SNPs | [kinship.py:169](../tests/reference/kinship.py#L169) |
 | 3a | `_filter_snps()` (in-memory oracle, no production caller) | MAF, missing rate, monomorphism filters | [kinship.py:46](../tests/reference/kinship.py#L46) |
@@ -292,9 +292,9 @@ Pure-NumPy LMM implementation. Works on all platforms (Intel Mac, Windows, Linux
 | 4Nb | `make_kernel()` | The one dispatch match: builds each path's workspace and binds its call | [chunk_kernel.py:148](../src/jamma/lmm/chunk_kernel.py#L148) |
 | 4Nb | `_overlapped_chunks()` | Generator yielding each prepared chunk while the next rotates on the executor | [chunk_pipeline.py:103](../src/jamma/lmm/chunk_pipeline.py#L103) |
 | 4Nb | `_drive_pipeline()` | Computes every overlapped chunk under one BLAS limit and one progress iterator | [chunk_pipeline.py:145](../src/jamma/lmm/chunk_pipeline.py#L145) |
-| 4Nb | `compute_chunk_size_numpy()` | Chunk size from a per-chunk budget and the dispatch path's per-SNP bytes; pure | [chunk_sizing.py:79](../src/jamma/lmm/chunk_sizing.py#L79) |
-| 4Nb | `LmmChunkPlan.plan()` | Chunk size, chunk count, and pipelining decision; cuts a native run of at most 10,000 samples to 16 chunks when the budget alone would not pipeline and the BLAS is uncontrollable (Accelerate). Pure: `plan_association` reads RAM and BLAS controllability once and passes them in | [chunk_sizing.py:151](../src/jamma/lmm/chunk_sizing.py#L151) |
-| 4Nb | `LmmChunkPlan.narrow()` | Narrows a conservative plan to the filtered SNP count; width only decreases and pipelining only switches off | [chunk_sizing.py:248](../src/jamma/lmm/chunk_sizing.py#L248) |
+| 4Nb | `compute_chunk_size_numpy()` | Chunk size from a per-chunk budget and the dispatch path's per-SNP bytes; pure | [chunk_sizing.py:80](../src/jamma/lmm/chunk_sizing.py#L80) |
+| 4Nb | `LmmChunkPlan.plan()` | Chunk size, chunk count, and pipelining decision; cuts a native run of at most 10,000 samples to 16 chunks when the budget alone would not pipeline and the BLAS is uncontrollable (Accelerate). Pure: `plan_association` reads RAM and BLAS controllability once and passes them in | [chunk_sizing.py:152](../src/jamma/lmm/chunk_sizing.py#L152) |
+| 4Nb | `LmmChunkPlan.narrow()` | Narrows a conservative plan to the filtered SNP count; width only decreases and pipelining only switches off | [chunk_sizing.py:249](../src/jamma/lmm/chunk_sizing.py#L249) |
 | 4Nb | `available()` / `require()` | The one loader for `_lmm_accel`: import, ABI-validate, auto-recompile once, expose the module or raise | [accel.py](../src/jamma/lmm/accel.py) |
 | 4Nc | `_fused_kernel()` | Build the one C workspace for the run's `n_cvt` and `lmm_mode` and bind its compute | [chunk_kernel.py:173](../src/jamma/lmm/chunk_kernel.py#L173) |
 | 4Nc | `create_workspace_c()` | C extension: the per-run workspace, keyed by `lmm_mode`; `n_cvt` 1 builds the n_cvt=1 family, otherwise the general family | [_lmm_accel.c](../src/jamma/lmm/_lmm_accel.c) |
@@ -311,9 +311,9 @@ Pure-NumPy LMM implementation. Works on all platforms (Intel Mac, Windows, Linux
 | 4Nh | `ModeSpec` | Per-mode test set and column specification (single source of truth) | [lmm/schema.py:89](../src/jamma/lmm/schema.py#L89) |
 | 4Ni | `build_results()` | Table-driven result building from numpy arrays | [lmm/assoc_output.py:390](../src/jamma/lmm/assoc_output.py#L390) |
 | 4Ni | `_count_lambda_boundary_hits()` | Diagnostic: count SNPs at lambda bounds | [lmm/chunk_runner_numpy.py:51](../src/jamma/lmm/chunk_runner_numpy.py#L51) |
-| 4Nj | `run_lmm_loco()` | LOCO: per-chromosome kinship -> eigen -> LMM over a `GenotypeDataset` | [lmm/loco.py:65](../src/jamma/lmm/loco.py#L65) |
+| 4Nj | `run_lmm_loco()` | LOCO: per-chromosome kinship -> eigen -> LMM over a `GenotypeDataset` | [lmm/loco.py:67](../src/jamma/lmm/loco.py#L67) |
 | 4Nj | `plan_loco_run()` | Resolves the association plan and kinship shape of one LOCO run, for `run_lmm_loco()` and the pipeline | [lmm/loco.py](../src/jamma/lmm/loco.py) |
-| 4Nj | `run_loco()` | Filters per-chromosome statistics from kinship or the cached panel and sends global SNP indices to association | [lmm/loco.py:166](../src/jamma/lmm/loco.py#L166) |
+| 4Nj | `run_loco()` | Filters per-chromosome statistics from kinship or the cached panel and sends global SNP indices to association | [lmm/loco.py:168](../src/jamma/lmm/loco.py#L168) |
 | 4Nj | `eigen_pairs_for()` | Resolves cache hits and checks disk space before kinship, orders reads and solves, and publishes new pairs | [lmm/loco_eigen.py:279](../src/jamma/lmm/loco_eigen.py#L279) |
 | 4Nj | `plan_loco_eigen_driver()` | Per-chromosome eigen driver against what the kinship stream leaves; factored only where it pays and fits | [lmm/loco_eigen.py:161](../src/jamma/lmm/loco_eigen.py#L161) |
 | 4Nj | `solve_eigen_pairs()` | Ordered eigenpairs with `workers` solves in flight under one consumer-thread BLAS scope | [lmm/loco_workers.py](../src/jamma/lmm/loco_workers.py) |
@@ -329,8 +329,8 @@ Configuration, memory management, threading, and logging.
 |----|-----------|-------------|-----------|
 | 5c | `ExecutableAssociationPlan.price()` | The run's memory quote: kinship, eigen, statistics, and association phases and their peak | [association_plan.py:146](../src/jamma/lmm/association_plan.py#L146) |
 | 5c | `ExecutableAssociationPlan.require()` | Gates a `price()` quote against the plan's budget and resident credit; used by batch, streaming, cached LOCO, and the pipeline preflight | [association_plan.py:196](../src/jamma/lmm/association_plan.py#L196) |
-| 5c | `admits()` | The one admission predicate: budget on the whole peak, free RAM on the unresident part | [memory.py:79](../src/jamma/core/memory.py#L79) |
-| 5c | `require()` | The one memory raise site, built on `admits()`; callers read `available_ram_gb()` once | [memory.py:117](../src/jamma/core/memory.py#L117) |
+| 5c | `admits()` | The one admission predicate, margin included: budget on the whole peak and what the process held at the start, free RAM on the unresident part | [memory.py:118](../src/jamma/core/memory.py#L118) |
+| 5c | `require()` | The one memory raise site, built on `admits()`; callers read `available_ram_gb()` once | [memory.py:157](../src/jamma/core/memory.py#L157) |
 | 5c | `get_memory_snapshot()` | Current RSS, VMS, available | [memory_snapshot.py:27](../src/jamma/core/memory_snapshot.py#L27) |
 | 5d | `setup_logging()` | Loguru console + optional file | [logging.py:9](../src/jamma/utils/logging.py#L9) |
 | 5d | `write_gemma_log()` | GEMMA-compatible `.log.txt` | [gemma_log.py:13](../src/jamma/gemma_log.py#L13) |
@@ -584,7 +584,7 @@ Priority order: `JAMMA_BACKEND` env var -> `--backend` CLI flag -> auto (batch i
 | `gwas()` API | [gwas.py:38](../src/jamma/gwas.py#L38) |
 | PipelineRunner (`-lmm`) | [pipeline.py](../src/jamma/pipeline.py) |
 | Kinship computation (`-gk`) | [pipeline_kinship.py](../src/jamma/pipeline_kinship.py) |
-| CLI dispatch (`main`) | [cli.py:280](../src/jamma/cli.py#L280) |
+| CLI dispatch (`main`) | [cli.py:285](../src/jamma/cli.py#L285) |
 | Load genotypes | [GenotypeDataset](../src/jamma/genotype/dataset.py#L373) |
 | SNP list I/O | [io/snp_list.py](../src/jamma/io/snp_list.py) |
 | Eigen I/O | [lmm/eigen_io.py](../src/jamma/lmm/eigen_io.py) |

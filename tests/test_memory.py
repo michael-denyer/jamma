@@ -367,10 +367,10 @@ class TestFitsAndRequire:
         with pytest.raises(MemoryError, match="budget"):
             require(500.0, 1e9, "test", budget_gb=10.0)
 
-    def test_admits_budget_is_inclusive_on_the_whole_peak(self):
+    def test_admits_budget_is_inclusive_on_the_whole_peak_and_margin(self):
         """Resident credit never lowers the figure the budget bounds."""
-        assert admits(50.0, available_gb=1e9, budget_gb=50.0) is True
-        assert admits(50.0, available_gb=1e9, budget_gb=49.9, resident_gb=50.0) is False
+        assert admits(50.0, available_gb=1e9, budget_gb=55.0) is True
+        assert admits(50.0, available_gb=1e9, budget_gb=54.9, resident_gb=50.0) is False
 
     def test_admits_ignores_a_nan_budget_like_require_always_has(self):
         """compute_kinship_streaming and eigendecompose_kinship take a raw budget."""
@@ -391,7 +391,7 @@ class TestFitsAndRequire:
             (500.0, 505.0, None, 0.0),
             (500.0, 1e9, 10.0, 0.0),
             (100.0, 50.0, None, 60.0),
-            (100.0, 50.0, 100.0, 60.0),
+            (100.0, 50.0, 110.0, 60.0),
         ],
     )
     def test_require_raises_exactly_when_admits_refuses(

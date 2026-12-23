@@ -203,11 +203,12 @@ def plan_eigen_driver(
         budget_gb: User-set ceiling in GB, or None for no ceiling. Falls back to
             DSYEVR when the DSYEVD peak exceeds it, the same way an available-RAM
             shortfall does.
-        resident_gb: Input storage already counted in process RAM.
-        input_overhead_gb: Additional input storage held alongside the driver's
-            buffers. Admission includes it in the peak. The returned quote
-            describes the driver buffers so callers can also use a preflight
-            quote with the input actually received at runtime.
+        resident_gb: Storage in the peak that ``available_gb`` already leaves out.
+        input_overhead_gb: Storage held alongside the driver's buffers: input
+            the driver does not count, or the rest of a LOCO kinship stream.
+            Admission includes it in the peak. The returned quote describes the
+            driver buffers so callers can also use a preflight quote with the
+            input actually received at runtime.
         allow_factored: The caller rotates few enough columns that eigenvectors
             kept as two factors cost less than their product, writes no
             eigenpairs, and has vendor DSYRDB and DSTEDC.

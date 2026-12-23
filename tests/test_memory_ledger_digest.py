@@ -108,6 +108,12 @@ NumPy copies K before it solves, so a 4,000-sample run held five matrices
 against a quote of four. All 420 NumPy-driver rows moved ``required_gb``, each
 by ``n * n + 2 * n`` float64: the copy, and the eigenvalues NumPy holds twice.
 The other 4616 rows, every other driver's among them, are identical.
+
+``54773c2d``: a budget must cover the margin and what the process held when the
+run started, and the error names one that is enough. The 70 ``require`` rows
+refused on their budget moved, in the message alone. No row changed verdict,
+because no peak in the table lies within a margin below a budget. The other
+4966 rows, every row without a budget among them, are identical.
 """
 
 from __future__ import annotations
@@ -136,7 +142,7 @@ from jamma.lmm.workspace import WorkspaceSpec
 
 pytestmark = pytest.mark.tier0
 
-EXPECTED_DIGEST = "e0311fda6048faca4e9dfe90899793b017fd898c32d59728b202dd31bc3274ef"
+EXPECTED_DIGEST = "54773c2d109bb8d7fc2b96341d910e4b0ee890c504cbec3f63760b767844d578"
 EXPECTED_ROWS = 5036
 
 N_SAMPLES = (30, 1_410, 5_000, 10_001, 50_000, 200_000)

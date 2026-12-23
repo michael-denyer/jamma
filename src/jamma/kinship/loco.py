@@ -337,14 +337,15 @@ def plan_loco_passes(
     holds S_full, K_loco_buf, the disk buffer, and one S_chr per chromosome
     in the batch, with ``consumer_gb`` reserved for the eigen or association
     work that runs while the stream is live. The batch is the largest count
-    whose peak fits ``memory.headroom_gb(available_gb)``, capped by
-    ``budget_gb``, ``max_batch_chrs``, and ``n_chr_with_snps``, and never
+    whose peak fits ``memory.headroom_gb(available_gb)`` and
+    ``memory.budget_headroom_gb(budget_gb)``, capped by
+    ``max_batch_chrs`` and ``n_chr_with_snps``, and never
     below one chromosome; the caller gates that floor. A single-pass run is
     ``batch_size == n_chr_with_snps``, one batch covering every chromosome.
 
-    The margin is taken of the requirement via ``memory.headroom_gb``, the
-    same margin ``fits`` applies to the batch it produces, so the two agree
-    except at an exact tie, which the final ``fits`` check settles.
+    Both headrooms take the margin of the requirement, the same margin
+    ``memory.admits`` applies to the batch they produce, so the two agree
+    except at an exact tie, which the final ``admits`` check settles.
 
     Args:
         retained: The stream's live matrices and disk buffer.
@@ -353,7 +354,7 @@ def plan_loco_passes(
         n_chr_with_snps: Chromosomes that take an accumulator slot
             (``_batch_chromosomes``).
         available_gb: Free RAM in GB (the caller reads psutil once).
-        budget_gb: User ceiling in GB without the physical-RAM margin, or None.
+        budget_gb: User-set ceiling in GB, or None for no ceiling.
         max_batch_chrs: Cap on chromosomes per pass, or None.
 
     Returns:
@@ -362,7 +363,7 @@ def plan_loco_passes(
     fixed_gb = retained.while_consuming_gb - retained.matrix_gb + consumer_gb
     capacity_gb = memory.headroom_gb(available_gb)
     if budget_gb is not None:
-        capacity_gb = min(capacity_gb, budget_gb)
+        capacity_gb = min(capacity_gb, memory.budget_headroom_gb(budget_gb))
     batch_size = min(
         n_chr_with_snps, max(1, int((capacity_gb - fixed_gb) / retained.matrix_gb))
     )

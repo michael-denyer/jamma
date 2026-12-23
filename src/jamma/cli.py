@@ -235,7 +235,12 @@ def print_version(ctx: click.Context, param: click.Parameter, value: bool) -> No
     default=True,
     help="Enable/disable pre-flight memory check",
 )
-@click.option("--mem-budget", type=float, default=None, help="Hard memory budget in GB")
+@click.option(
+    "--mem-budget",
+    type=float,
+    default=None,
+    help="Hard memory budget in GB for the whole process",
+)
 @click.option(
     "--version",
     is_flag=True,

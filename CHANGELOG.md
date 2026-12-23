@@ -61,6 +61,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `--mem-budget` admitted runs that used more memory than the budget. It was
+  compared with the bare estimate, which counts the arrays a run allocates and
+  leaves out the interpreter, the libraries and allocator overhead. A 4,000-sample
+  LOCO run was admitted at 0.515 GB and peaked at 0.565 GB. A budget must now
+  cover the estimate, the same safety margin that free RAM is held to (10%, at
+  most 10 GB), and what the process held when the run started. The eigen driver,
+  LOCO workers, LOCO passes and genotype chunks are sized by the same rule.
+
+  **Some budgets that worked before are now too small.** The error names one that
+  is enough: `Use --mem-budget 0.64 or more`. Allow about 0.07 GB plus 10% on a
+  small run, and 10 GB on one estimated above 100 GB. In a Python session, the
+  data already loaded when `gwas()` or `run_lmm_loco()` starts counts against
+  `mem_budget`. Runs
+  without a budget are planned as before.
+- `-gk -eigen` refuses a budget that is too small for the eigendecomposition
+  before it computes the kinship. It used to compute and write the kinship first.
 - With one covariate, the C code for `-lmm 3` and `-lmm 4` computes equal
   `p_score` values, bit for bit, from the same rotated inputs. It summed the
   same products in two orders, so about half the values differed in their last

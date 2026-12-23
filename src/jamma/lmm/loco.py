@@ -30,6 +30,7 @@ from pathlib import Path
 import numpy as np
 from loguru import logger
 
+from jamma.core import memory
 from jamma.genotype.dataset import GenotypeDataset
 from jamma.genotype.snp_filter import validate_snp_indices
 from jamma.genotype.snp_stats import SnpStats
@@ -62,6 +63,7 @@ __all__ = [
 ]
 
 
+@memory.budget_includes_process()
 def run_lmm_loco(
     dataset: GenotypeDataset,
     phenotypes: np.ndarray,

@@ -16,6 +16,7 @@ import numpy as np
 import pytest
 
 from jamma import jlinalg
+from jamma.core import memory
 from jamma.genotype.dataset import GenotypeDataset
 from jamma.io import read_fam_phenotypes
 from jamma.jlinalg import HAS_C_EXTENSION, blas_has_eigh_factored
@@ -34,6 +35,7 @@ from jamma.lmm.schema import LmmConfig
 from jamma.validation.compare import compare_assoc_results, load_gemma_assoc
 from jamma.validation.tolerances import ToleranceConfig
 from tests.fakes.jlinalg import FakeJlinalg, use_fake_jlinalg
+from tests.fakes.memory import use_fake_psutil
 from tests.fixture_paths import LOCO
 from tests.math_validation import dense_oracle
 from tests.math_validation.reference import write_plink
@@ -284,6 +286,7 @@ class TestRouteChoice:
         At 96 samples the stream's chunk buffers outweigh eigenvectors held in
         its own buffer, and no budget would separate the two routes.
         """
+        use_fake_psutil(monkeypatch, available=64e9)
         directory, _, phenotype, _ = few_snps
         phenotype = phenotype.copy()
         phenotype[:6] = np.nan
@@ -308,7 +311,9 @@ class TestRouteChoice:
         factors_gb = peak_gb(EigenDriver.DSYRDB_FACTORED)
         matrix_gb = peak_gb(EigenDriver.DSYEVD_INPLACE)
         assert matrix_gb < factors_gb
-        budget = factors_gb if factored else (matrix_gb + factors_gb) / 2
+        budget = memory.budget_needed_gb(
+            factors_gb if factored else (matrix_gb + factors_gb) / 2
+        )
         use_fake_jlinalg(
             monkeypatch, _factors_only() if factored else _matrix_only(has_factored=1)
         )

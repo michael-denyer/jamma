@@ -19,6 +19,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from jamma.core import memory
 from jamma.genotype.dataset import GenotypeDataset
 from jamma.genotype.variants import SnpMeta
 from jamma.kinship import (
@@ -151,7 +152,7 @@ def test_updates_ignore_what_sits_above_the_diagonal():
 def test_loco_budget_includes_the_deferred_mirror():
     """A later LOCO pass mirrors with all three matrices still live."""
     n_samples = 1023
-    budget_gb = (3 * n_samples**2 * 8 + 1_000_000) / 1e9
+    budget_gb = memory.budget_needed_gb((3 * n_samples**2 * 8 + 1_000_000) / 1e9)
 
     with pytest.raises(MemoryError, match="LOCO working set"):
         compute_loco_kinship_streaming(

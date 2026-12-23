@@ -166,10 +166,8 @@ def plan_loco_eigen_driver(
 ) -> EigenDriverPlan:
     """Plan the per-chromosome eigen driver against what the kinship stream leaves.
 
-    Part of the stream stays live while each chromosome decomposes, so the
-    driver is chosen against the headroom and budget left after that part. A
-    negative remainder needs no clamp: the planner's own fit checks already
-    read it as "does not fit".
+    Part of the stream stays live while each chromosome decomposes. Free RAM is
+    what that part leaves (below zero nothing fits). The budget bounds them both.
 
     ``allow_factored`` asks for eigenvectors kept as two factors. The plan is
     factored only where the machine has the vendor routines and association
@@ -184,8 +182,10 @@ def plan_loco_eigen_driver(
         return plan_eigen_driver_for_machine(
             execution.n_samples,
             available_gb - beside_gb,
-            budget_gb=None if budget_gb is None else budget_gb - beside_gb,
+            budget_gb=budget_gb,
             inplace_blocker=None,
+            resident_gb=beside_gb,
+            input_overhead_gb=beside_gb,
             allow_factored=factored,
         )
 

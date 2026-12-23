@@ -5,6 +5,7 @@ from __future__ import annotations
 import multiprocessing as mp
 import os
 import signal
+import sys
 import threading
 import time
 import uuid
@@ -90,16 +91,8 @@ def _sleep_until_orphaned() -> None:
         time.sleep(0.05)
 
 
-def _exit_now(code: int) -> None:
-    os._exit(code)
-
-
 def _exit_with_pipes_shared(_argument: _ForksWhenPickled) -> None:
     os._exit(7)
-
-
-def _raise_system_exit(code: int) -> None:
-    raise SystemExit(code)
 
 
 def _ignore_sigterm(directory: Path) -> None:
@@ -156,9 +149,9 @@ class _ForksWhenPickled:
 @pytest.mark.parametrize(
     ("task", "exitcode"),
     [
-        ((_exit_now, 0), 0),
-        ((_exit_now, 7), 7),
-        ((_raise_system_exit, 7), 7),
+        ((os._exit, 0), 0),
+        ((os._exit, 7), 7),
+        ((sys.exit, 7), 7),
     ],
     ids=["exit-0", "exit-7", "system-exit"],
 )

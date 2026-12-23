@@ -329,8 +329,8 @@ Configuration, memory management, threading, and logging.
 |----|-----------|-------------|-----------|
 | 5c | `ExecutableAssociationPlan.price()` | The run's memory quote: kinship, eigen, statistics, and association phases and their peak | [association_plan.py:148](../src/jamma/lmm/association_plan.py#L148) |
 | 5c | `ExecutableAssociationPlan.require()` | Gates a `price()` quote against the plan's budget and resident credit; used by batch, streaming, cached LOCO, and the pipeline preflight | [association_plan.py:198](../src/jamma/lmm/association_plan.py#L198) |
-| 5c | `admits()` | The one admission predicate, margin included: budget on the whole peak and what the process held at the start, free RAM on the unresident part | [memory.py:126](../src/jamma/core/memory.py#L126) |
-| 5c | `require()` | The one memory raise site, built on `admits()`; callers read `available_ram_gb()` once | [memory.py:165](../src/jamma/core/memory.py#L165) |
+| 5c | `admits()` | The one admission predicate, margin included: budget on the whole peak and what the process held at the start, free RAM on the unresident part | [memory.py:147](../src/jamma/core/memory.py#L147) |
+| 5c | `require()` | The one memory raise site, built on `admits()`; callers read `available_ram_gb()` once | [memory.py:186](../src/jamma/core/memory.py#L186) |
 | 5c | `get_memory_snapshot()` | Current RSS, VMS, available | [memory_snapshot.py:27](../src/jamma/core/memory_snapshot.py#L27) |
 | 5d | `setup_logging()` | Loguru console + optional file | [logging.py:9](../src/jamma/utils/logging.py#L9) |
 | 5d | `write_gemma_log()` | GEMMA-compatible `.log.txt` | [gemma_log.py:13](../src/jamma/gemma_log.py#L13) |

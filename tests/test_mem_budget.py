@@ -57,6 +57,13 @@ finally:
 """
 
 
+KEEP_NO_FREED_MEMORY = {
+    "MallocLargeCache": "0",
+    "MALLOC_MMAP_THRESHOLD_": "131072",
+    "MKL_DISABLE_FAST_MM": "1",
+}
+
+
 @dataclass
 class CliRun:
     admitted: bool
@@ -67,15 +74,15 @@ class CliRun:
 def _cli(outdir: Path, budget_gb: float, *args: str | Path) -> CliRun:
     """Run the CLI in a fresh process and read the most memory it held.
 
-    The macOS allocator keeps large freed blocks, which this turns off so that
-    the peak is what the run asked for.
+    The macOS allocator, glibc and MKL each keep memory that a run has freed.
+    The settings turn that off, so that the peak is what the run asked for.
     """
     command = [*args, "-outdir", outdir, "--mem-budget", budget_gb]
     done = subprocess.run(
         [sys.executable, "-c", _CHILD, *map(str, command)],
         capture_output=True,
         text=True,
-        env={**os.environ, "MallocLargeCache": "0", "JAMMA_NO_TELEMETRY": "1"},
+        env={**os.environ, **KEEP_NO_FREED_MEMORY, "JAMMA_NO_TELEMETRY": "1"},
         timeout=100,
     )
     output = done.stdout + done.stderr
@@ -274,6 +281,23 @@ def test_the_process_is_read_once_on_entry(monkeypatch):
     with memory.budget_includes_process():
         use_fake_psutil(monkeypatch, available=1e12, rss=50e9)
         assert memory.budget_needed_gb(1.0) == pytest.approx(1.2)
+    assert memory.budget_needed_gb(1.0) == pytest.approx(1.1)
+
+
+def test_the_blas_is_charged_for_what_it_loads_on_first_use(monkeypatch):
+    """MKL loads its kernels and threads on its first call, after the run starts.
+
+    One reading is for the start, and two are for the solve that makes the BLAS
+    load. A run with no budget, or a second check, would run out of readings.
+    """
+    use_fake_psutil(monkeypatch, available=1e12)
+    monkeypatch.setattr(memory, "_blas_gb", None)
+    readings = (FakeMemoryInfo(rss=gb * 1e9, vms=0.0) for gb in (0.1, 0.1, 0.115))
+    monkeypatch.setattr(psutil, "Process", lambda: FakeProcess(next(readings)))
+    with memory.budget_includes_process():
+        assert memory.admits(1.0, available_gb=1e9)
+        assert memory.budget_needed_gb(1.0) == pytest.approx(1.215)
+        assert memory.budget_headroom_gb(1.215) == pytest.approx(1.0)
     assert memory.budget_needed_gb(1.0) == pytest.approx(1.1)
 
 

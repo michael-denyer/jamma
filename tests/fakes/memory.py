@@ -59,6 +59,7 @@ def use_fake_psutil(
     Each call stands for a new process, which no run has started in yet.
     """
     monkeypatch.setattr("jamma.core.memory._lowest_start_gb", math.inf)
+    monkeypatch.setattr("jamma.core.memory._blas_gb", 0.0)
     memory = FakeVirtualMemory(
         available=available, total=available if total is None else total
     )

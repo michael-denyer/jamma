@@ -83,6 +83,7 @@ def fits(required_gb: float, available_gb: float) -> bool:
 
 _process_gb: ContextVar[float] = ContextVar("process_gb", default=0.0)
 _lowest_start_gb = math.inf
+_blas_gb: float | None = None
 
 
 @contextmanager
@@ -109,18 +110,38 @@ def budget_includes_process() -> Generator[None]:
         _process_gb.reset(token)
 
 
+def _process_share_gb() -> float:
+    """What a budget is charged for the process: its start, and its BLAS.
+
+    A BLAS library loads its kernels, starts its threads and makes its buffers
+    when it is first used, which is after the start was read. The first check
+    against a budget makes it do so with one small solve, and measures that.
+    Zero outside ``budget_includes_process``.
+    """
+    global _blas_gb
+    start_gb = _process_gb.get()
+    if not start_gb:
+        return 0.0
+    if _blas_gb is None:
+        before = psutil.Process().memory_info().rss
+        triangle = np.tri(300)
+        np.linalg.eigh(triangle @ triangle.T)
+        _blas_gb = max(0, psutil.Process().memory_info().rss - before) / 1e9
+    return start_gb + _blas_gb
+
+
 def budget_needed_gb(required_gb: float) -> float:
     """The smallest budget that admits a peak of *required_gb*.
 
     The estimate, the margin free RAM is held to, and what the process held
-    when the run started.
+    when the run started, with what its BLAS library then loads.
     """
-    return required_gb + margin_gb(required_gb) + _process_gb.get()
+    return required_gb + margin_gb(required_gb) + _process_share_gb()
 
 
 def budget_headroom_gb(budget_gb: float) -> float:
     """The largest requirement *budget_gb* admits, inverting ``budget_needed_gb``."""
-    return headroom_gb(budget_gb - _process_gb.get())
+    return headroom_gb(budget_gb - _process_share_gb())
 
 
 def admits(
@@ -204,10 +225,9 @@ def require(
     ):
         return
 
-    needed_gb = budget_needed_gb(required_gb)
-    if budget_gb is not None and needed_gb > budget_gb:
-        process_gb = _process_gb.get()
-        enough_gb = needed_gb + margin_gb(process_gb)
+    if budget_gb is not None and budget_needed_gb(required_gb) > budget_gb:
+        process_gb = _process_share_gb()
+        enough_gb = budget_needed_gb(required_gb) + margin_gb(process_gb)
         enough_gb = (math.floor(enough_gb * 100) + 1) / 100
         message = (
             f"Estimated memory ({required_gb:.2f}GB, +{margin_gb(required_gb):.2f}GB "

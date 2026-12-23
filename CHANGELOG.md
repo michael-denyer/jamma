@@ -73,13 +73,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   leaves out the interpreter, the libraries and allocator overhead. A 4,000-sample
   LOCO run was admitted at 0.515 GB and peaked at 0.565 GB. A budget must now
   cover the estimate, the same safety margin that free RAM is held to (10%, at
-  most 10 GB), and what the process held when the run started. The eigen driver,
-  LOCO workers, LOCO passes and genotype chunks are sized by the same rule. A LOCO
+  most 10 GB), and what the process held when the run started, with what the BLAS
+  library loads on its first use. The eigen driver, LOCO workers, LOCO passes and genotype chunks are sized by the same rule. A LOCO
   run also narrows its genotype chunk to what the kinship leaves of the budget. It
   used to be refused at budgets that a narrower chunk fits.
 
   **Some budgets that worked before are now too small.** The error names one that
-  is enough for the step it refused. Allow about 0.07 GB plus 10% on a small run,
+  is enough for the step it refused. Allow about 0.12 GB plus 10% on a small run,
   and 10 GB on one estimated above 100 GB. In a Python session, `mem_budget` also
   counts data that is already loaded at the first call to `gwas()` or
   `run_lmm_loco()`.

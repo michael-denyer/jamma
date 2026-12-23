@@ -11,7 +11,6 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from jamma.lmm.analysed_kinship import AnalysedKinship
 from jamma.lmm.genotype_source import SampleBasis
 from jamma.lmm.prepare_common import (
     EigenPairs,
@@ -47,7 +46,8 @@ def test_null_model_populated_regardless_of_caller_intent():
 
     everyone = SampleBasis(np.arange(n_samples), n_samples)
     eigenvalues, U = _eigendecompose_or_reuse(
-        AnalysedKinship(kinship, everyone),
+        KinshipMatrix(kinship),
+        everyone,
         show_progress=False,
         label="test",
         check_memory=False,
@@ -146,6 +146,7 @@ def test_eigendecompose_or_reuse_passthrough():
 
     result_evals, result_evecs = _eigendecompose_or_reuse(
         EigenPairs(eigenvalues, eigenvectors),
+        SampleBasis(np.arange(3), 3),
         show_progress=False,
         label="test",
     )
@@ -354,6 +355,13 @@ def test_read_only_kinship_rejected_at_the_boundary():
 
     with pytest.raises(ValueError, match="kinship must be writeable"):
         parse_eigen_input(kinship, None, None)
+
+
+@pytest.mark.parametrize("dtype", [np.int64, bool, complex])
+def test_kinship_that_cannot_be_centred_in_place_is_rejected(dtype):
+    """Centring would fail after the analysed samples were cut in place."""
+    with pytest.raises(ValueError, match="kinship must be a floating-point matrix"):
+        parse_eigen_input(np.eye(4, dtype=dtype), None, None)
 
 
 def test_read_only_kinship_rejected_by_the_public_runner():

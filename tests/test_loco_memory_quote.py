@@ -22,7 +22,6 @@ import jamma.kinship.loco as kinship_loco
 from jamma.core import memory
 from jamma.core.memory import array_gb
 from jamma.genotype.dataset import GenotypeDataset, GenotypeEncoding
-from jamma.jlinalg._eigh import EighStatus
 from jamma.kinship.loco import plan_loco_passes
 from jamma.lmm import association_plan, loco_eigen
 from jamma.lmm.association_plan import KinshipShape, plan_association
@@ -32,7 +31,7 @@ from jamma.lmm.loco_config import LocoConfig
 from jamma.lmm.loco_eigen import loco_retained_set_for, plan_loco_eigen_driver
 from jamma.lmm.loco_workers import plan_loco_workers
 from jamma.lmm.schema import LmmConfig
-from tests.fakes.jlinalg import FakeJlinalg, use_fake_jlinalg
+from tests.fakes.jlinalg import MeteredJlinalg, use_fake_jlinalg
 from tests.math_validation.reference import write_plink
 from tests.support import requires_c
 
@@ -43,44 +42,6 @@ SNPS_PER_CHROMOSOME = 8
 CHROMOSOMES = 4
 MATRIX = N * N * 8
 SLACK = 1_000_000
-
-
-class MeteredJlinalg(FakeJlinalg):
-    """Hold the matrices each driver holds, where ``tracemalloc`` sees them.
-
-    The eigenvectors are the identity, because these tests read memory and not
-    results. ``np.linalg.eigh`` holds four matrices beside its input: the
-    vectors, its own copy of the input, and two of DSYEVD workspace.
-    """
-
-    def eigh(
-        self, K: np.ndarray, inplace: bool = False, driver: str = "auto"
-    ) -> tuple[np.ndarray, np.ndarray, EighStatus]:
-        n = len(K)
-        values = np.linspace(0.1, 2.0, n)
-        if driver == "dsyevr":
-            return values, np.eye(n), EighStatus(driver_used="dsyevr")
-        if not inplace:
-            workspace = np.empty((3, n, n))
-            vectors = np.eye(n)
-            del workspace
-            return values, vectors, EighStatus(driver_used="none")
-        workspace = np.empty((2, n, n))
-        K[:] = 0.0
-        np.fill_diagonal(K, 1.0)
-        del workspace
-        return values, K, EighStatus(driver_used="dsyevd")
-
-    def eigh_factored(
-        self, K: np.ndarray, *, band_width: int = 256
-    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        del band_width
-        n = len(K)
-        second = np.eye(n)
-        workspace = np.empty((n, n))
-        K[:] = second
-        del workspace
-        return np.linspace(0.1, 2.0, n), K, second
 
 
 def _write_dataset(

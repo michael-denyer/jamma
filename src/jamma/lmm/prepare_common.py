@@ -17,8 +17,8 @@ from loguru import logger
 from jamma.core.constants import PHENOTYPE_MISSING
 from jamma.core.memory_snapshot import log_memory_snapshot
 from jamma.core.threading import blas_threads, get_blas_thread_count
-from jamma.lmm.analysed_kinship import AnalysedKinship
-from jamma.lmm.eigen import eigendecompose_kinship
+from jamma.lmm.analysed_kinship import AnalysedKinship, lay_out_for_cut
+from jamma.lmm.eigen import admit_solve, eigendecompose_kinship, storage_gb
 from jamma.lmm.eigenvectors import Eigenvectors, rotate
 from jamma.lmm.genotype_source import SampleBasis
 from jamma.lmm.likelihood import (
@@ -93,6 +93,11 @@ class KinshipMatrix:
     value: np.ndarray
 
     def __post_init__(self) -> None:
+        if not np.issubdtype(self.value.dtype, np.floating):
+            raise ValueError(
+                "kinship must be a floating-point matrix, because it is centred "
+                f"in place; got dtype {self.value.dtype}"
+            )
         if not self.value.flags.writeable:
             raise ValueError(
                 "kinship must be writeable: it is consumed in place (centred, "
@@ -110,8 +115,6 @@ class EigenPairs:
 
 
 EigenInput = KinshipMatrix | EigenPairs
-
-AnalysedEigenInput = AnalysedKinship | EigenPairs
 
 
 def parse_eigen_input(
@@ -206,10 +209,8 @@ class AnalysedPhenotype:
         return self.covariates.shape[1] if self.covariates is not None else 1
 
 
-def restrict_eigen_input(
-    eigen_input: EigenInput, valid_mask: np.ndarray
-) -> AnalysedEigenInput:
-    """Restrict a kinship to the analysed samples, or check eigenpairs fit them.
+def check_eigen_input(eigen_input: EigenInput, valid_mask: np.ndarray) -> EigenInput:
+    """Return the eigen input once its shape fits the samples.
 
     Args:
         eigen_input: Kinship over every input sample, or eigenpairs that the
@@ -217,8 +218,8 @@ def restrict_eigen_input(
         valid_mask: Boolean analysed-sample mask over the input rows.
 
     Raises:
-        ValueError: If eigenpair dimensions do not match the analysed sample
-            count.
+        ValueError: If a kinship does not cover every input row, or eigenpairs
+            do not match the analysed sample count.
     """
     if isinstance(eigen_input, KinshipMatrix):
         n_in = len(valid_mask)
@@ -227,7 +228,7 @@ def restrict_eigen_input(
                 f"kinship shape {eigen_input.value.shape} does not match "
                 f"({n_in}, {n_in})"
             )
-        return AnalysedKinship(eigen_input.value, SampleBasis.from_mask(valid_mask))
+        return eigen_input
 
     n_samples = int(np.count_nonzero(valid_mask))
     hint = (
@@ -371,22 +372,30 @@ def rotate_basis(
 
 
 def _eigendecompose_or_reuse(
-    eigen_input: AnalysedEigenInput,
+    eigen_input: EigenInput,
+    samples: SampleBasis,
     show_progress: bool,
     label: str,
     *,
     check_memory: bool = True,
     mem_budget: float | None = None,
+    held_gb: float = 0.0,
 ) -> tuple[np.ndarray, Eigenvectors]:
     """Return eigendecomposition, computing it if not provided.
 
+    The memory check comes before the cut, so a refused run leaves the
+    caller's kinship as it was and a retry can use it.
+
     Args:
-        eigen_input: Analysed kinship or complete pre-computed eigenpairs.
+        eigen_input: Kinship over every input row, consumed, or complete
+            pre-computed eigenpairs over the analysed samples.
+        samples: The analysed samples.
         show_progress: Whether to log memory usage and draw the progress bar.
         label: Label for memory logging (e.g. "lmm", "lmm_streaming").
         check_memory: If True (default), check available memory before
             eigendecomposition.
         mem_budget: Optional user-set memory ceiling in GB.
+        held_gb: Resident memory the caller keeps beside the solve.
 
     Returns:
         Tuple of (eigenvalues, eigenvectors).
@@ -398,11 +407,21 @@ def _eigendecompose_or_reuse(
 
     if show_progress:
         log_memory_snapshot(f"{label}:before_eigendecomp")
-    eigenvalues_np, U = eigen_input.decompose(
+    kinship = lay_out_for_cut(eigen_input.value, samples)
+    if not np.may_share_memory(kinship, eigen_input.value):
+        held_gb += storage_gb(eigen_input.value)[1]
+    plan = admit_solve(
+        kinship,
+        samples.analyzed_sample_count,
+        check_memory=check_memory,
+        mem_budget=mem_budget,
+        held_gb=held_gb,
+    )
+    eigenvalues_np, U = AnalysedKinship.consuming(kinship, samples).decompose(
         partial(
             eigendecompose_kinship,
-            check_memory=check_memory,
-            mem_budget=mem_budget,
+            check_memory=False,
+            eigen_plan=plan,
             show_progress=show_progress,
         )
     )

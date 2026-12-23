@@ -43,20 +43,21 @@ from jamma.lmm.chunk_runner_numpy import (
     RawLmmChunk,
     run_lmm_chunk_source_numpy_group,
 )
+from jamma.lmm.eigen import storage_gb
 from jamma.lmm.genotype_source import (
     PreparedGenotypes,
     SampleBasis,
     bind_prepared_genotypes,
 )
 from jamma.lmm.prepare_common import (
-    AnalysedEigenInput,
     AnalysedPhenotype,
+    EigenInput,
     RotatedBasis,
     _build_covariate_matrix,
     _eigendecompose_or_reuse,
+    check_eigen_input,
     fit_null,
     parse_eigen_input,
-    restrict_eigen_input,
     rotate_basis,
 )
 from jamma.lmm.schema import (
@@ -317,10 +318,11 @@ def run_single(
     dataset: GenotypeDataset,
     spec: LmmRunSpec,
     samples: AnalysedPhenotype,
-    eigen_input: AnalysedEigenInput,
+    eigen_input: EigenInput,
     destination: AssocDestination,
     *,
     stats: SnpStats | None = None,
+    held_gb: float = 0.0,
 ) -> LmmRunResult:
     """Run one phenotype as a group of one.
 
@@ -331,11 +333,12 @@ def run_single(
         dataset: The genotypes whose rows ``samples.valid_mask`` indexes.
         spec: The run's policy.
         samples: The phenotype and covariates over the analysed samples.
-        eigen_input: Kinship or eigenpairs over the analysed samples. A kinship
-            is consumed by the eigendecomposition.
+        eigen_input: Kinship over every row, consumed by the eigendecomposition,
+            or eigenpairs over the analysed samples.
         destination: Output file, caller-owned writer, or in-memory list.
         stats: Statistics already measured over the analysed rows. LOCO
             filters the current partition directly from these shared arrays.
+        held_gb: Resident genotypes the caller keeps beside the solve.
 
     Returns:
         LmmRunResult whose timing includes foreground chunk preparation and wait.
@@ -378,10 +381,12 @@ def run_single(
     W, _n_cvt = _build_covariate_matrix(samples.covariates, samples.n_samples)
     eigenvalues, U = _eigendecompose_or_reuse(
         eigen_input,
+        genotypes.sample_basis,
         show_progress,
         labels.label,
         check_memory=config.check_memory,
         mem_budget=config.mem_budget,
+        held_gb=held_gb,
     )
     del eigen_input
     basis = rotate_basis(eigenvalues, U, W)
@@ -446,9 +451,10 @@ def run_lmm_association_numpy(
         phenotypes: Phenotype vector (n_samples,).
         kinship: Kinship matrix (n_samples, n_samples) or None when
             pre-computed eigenvalues/eigenvectors are provided. Consumed:
-            centred in place, then overwritten by the eigendecomposition
-            (zeroed on the NumPy fallback). Must be writeable; pass
-            kinship.copy() to keep the original matrix.
+            cut to the analysed samples and centred in place, then
+            overwritten by the eigendecomposition (zeroed on the NumPy
+            fallback). Must be writeable; pass kinship.copy() to keep the
+            original matrix.
         snp_info: SnpMeta, or a list of dicts with keys chr, rs, pos, a1, a0
             for the public batch API.
         covariates: Covariate matrix (n_samples, n_cvt) or None for
@@ -510,8 +516,9 @@ def run_lmm_association_numpy(
         GenotypeDataset.from_matrix(genotypes, snp_meta),
         LmmRunSpec(config=config, execution=execution, hwe_threshold=hwe_threshold),
         samples,
-        restrict_eigen_input(
+        check_eigen_input(
             parse_eigen_input(kinship, eigenvalues, eigenvectors), samples.valid_mask
         ),
         output_path if output_path is not None else [],
+        held_gb=storage_gb(genotypes)[1],
     )

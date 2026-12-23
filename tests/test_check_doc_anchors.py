@@ -37,11 +37,7 @@ class Beta:
 
 
 def _run(
-    tmp_path: Path,
-    doc_body: str,
-    files: dict[str, str] | None = None,
-    *,
-    unconverted: dict[str, int] | None = None,
+    tmp_path: Path, doc_body: str, files: dict[str, str] | None = None
 ) -> subprocess.CompletedProcess[str]:
     """Build a miniature git repo around ``doc_body`` and run the lint inside it.
 
@@ -50,19 +46,9 @@ def _run(
     ignore list that .markdownlint-cli2.jsonc and lychee.toml both hold, and it
     means these tests exercise the same enumeration the pre-commit hook does.
 
-    ``files`` adds tracked files by repo-relative path. ``unconverted`` replaces
-    the lint's ``UNCONVERTED`` table, so that no test depends on its entries.
+    ``files`` adds tracked files by repo-relative path.
     """
     script_copy = install_lint_script(_SCRIPT, tmp_path / "scripts")
-    if unconverted is not None:
-        source, replaced = re.subn(
-            r"^UNCONVERTED: dict\[str, int\] = .*$",
-            f"UNCONVERTED: dict[str, int] = {unconverted!r}",
-            script_copy.read_text(),
-            flags=re.MULTILINE,
-        )
-        assert replaced == 1
-        script_copy.write_text(source)
 
     tracked = {"src/stub.py": _MODULE, "docs/MAP.md": doc_body, **(files or {})}
     for name, body in tracked.items():
@@ -264,24 +250,6 @@ def test_a_markdown_anchor_is_not_a_line_citation(tmp_path: Path) -> None:
     body = "[`alpha`](../src/stub.py#L4)\n"
     result = _run(tmp_path, "", {"docs/formal-model.md": body})
     assert result.returncode == 0, result.stdout + result.stderr
-
-
-@pytest.mark.parametrize(
-    ("body", "problem"),
-    [
-        ("stub.py:4 stub.py:8", None),
-        ("stub.py:4 stub.py:5 stub.py:8", "line citation 'stub.py:5'"),
-        ("src/stub.py::alpha", "drop it from UNCONVERTED"),
-    ],
-)
-def test_an_unconverted_file_may_only_lose_line_citations(
-    tmp_path: Path, body: str, problem: str | None
-) -> None:
-    result = _run(
-        tmp_path, "", {"tla/Old.tla": f"(* {body} *)\n"}, unconverted={"tla/Old.tla": 2}
-    )
-    assert result.returncode == (problem is not None), result.stdout + result.stderr
-    assert (problem or "citations OK") in result.stdout
 
 
 def test_the_real_repository_docs_are_clean() -> None:

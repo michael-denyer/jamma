@@ -61,9 +61,6 @@ patterns cannot tell an ordinary range such as ``10-20`` from a citation.
 A ``::`` after a filename fails when no name can be read from it, or when the
 file is of a kind whose names are not checked.
 
-``UNCONVERTED`` caps the line citations a file may still hold. It fails once that
-file has none left, so that the entry is removed.
-
 Usage:
   python3 scripts/check_doc_anchors.py
 """
@@ -99,7 +96,6 @@ FORMAL_PATHSPECS = (
     "lean/Model/*.mutations",
     "docs/formal-*.md",
 )
-UNCONVERTED: dict[str, int] = {"tla/LocoWorkers.tla": 5}
 
 LINK = re.compile(r"\[([^\]]*)\]\(([^)\s]+?)#L(\d+)\)")
 BACKTICKED = re.compile(r"`([A-Za-z_][A-Za-z0-9_.]*)(?:\(\))?`")
@@ -212,13 +208,11 @@ def _check_citations(rel: str, text: str, root: Path) -> tuple[list[str], int]:
         f"{where(m)}: {m[0]!r} is not a citation that can be checked"
         for m in UNCHECKABLE_CITATION.finditer(text)
     ]
-    numbered = [m for m in LINE_CITATION.finditer(text) if not m["pin"]]
-    if len(numbered) > UNCONVERTED.get(rel, 0):
-        problems += [
-            f"{where(m)}: line citation {' '.join(m[0].split())!r}" for m in numbered
-        ]
-    elif rel in UNCONVERTED and not numbered:
-        problems.append(f"{rel}: has no line citation left; drop it from UNCONVERTED")
+    problems += [
+        f"{where(m)}: line citation {' '.join(m[0].split())!r}"
+        for m in LINE_CITATION.finditer(text)
+        if not m["pin"]
+    ]
 
     named = list(SYMBOL_CITATION.finditer(text))
     for match in named:

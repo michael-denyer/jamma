@@ -2,11 +2,11 @@
 (* Copyright (c) 2026 Michael Denyer
    SPDX-License-Identifier: GPL-3.0-only
 
-   Caller protocol of solve_eigen_pairs in src/jamma/lmm/loco_workers.py, and
-   the closing wrapper around it in _computed_eigen_pairs in
-   src/jamma/lmm/loco_eigen.py, which an OutputBatch for kinship files
-   encloses; only the consumer thread touches that batch. Source read at
-   d07f0d64. Queue and Future
+   Caller protocol of src/jamma/lmm/loco_workers.py::solve_eigen_pairs, and
+   the closing wrapper around it in
+   src/jamma/lmm/loco_eigen.py::_computed_eigen_pairs, which an OutputBatch
+   for kinship files encloses; only the consumer thread touches that batch.
+   Source read at d07f0d64. Queue and Future
    critical sections are library-owned atomic actions, not a model of their
    locks or memory ordering. Queue waits have explicit worker pc="wait";
    enqueue wakes them, and awakened workers recheck queue contents. Future
@@ -18,14 +18,16 @@
    are metadata; while solving the worker owns K, after settlement the Future
    owns the result, and after yield the caller owns it. External retained
    outputs and exception tracebacks are outside the pool's ownership claim.
-   Worker deletion of Future/K (:136) is part of settlement; its short Python
-   reference-release lag is omitted. Inputs and numerical solves terminate,
-   unless the consumer intentionally abandons workers on KeyboardInterrupt.
-   No user mutex is held during an allocation or exit. Internal SimpleQueue
-   and Future allocation failure is not modelled. Setup failures at start
-   (:147) and scope entry (:144) are modelled, with cleanup covering both
-   phases. LocoWorkers.mutations lists the bugs the properties detect,
-   including the setup order whose failures escaped cleanup.
+   Worker deletion of Future/K in
+   src/jamma/lmm/loco_workers.py::solve_eigen_pairs.run is part of
+   settlement; its short Python reference-release lag is omitted. Inputs and
+   numerical solves terminate, unless the consumer intentionally abandons
+   workers on KeyboardInterrupt. No user mutex is held during an allocation or
+   exit. Internal SimpleQueue and Future allocation failure is not modelled.
+   Setup failures at Thread.start and blas_threads entry in solve_eigen_pairs
+   are modelled, with cleanup covering both phases. LocoWorkers.mutations
+   lists the bugs the properties detect, including the setup order whose
+   failures escaped cleanup.
 
    Fairness covers internal consumer and worker steps only. Drain=TRUE also
    requires a caller to keep pulling; otherwise idle callers may stop forever

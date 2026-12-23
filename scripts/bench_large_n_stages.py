@@ -22,10 +22,11 @@ because each run writes files: loco writes three N x N matrices. They use
 JAMMA's own thread policy too.
 
 Every worker also reports the peak memory of its warm-up, which is one run in a
-fresh process. ``peak_traced_bytes`` counts the arrays that the run allocates,
-to the byte, but no LAPACK or C workspace. ``peak_rss_bytes`` counts everything
-the process held. When it equals ``inputs_rss_bytes``, building the inputs set
-the peak and the run's own peak is unknown.
+fresh process. ``peak_traced_bytes`` counts the arrays that the run allocates but
+no LAPACK or C workspace, and repeats to within a few kilobytes.
+``peak_rss_bytes`` counts everything the process held and varies more. When it
+equals ``inputs_rss_bytes``, building the inputs set the peak and the run's own
+peak is unknown.
 
 Examples:
     uv run python scripts/bench_large_n_stages.py \
@@ -65,10 +66,10 @@ from _bench_common import (
     summarize_ab,
     traced_peak,
 )
+from loguru import logger
 
 _STAGES = ("kinship", "eigen", "rotation", "association")
 _RUN_STAGES = ("lmm", "loco", "runner", "gk-eigen")
-_MEMORY_READINGS = ("peak_traced_bytes", "peak_rss_bytes", "inputs_rss_bytes")
 _MISSING_EVERY = 20
 
 
@@ -155,11 +156,11 @@ def _require_every_snp(stage: str, n_tested: int, n_snps: int) -> None:
 class _Study:
     """A study on disk with missing phenotypes, and the whole runs over it."""
 
-    def __init__(
-        self, folder: Path, genotypes: np.ndarray, phenotypes: np.ndarray
-    ) -> None:
+    def __init__(self, genotypes: np.ndarray, phenotypes: np.ndarray) -> None:
         from bed_reader import to_bed
 
+        self._folder = tempfile.TemporaryDirectory(prefix="bench-large-n-")
+        folder = Path(self._folder.name)
         self._genotypes = genotypes
         self._phenotypes = phenotypes.copy()
         self._phenotypes[::_MISSING_EVERY] = np.nan
@@ -203,7 +204,9 @@ class _Study:
             return self._pipeline(stage, loco=True, save_kinship=True)
         if stage == "runner":
             return self._runner()
-        return self._gk_eigen()
+        if stage == "gk-eigen":
+            return self._gk_eigen()
+        raise ValueError(f"unknown whole-run stage: {stage}")
 
     def _pipeline(self, stage: str, **options: Any) -> dict[str, np.ndarray]:
         from jamma.pipeline import PipelineRunner
@@ -303,10 +306,7 @@ class _StageRunner:
 
         self._study: _Study | None = None
         if set(stages) & set(_RUN_STAGES):
-            self._folder = tempfile.TemporaryDirectory(prefix="bench-large-n-")
-            self._study = _Study(
-                Path(self._folder.name), self._genotypes, self._phenotypes
-            )
+            self._study = _Study(self._genotypes, self._phenotypes)
 
     def clear_output(self) -> None:
         """Delete the files of the last run, outside its timing."""
@@ -405,16 +405,18 @@ def _worker(
     the log of a whole run could fill the pipe and block it.
     """
     sys.path.insert(0, str(source_root / "src"))
-    from loguru import logger
-
     logger.remove()
     runner = _StageRunner(n_samples, n_snps, n_threads, stages)
 
     inputs_rss = _peak_rss_bytes()
     _, _, traced = traced_peak(lambda: [runner.run(stage) for stage in stages])
-    readings = (traced, _peak_rss_bytes(), inputs_rss)
+    memory = {
+        "peak_traced_bytes": traced,
+        "peak_rss_bytes": _peak_rss_bytes(),
+        "inputs_rss_bytes": inputs_rss,
+    }
     runner.clear_output()
-    print(json.dumps(dict(zip(_MEMORY_READINGS, readings, strict=True))), flush=True)
+    print(json.dumps(memory), flush=True)
 
     for command in sys.stdin:
         stage = command.strip()
@@ -577,7 +579,7 @@ def _summarize_stage(
         **{
             f"{revision.lower()}_{reading}": [worker[reading] for worker in readings]
             for revision, readings in memory.items()
-            for reading in _MEMORY_READINGS
+            for reading in readings[0]
         },
         **summarize_ab(timings, deltas, block_medians),
     }

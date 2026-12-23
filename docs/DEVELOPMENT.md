@@ -217,10 +217,10 @@ uv run python scripts/bench_large_n_stages.py \
 ```
 
 Every stage also reports the peak memory of one run in a fresh process, once per
-block and revision. `peak_traced_bytes` counts the arrays that the run allocates,
-to the byte, but not LAPACK or C workspace. `peak_rss_bytes` counts the whole
-process. When it equals `inputs_rss_bytes`, the inputs set the peak and it says
-nothing about the run.
+block and revision. `peak_traced_bytes` counts the arrays that the run allocates
+but not LAPACK or C workspace, and repeats to within a few kilobytes.
+`peak_rss_bytes` counts the whole process and varies more. When it equals
+`inputs_rss_bytes`, the inputs set the peak and it says nothing about the run.
 
 The eigendecomposition time estimate in `src/jamma/estimates.py` has one
 power-law model per calibrated backend. To calibrate a backend, run the sweep

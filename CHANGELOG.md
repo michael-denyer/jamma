@@ -97,9 +97,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   room to spare hold more chromosomes per pass, so they read the genotypes
   fewer times and use more of the RAM that is free. Runs with
   `JAMMA_LOCO_WORKERS` above 1, and runs that save the kinship and drop
-  samples, solve a copy and keep their estimate. So do runs on NumPy's
-  eigensolver, which copies its input. When `-ksnps` leaves out the first
-  chromosome, the first pass holds one chromosome fewer, because that
+  samples, solve a copy and keep their estimate. When `-ksnps` leaves out the
+  first chromosome, the first pass holds one chromosome fewer, because that
   chromosome's solve runs beside every other one's sums. Results are unchanged.
 - Below 5,000 samples, the check that a kinship is symmetric held three more
   matrices of its size, one more than the DSYEVD solve that follows. It now
@@ -108,10 +107,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `np.linalg.eigh` makes of the kinship. It counted four matrices where the
   solver holds five, and the safety margin is at most 10%, so a run could pass
   the check and then run out of memory. At 46,000 samples the missing matrix is
-  17 GB. Runs on this solver now need that much more free RAM to start. JAMMA
-  uses it when it finds no ILP64 vendor LAPACK, as with a distribution or conda
-  NumPy, and when `JLINALG_NO_VENDOR_LAPACK` is set. The vendor drivers'
-  estimates are unchanged, and so are results.
+  17 GB. Runs on this solver now need that much more free RAM to start, except
+  LOCO runs that solve in the kinship stream's buffer, which need less than
+  before. JAMMA uses NumPy's solver when it finds no ILP64 vendor LAPACK, as
+  with a distribution or conda NumPy, and when `JLINALG_NO_VENDOR_LAPACK` is
+  set. The vendor drivers' estimates are unchanged, and so are results.
 - Direct calls to `run_lmm_association_numpy` and
   `run_lmm_association_numpy_streaming` no longer hold two kinship matrices when
   they drop samples. They copied the analysed part while the caller's full

@@ -13,6 +13,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
+from jamma.core import memory
 from jamma.genotype.dataset import GenotypeDataset
 from jamma.genotype.variants import SnpMeta
 from jamma.lmm import (
@@ -75,7 +76,9 @@ def _laid_out(kinship: np.ndarray, layout: str) -> np.ndarray:
 
 
 def _budget(bytes_allowed: float) -> LmmConfig:
-    return replace(CONFIG, mem_budget=bytes_allowed / 1e9)
+    """A budget that admits an estimate of at most this many bytes."""
+    budget_gb = memory.budget_needed_gb(bytes_allowed / 1e9)
+    return replace(CONFIG, mem_budget=budget_gb)
 
 
 @RUNNERS

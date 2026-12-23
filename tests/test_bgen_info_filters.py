@@ -22,7 +22,6 @@ from jamma.lmm.genotype_source import SampleBasis
 from jamma.lmm.prepare_common import (
     AnalysedPhenotype,
     parse_eigen_input,
-    restrict_eigen_input,
 )
 from jamma.lmm.runner_numpy import LmmRunSpec, prepare_genotypes, run_single
 from jamma.lmm.schema import LmmConfig
@@ -282,9 +281,7 @@ def test_end_to_end_kinship_and_association_apply_info(tmp_path: Path):
         dataset,
         LmmRunSpec(config=config, execution=execution, info_threshold=t),
         samples,
-        restrict_eigen_input(
-            parse_eigen_input(kinship, None, None), samples.valid_mask
-        ),
+        parse_eigen_input(kinship, None, None),
         results,
     )
     assert [r.rs for r in results] == list(dataset.variants.rs[survivors])

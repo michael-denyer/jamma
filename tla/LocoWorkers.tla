@@ -2,10 +2,11 @@
 (* Copyright (c) 2026 Michael Denyer
    SPDX-License-Identifier: GPL-3.0-only
 
-   Caller protocol of solve_eigen_pairs, src/jamma/lmm/loco_workers.py:101-178,
-   and closing wrapper src/jamma/lmm/loco_eigen.py:696-723, which an
-   OutputBatch for kinship files encloses; only the consumer thread touches
-   that batch. Source read at d07f0d64. Queue and Future
+   Caller protocol of solve_eigen_pairs in src/jamma/lmm/loco_workers.py, and
+   the closing wrapper around it in _computed_eigen_pairs in
+   src/jamma/lmm/loco_eigen.py, which an OutputBatch for kinship files
+   encloses; only the consumer thread touches that batch. Source read at
+   d07f0d64. Queue and Future
    critical sections are library-owned atomic actions, not a model of their
    locks or memory ordering. Queue waits have explicit worker pc="wait";
    enqueue wakes them, and awakened workers recheck queue contents. Future

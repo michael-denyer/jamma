@@ -21,6 +21,21 @@ from jamma.lmm.genotype_source import SampleBasis
 _Vectors = TypeVar("_Vectors", bound=Eigenvectors)
 
 
+def lay_out_for_cut(kinship: np.ndarray, basis: SampleBasis) -> np.ndarray:
+    """Return the kinship in a layout whose cut the solver can overwrite.
+
+    A symmetric matrix stored by columns is its own transpose stored by rows.
+    A slice of a larger array has no room for a contiguous cut, so its analysed
+    samples are copied out.
+    """
+    if basis.is_all_samples:
+        return kinship
+    for given in (kinship, kinship.T):
+        if given.flags.carray:
+            return given
+    return kinship[np.ix_(basis.positions, basis.positions)]
+
+
 class AnalysedKinship:
     """A kinship over exactly the analysed samples, good for one decomposition.
 
@@ -57,6 +72,25 @@ class AnalysedKinship:
                 f"kinship shape {kinship.shape} matches neither the {every} "
                 f"samples nor the {analysed} analysed"
             )
+
+    @classmethod
+    def consuming(cls, kinship: np.ndarray, basis: SampleBasis) -> AnalysedKinship:
+        """Cut inside a row-major matrix, so no second one is allocated.
+
+        The kept rows and columns move to the front of its storage and the
+        rest of it is left scrambled.
+
+        Raises:
+            ValueError: If the matrix order is neither sample count.
+        """
+        every, kept = basis.source_row_count, basis.positions
+        if kinship.shape == (every, every) and not basis.is_all_samples:
+            n = len(kept)
+            cut = kinship.reshape(-1)[: n * n].reshape(n, n)
+            for row, position in enumerate(kept):
+                cut[row] = kinship[position].take(kept)
+            kinship = cut
+        return cls(kinship, basis)
 
     def decompose(
         self,

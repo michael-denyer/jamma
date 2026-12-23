@@ -1,7 +1,7 @@
 """Tests for runner input validation and LmmConfig validation.
 
 Covers the error branches of parse_eigen_input, AnalysedPhenotype,
-restrict_eigen_input and LmmConfig.__post_init__, plus the happy path with
+check_eigen_input and LmmConfig.__post_init__, plus the happy path with
 sample filtering.
 """
 
@@ -9,29 +9,25 @@ import numpy as np
 import pytest
 
 from jamma.core.constants import PHENOTYPE_MISSING
-from jamma.lmm.analysed_kinship import AnalysedKinship
-from jamma.lmm.eigen import center_kinship
 from jamma.lmm.prepare_common import (
-    AnalysedEigenInput,
     AnalysedPhenotype,
     EigenInput,
     EigenPairs,
     KinshipMatrix,
+    check_eigen_input,
     parse_eigen_input,
-    restrict_eigen_input,
 )
 from jamma.lmm.schema import MIN_N_REFINE, LmmConfig
-from tests.support import prepared_kinship
 
 pytestmark = pytest.mark.tier0
 
 
 def _analyse(
     y: np.ndarray, eigen_input: EigenInput, covariates: np.ndarray | None
-) -> tuple[AnalysedPhenotype, AnalysedEigenInput]:
-    """Mask the samples and restrict the eigen input as run_single's caller does."""
+) -> tuple[AnalysedPhenotype, EigenInput]:
+    """Mask the samples and check the eigen input as run_single's caller does."""
     samples = AnalysedPhenotype.from_inputs(y, covariates)
-    return samples, restrict_eigen_input(eigen_input, samples.valid_mask)
+    return samples, check_eigen_input(eigen_input, samples.valid_mask)
 
 
 class TestRunnerInputErrors:
@@ -84,7 +80,7 @@ class TestRunnerInputErrors:
 
 
 class TestRunnerInputsHappyPath:
-    """Happy-path behaviour of AnalysedPhenotype and restrict_eigen_input."""
+    """Happy-path behaviour of AnalysedPhenotype and check_eigen_input."""
 
     def test_returns_analysed_phenotype(self):
         """Valid inputs return an AnalysedPhenotype over every sample."""
@@ -99,8 +95,8 @@ class TestRunnerInputsHappyPath:
         K = np.eye(3)
         samples, eigen_input = _analyse(y, KinshipMatrix(K), None)
         assert samples.phenotypes is y
-        assert isinstance(eigen_input, AnalysedKinship)
-        assert prepared_kinship(eigen_input) is K
+        assert isinstance(eigen_input, KinshipMatrix)
+        assert eigen_input.value is K
 
     def test_filters_nan_phenotypes(self):
         """NaN phenotypes are filtered out."""
@@ -125,16 +121,6 @@ class TestRunnerInputsHappyPath:
         result, _ = _analyse(y, KinshipMatrix(K), cov)
         assert result.n_samples == 2
         np.testing.assert_array_equal(result.phenotypes, [1.0, 3.0])
-
-    def test_kinship_filtered_symmetrically(self):
-        """Dropped samples leave the kinship's rows and columns alike."""
-        y = np.array([1.0, np.nan, 3.0])
-        K = np.arange(9, dtype=np.float64).reshape(3, 3)
-        _, eigen_input = _analyse(y, KinshipMatrix(K), None)
-        expected = K[np.ix_([True, False, True], [True, False, True])]
-        center_kinship(expected)
-        assert isinstance(eigen_input, AnalysedKinship)
-        np.testing.assert_array_equal(prepared_kinship(eigen_input), expected)
 
     def test_valid_mask_shape_matches_original(self):
         """valid_mask has the original (pre-filter) length."""
@@ -286,7 +272,7 @@ class TestLmmConfigValidation:
         with pytest.raises(ValueError, match="No valid samples"):
             AnalysedPhenotype.from_inputs(y, cov)
 
-    def test_restrict_eigen_input_rejects_2d_eigenvalues_and_mismatched_kinship(self):
+    def test_check_eigen_input_rejects_2d_eigenvalues_and_mismatched_kinship(self):
         y = np.array([1.0, 2.0, 3.0])
         with pytest.raises(ValueError, match="eigenvalues"):
             _analyse(y, EigenPairs(np.ones((3, 1)), np.eye(3)), None)

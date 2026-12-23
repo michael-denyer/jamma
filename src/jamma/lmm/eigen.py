@@ -171,26 +171,109 @@ def _inplace_blocker(K: np.ndarray) -> str | None:
     return None
 
 
-def _kinship_storage_gb(K: np.ndarray) -> tuple[float, float]:
-    """Return the input storage held through the solve and its resident credit."""
-    owner: object = K
+def storage_gb(array: np.ndarray) -> tuple[float, float]:
+    """Return the storage an input keeps alive and its resident credit.
+
+    A view keeps its whole owner alive. File-backed pages earn no credit.
+    """
+    owner: object = array
     while isinstance(owner, (np.ndarray, memoryview)):
         if isinstance(owner, memoryview):
             owner = owner.obj
         elif owner.base is not None:
             owner = owner.base
         else:
-            storage_gb = owner.nbytes / 1e9
-            return storage_gb, storage_gb
+            held_gb = owner.nbytes / 1e9
+            return held_gb, held_gb
     if not isinstance(owner, mmap.mmap):
         try:
-            storage_gb = memoryview(cast("ReadableBuffer", owner)).nbytes / 1e9
+            held_gb = memoryview(cast("ReadableBuffer", owner)).nbytes / 1e9
         except TypeError:
             pass
         else:
-            return storage_gb, storage_gb
-    low, high = np.lib.array_utils.byte_bounds(K)
+            return held_gb, held_gb
+    low, high = np.lib.array_utils.byte_bounds(array)
     return (high - low) / 1e9, 0.0
+
+
+def _plan_solve(
+    K: np.ndarray,
+    n_samples: int,
+    available_gb: float,
+    *,
+    mem_budget: float | None,
+    held_gb: float = 0.0,
+    eigen_plan: EigenDriverPlan | None = None,
+) -> tuple[EigenDriverPlan, float, float]:
+    """Choose the driver for a solve in the storage of ``K``.
+
+    Args:
+        K: The input, or the larger matrix that will be cut down to it in
+            place.
+        n_samples: Order of the matrix the solver will see.
+        available_gb: What the system reports free.
+        mem_budget: User-set ceiling in GB, or None for no ceiling.
+        held_gb: Resident memory the caller keeps beside the solve.
+        eigen_plan: Driver plan from an earlier preflight, or None.
+
+    Returns:
+        The driver plan, the peak in GB with everything held beside the
+        driver's buffers, and how much of that is already resident.
+    """
+    input_gb, resident_gb = storage_gb(K)
+    dense_gb = memory.array_gb(n_samples, n_samples)
+    blocker = _inplace_blocker(K)
+    beside_gb = input_gb + held_gb
+    resident_gb += held_gb
+    overhead_gb = beside_gb - (dense_gb if blocker is None else 0.0)
+    plan = eigen_plan
+    if plan is None or (plan.overwrites_input and blocker is not None):
+        plan = plan_eigen_driver_for_machine(
+            n_samples,
+            available_gb,
+            budget_gb=mem_budget,
+            inplace_blocker=blocker,
+            resident_gb=resident_gb,
+            input_overhead_gb=overhead_gb,
+        )
+    if plan.no_vendor:
+        overhead_gb = beside_gb - (dense_gb if K.dtype == np.float64 else 0.0)
+    return plan, plan.required_gb + overhead_gb, resident_gb
+
+
+def admit_solve(
+    K: np.ndarray,
+    n_samples: int,
+    *,
+    check_memory: bool,
+    mem_budget: float | None,
+    held_gb: float,
+) -> EigenDriverPlan:
+    """Check a solve's memory and choose its driver before ``K`` is touched.
+
+    Args:
+        K: Kinship that will be cut to ``n_samples`` in place and solved.
+        n_samples: Analysed samples.
+        check_memory: Raise when the solve does not fit.
+        mem_budget: User-set ceiling in GB, or None for no ceiling.
+        held_gb: Resident memory the caller keeps beside the solve.
+
+    Raises:
+        MemoryError: If the solve fits neither the budget nor free RAM.
+    """
+    available_gb = memory.available_ram_gb()
+    plan, required_gb, resident_gb = _plan_solve(
+        K, n_samples, available_gb, mem_budget=mem_budget, held_gb=held_gb
+    )
+    if check_memory:
+        memory.require(
+            required_gb,
+            available_gb,
+            f"eigendecomposition of {n_samples:,}x{n_samples:,} kinship matrix",
+            budget_gb=mem_budget,
+            resident_gb=resident_gb,
+        )
+    return plan
 
 
 def eigendecompose_kinship(
@@ -289,25 +372,10 @@ def eigendecompose_kinship_in_scope(
 
     log_memory_snapshot(f"before_eigendecomp_{n_samples}samples")
     available_gb = memory.available_ram_gb()
-    storage_gb, k_resident_gb = _kinship_storage_gb(K)
-    dense_gb = memory.array_gb(n_samples, n_samples)
-    blocker = _inplace_blocker(K)
-    overhead_gb = storage_gb - (dense_gb if blocker is None else 0.0)
-    plan = eigen_plan
-    if plan is None or (plan.overwrites_input and blocker is not None):
-        plan = plan_eigen_driver_for_machine(
-            n_samples,
-            available_gb,
-            budget_gb=mem_budget,
-            inplace_blocker=blocker,
-            resident_gb=k_resident_gb,
-            input_overhead_gb=overhead_gb,
-        )
-    if plan.no_vendor:
-        overhead_gb = storage_gb - (dense_gb if K.dtype == np.float64 else 0.0)
-    if overhead_gb:
-        plan = plan._replace(required_gb=plan.required_gb + overhead_gb)
-    required_gb = plan.required_gb
+    plan, required_gb, k_resident_gb = _plan_solve(
+        K, n_samples, available_gb, mem_budget=mem_budget, eigen_plan=eigen_plan
+    )
+    plan = plan._replace(required_gb=required_gb)
 
     if (
         not plan.no_vendor

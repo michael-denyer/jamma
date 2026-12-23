@@ -84,10 +84,10 @@ resource-release guarantee. Callables eventually return or raise, and the OS
 keeps the interpreter alive. Python exceptions leave a Condition context through
 its normal unlock path; there is no longjmp or os._exit in the helper.
 
-Allocations under Condition are the dictionary insertion in `submit` and the
-cancellation dictionary comprehension in `shutdown`. Submit allocation or
+Allocations under Condition are the two dictionary assignments in `submit` and
+the two dictionary comprehensions in `shutdown`. Submit allocation or
 thread-start failure is represented by the cancellation path. The proof assumes
-shutdown's cleanup allocations succeed; a MemoryError in the dictionary
+shutdown's cleanup allocations succeed; a MemoryError in either dictionary
 comprehension is not handled by the KeyboardInterrupt retry and is outside this
 proof. Similar catastrophic failures during exception construction, Condition
 machinery, and interpreter teardown are not claimed safe.

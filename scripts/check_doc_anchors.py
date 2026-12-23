@@ -52,9 +52,14 @@ They cite it by name instead, as
 ``::``, and the qualified name. The name must be defined in that file.
 
 A line number fails, whether it follows a filename, stands alone after a colon or
-is written as "line 52", unless an ``@`` suffix pins it to the commit it was read
-at, as in ``loco_workers.py:131-132@6ac76bd``. A commit named elsewhere in the
-file pins nothing. The hash is not looked up, because a CI clone may not hold it.
+is written as "line 52" or ``#L52``, unless an ``@`` suffix pins it to the commit
+it was read at, as in ``loco_workers.py:131-132@6ac76bd``. A commit named
+elsewhere in the file pins nothing. The hash is not looked up, because a CI clone
+may not hold it. A markdown link to ``#L52`` is left to the anchor check. The
+patterns cannot tell an ordinary range such as ``10-20`` from a citation.
+
+A ``::`` after a filename fails when no name can be read from it, or when the
+file is of a kind whose names are not checked.
 
 ``UNCONVERTED`` caps the line citations a file may still hold. It fails once that
 file has none left, so that the entry is removed.
@@ -106,6 +111,8 @@ C_DEFINITION = re.compile(
 )
 LINE_CITATION = re.compile(
     r"(?:[\w./-]+\.(?:py|pyi|c|h|cpp|sh|lean|tla|md|toml|ya?ml):\d+(?:-\d+)?"
+    r"|#L\d+(?:-L?\d+)?"
+    r"|::[\w.]+:\d+(?:-\d+)?"
     r"|(?<![\w.:/\[\\-]):\d+(?:-\d+)?"
     r"|\b(?i:lines?)\s+\d+(?:-\d+)?"
     r"|\bat\s+\d{3,}(?:-\d+)?"
@@ -116,6 +123,10 @@ LINE_CITATION = re.compile(
 SYMBOL_CITATION = re.compile(
     r"(?<![\w./-])(?P<path>[\w./-]+\.(?:py|pyi|c|h|cpp))"
     r"::(?P<name>[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)"
+)
+UNCHECKABLE_CITATION = re.compile(
+    r"(?<![\w./-])[\w./-]+\."
+    r"(?:(?:py|pyi|c|h|cpp)(?:`::|::(?![A-Za-z_]))|(?:sh|lean|tla)`?::)"
 )
 
 
@@ -195,7 +206,12 @@ def _check_citations(rel: str, text: str, root: Path) -> tuple[list[str], int]:
         line = text.count("\n", 0, match.start()) + 1
         return f"{rel}:{line}"
 
-    problems: list[str] = []
+    if rel.endswith(".md"):
+        text = LINK.sub(r"[\1]", text)
+    problems = [
+        f"{where(m)}: {m[0]!r} is not a citation that can be checked"
+        for m in UNCHECKABLE_CITATION.finditer(text)
+    ]
     numbered = [m for m in LINE_CITATION.finditer(text) if not m["pin"]]
     if len(numbered) > UNCONVERTED.get(rel, 0):
         problems += [
@@ -345,7 +361,8 @@ def main() -> int:
             f"Bad code citations in the formal models ({len(bad_citations)}):\n",
             bad_citations,
             "Cite code as path::qualified.name, not by line number.\n"
-            "To cite a line of an old revision, append @<commit>.",
+            "To cite a line of an old revision, append @<commit>.\n"
+            "Reword a number that is not a line, for example '10 to 20'.",
             stream=sys.stdout,
         ),
     )

@@ -41,7 +41,8 @@ only power
 
 # 406b1429: a legacy LOCO hit parsed text and stored the missing sidecar.
 # src/jamma/lmm/loco_eigen.py::CachedEigenPair.read now passes read_only to
-# src/jamma/utils/npy_cache.py::read_array_artifact.
+# src/jamma/lmm/eigen_io.py::read_eigen_files, so
+# src/jamma/utils/npy_cache.py::read_array_artifact stores no sidecar.
 mutation 406b1429 a legacy LOCO hit stores a missing sidecar
 detects ReadOnlyHits
 only legacy

@@ -7,7 +7,7 @@
    pair only through a committed manifest. Source read at d07f0d64.
 
    Sources and the steps they give:
-   - src/jamma/lmm/eigen_io.py::EigenGeneration (a fresh uuid per instance)
+   - src/jamma/lmm/eigen_io.py::EigenGeneration (a fresh uuid by default)
    - src/jamma/lmm/eigen_io.py::EigenGeneration.write_member (writes D then U
      through AtomicOutput, then fsyncs both)
    - src/jamma/lmm/eigen_io.py::EigenGeneration.resolve
@@ -63,8 +63,9 @@
      (read_eigen_files with read_only=False, and write_eigen_files) and
      src/jamma/pipeline_kinship.py::compute_kinship (write_eigen_files).
      Members and manifests share one directory, and no eigen member is enrolled
-     in an OutputBatch: only src/jamma/lmm/loco_eigen.py::_save_loco_kinship
-     stages in one.
+     in an OutputBatch: in loco_eigen.py only
+     src/jamma/lmm/loco_eigen.py::_save_loco_kinship stages in one, and it
+     stages kinship.
 
    Shared state: member files mem[<<generation, chromosome, kind>>], their
    legacy .npy sidecars side, manifests mf (slot 0 is the whole-genome or full

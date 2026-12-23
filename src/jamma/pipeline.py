@@ -251,7 +251,7 @@ class PipelineRunner:
         from ``PipelineConfig.source()``.
 
         If save_kinship is True, writes the kinship matrix to the output
-        directory before cutting it to the analysed samples. The saved matrix is always
+        directory before analysis centering and weighting. The saved matrix is always
         full (n_samples, n_samples), so it can be reused under a different
         phenotype mask using the same SNP set; subsetting happens after the write.
         Without save_kinship a computed kinship is accumulated at

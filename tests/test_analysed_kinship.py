@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import gc
 import weakref
 
 import numpy as np
@@ -85,7 +84,6 @@ def test_refuses_a_matrix_of_neither_sample_count(shape):
 def test_decomposes_once_and_lets_go_of_the_matrix():
     analysed = AnalysedKinship(_kinship(), _SOME)
     given = weakref.ref(prepared_kinship(analysed))
-    gc.collect()
 
     assert given() is None
     with pytest.raises(RuntimeError, match="already decomposed"):

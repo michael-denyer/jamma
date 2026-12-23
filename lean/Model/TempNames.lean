@@ -2,14 +2,25 @@ import Std.Tactic
 /-!
 # Temporary, stage, backup and recovery names
 
-Source: src/jamma/utils/atomic_publish.py lines 32-34 (`_NAME_MAX`, `_TEMP_OVERHEAD`,
-`_TEMP_ID`), 60-63 (`AtomicOutput.__init__`), 121-144 (`publish_temp_path`), 165-179
-(`_family_base`), 251-263 (`OutputBatch.stage`), 362-372 (`_recovery_pattern`), 375-386
-(`_warn_about_leftovers`, pattern construction and `fullmatch`) and 411-450
-(`_save_original`, line 424). Writers nest `AtomicOutput(stage)` at
-src/jamma/io/_native_matrix_writer.py:54, src/jamma/io/matrix_writer.py:121 and 188,
-src/jamma/lmm/assoc_output.py:149 and src/jamma/lmm/eigen_io.py:347 and 524, and
-`AtomicOutput(stage, suffix=".npy")` at src/jamma/utils/npy_cache.py:127 and 177.
+Source: src/jamma/utils/atomic_publish.py::_NAME_MAX,
+src/jamma/utils/atomic_publish.py::_TEMP_OVERHEAD,
+src/jamma/utils/atomic_publish.py::_TEMP_ID,
+src/jamma/utils/atomic_publish.py::AtomicOutput.__init__,
+src/jamma/utils/atomic_publish.py::publish_temp_path,
+src/jamma/utils/atomic_publish.py::_family_base,
+src/jamma/utils/atomic_publish.py::OutputBatch.stage,
+src/jamma/utils/atomic_publish.py::_recovery_pattern,
+src/jamma/utils/atomic_publish.py::_warn_about_leftovers (pattern construction and
+`fullmatch`) and src/jamma/utils/atomic_publish.py::_save_original.
+Writers nest `AtomicOutput(stage)` in
+src/jamma/io/_native_matrix_writer.py::write_native_matrix,
+src/jamma/io/matrix_writer.py::write_matrix_parallel,
+src/jamma/lmm/assoc_output.py::IncrementalAssocWriter.__enter__,
+src/jamma/lmm/eigen_io.py::_save_eigenvalues_text and
+src/jamma/lmm/eigen_io.py::publish_manifest, and
+`AtomicOutput(stage, suffix=".npy")` in
+src/jamma/utils/npy_cache.py::save_npy_atomic and
+src/jamma/utils/npy_cache.py::write_npy_cache.
 Source read at 86d8fdcb.
 
 Abstraction and assumptions:
@@ -51,13 +62,13 @@ abbrev Name := List Char
 /-- `len(os.fsencode(name))`. -/
 def bytes (name : Name) : Nat := (name.map Char.utf8Size).sum
 
-/-- `_NAME_MAX` (line 32). -/
+/-- `_NAME_MAX`. -/
 def NAME_MAX : Nat := 255
 
-/-- `_TEMP_OVERHEAD = len("..tmp.4294967295.01234567")` (line 33). -/
+/-- `_TEMP_OVERHEAD = len("..tmp.4294967295.01234567")`. -/
 def TEMP_OVERHEAD : Nat := bytes "..tmp.4294967295.01234567".toList
 
-/-- `[0-9a-f]` in `_TEMP_ID` (line 34). -/
+/-- `[0-9a-f]` in `_TEMP_ID`. -/
 def isHex (c : Char) : Bool := c.isDigit || ('a' ≤ c && c ≤ 'f')
 
 def tmpMark : Name := ['.', 't', 'm', 'p', '.']
@@ -70,7 +81,8 @@ structure TempId where
   hex : Name
 deriving DecidableEq, Repr
 
-/-- `f".tmp.{os.getpid()}.{uuid.uuid4().hex[:8]}"` (line 140), before the suffix. -/
+/-- `f".tmp.{os.getpid()}.{uuid.uuid4().hex[:8]}"` in `publish_temp_path`, before the
+suffix. -/
 def TempId.text (i : TempId) : Name := tmpMark ++ i.pid ++ '.' :: i.hex
 
 /-- `str(os.getpid())` and `uuid.uuid4().hex[:8]` have this shape. -/
@@ -104,7 +116,8 @@ def pathStem (name : Name) : Name :=
   | some (a, t) => if a ≠ [] ∧ t ≠ [] then a else name
   | none => name
 
-/-- Lines 142-143 on the reversed stem, where `stem = stem[:-1]` drops the head:
+/-- `publish_temp_path`'s shortening loop on the reversed stem, where
+`stem = stem[:-1]` drops the head:
 `while stem and len(os.fsencode(stem)) > room`. `none` is a loop that never exits. -/
 def shortenRev (room : Int) : Name → Option Name
   | [] => some []
@@ -113,16 +126,16 @@ def shortenRev (room : Int) : Name → Option Name
 def shorten (room : Int) (stem : Name) : Option Name :=
   (shortenRev room stem.reverse).map List.reverse
 
-/-- `stem = path.stem if suffix else path.name` (line 139). -/
+/-- `stem = path.stem if suffix else path.name` in `publish_temp_path`. -/
 def tempStem (name suffix : Name) : Name := if suffix = [] then name else pathStem name
 
-/-- `publish_temp_path(path, suffix=suffix)` (lines 139-144), the name it returns. -/
+/-- `publish_temp_path(path, suffix=suffix)`, the name it returns. -/
 def publishTempPath (name suffix : Name) (i : TempId) : Option Name :=
   let tail := i.text ++ suffix
   let room : Int := NAME_MAX - bytes ('.' :: tail)
   (shorten room (tempStem name suffix)).map fun stem => '.' :: (stem ++ tail)
 
-/-- `_family_base` (lines 172-179). -/
+/-- `_family_base`. -/
 def familyBase (digest : Name → Name) (name : Name) : Name :=
   let limit := NAME_MAX - 2 * TEMP_OVERHEAD
   if bytes name ≤ limit then name
@@ -130,16 +143,16 @@ def familyBase (digest : Name → Name) (name : Name) : Name :=
     let short := jamma ++ digest name
     if bytes (short ++ pathSuffix name) ≤ limit then short ++ pathSuffix name else short
 
-/-- `OutputBatch.stage` (lines 250-251). -/
+/-- `OutputBatch.stage`. -/
 def stageName (digest : Name → Name) (target : Name) (i : TempId) : Option Name :=
   let base := familyBase digest target
   publishTempPath base (pathSuffix base) i
 
-/-- `_save_original` (line 384): `publish_temp_path(_family_base(target))`. -/
+/-- `_save_original`: `publish_temp_path(_family_base(target))`. -/
 def backupName (digest : Name → Name) (target : Name) (k : TempId) : Option Name :=
   publishTempPath (familyBase digest target) [] k
 
-/-- A writer's `AtomicOutput(stage, suffix=writer)` (line 62) inside a stage. -/
+/-- A writer's `AtomicOutput(stage, suffix=writer)` inside a stage. -/
 def nestedName (digest : Name → Name) (target : Name) (i : TempId) (writer : Name)
     (j : TempId) : Option Name :=
   (stageName digest target i).bind fun stage => publishTempPath stage writer j
@@ -156,7 +169,7 @@ def dropPrefix : Name → Name → Option Name
   | _ :: _, [] => none
   | c :: p, d :: n => if c = d then dropPrefix p n else none
 
-/-- `_TEMP_ID` (line 34), `\.tmp\.[0-9]+\.[0-9a-f]{8}`, consumed from the front. -/
+/-- `_TEMP_ID`, `\.tmp\.[0-9]+\.[0-9a-f]{8}`, consumed from the front. -/
 def dropTempId (n : Name) : Option Name :=
   match dropPrefix tmpMark n with
   | none => none
@@ -167,7 +180,7 @@ def dropTempId (n : Name) : Option Name :=
       then some (h.drop 8) else none
     | _ => none
 
-/-- `re.fullmatch(_recovery_pattern(base), n)` (lines 362-372):
+/-- `re.fullmatch(_recovery_pattern(base), n)`:
 `\.(?:{stem}{ID}{suffix}|{name}{ID}|\.{stem}{ID}{suffix}{ID}|\.{stem}{ID}{ID}{suffix})`. -/
 def recoveryMatch (base n : Name) : Bool :=
   let stem := pathStem base
@@ -179,14 +192,14 @@ def recoveryMatch (base n : Name) : Bool :=
   ((two.bind (dropPrefix suffix)).bind dropTempId) == some [] ||
   ((two.bind dropTempId).bind (dropPrefix suffix)) == some []
 
-/-- `_warn_about_leftovers` (lines 346-349): the base pattern, and the target's own when
+/-- `_warn_about_leftovers`: the base pattern, and the target's own when
 `base != path`. -/
 def leftoverMatch (digest : Name → Name) (target n : Name) : Bool :=
   let base := familyBase digest target
   recoveryMatch base n || (base != target && recoveryMatch target n)
 
 /-- The name `publish_temp_path(path, suffix=suffix)` returns when it keeps the whole stem
-(lines 139-144, `publishTempPath_keeps_fitting_stem`). -/
+(`publishTempPath_keeps_fitting_stem`). -/
 def wholeTemp (name suffix : Name) (i : TempId) : Name :=
   '.' :: (tempStem name suffix ++ (i.text ++ suffix))
 

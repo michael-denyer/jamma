@@ -1,6 +1,6 @@
 import Std.Tactic
 /-!
-Source: src/jamma/io/_native_matrix_writer.py:48-52,55-63,65-95.
+Source: src/jamma/io/_native_matrix_writer.py::write_native_matrix.
 Source read at 37a28545.
 Python integer arithmetic with rows >= 0, columns > 0, n_workers > 0.
 Rows and block sizes use Nat because callers reject negative dimensions.
@@ -60,7 +60,7 @@ theorem remaining_decreases (rows block start : Nat) (hb : 0 < block) (hs : star
     rows - next_start rows block start < rows - start := by
   unfold next_start; omega
 
-/-- The same ceiling division and cap used at writer line 52. -/
+/-- The same ceiling division and cap `write_native_matrix` uses for its workers. -/
 def workers (rows block requested : Nat) : Nat :=
   min requested ((rows + block - 1) / block)
 

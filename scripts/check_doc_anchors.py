@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Verify every ``path#Lnnn`` anchor in the docs still points at what it names.
+"""Verify that the docs and formal models point at what they name.
+
+Markdown ``path#Lnnn`` anchors
+------------------------------
 
 ``docs/CODEMAP.md`` navigates the tree with most of the 94 links of the form
 ``[memory.py:327](../src/jamma/core/memory.py#L327)``. Nothing kept those line
@@ -39,6 +42,23 @@ provably right". Closing the gap means labelling each link with its own symbol,
 label alone is authoritative and the row never has to be consulted. That is a
 change to roughly 120 links across the docs and has not been made.
 
+Citations in the formal models
+------------------------------
+
+The models in ``tla/`` and ``lean/Model/``, their mutation and matrix files, and
+``docs/formal-*.md`` cite code in prose, where nothing can check a line number.
+They cite it by name instead, as
+``src/jamma/utils/atomic_publish.py::OutputBatch.stage``: the repo-relative path,
+``::``, and the qualified name. The name must be defined in that file.
+
+A line number fails, whether it follows a filename, stands alone after a colon or
+is written as "line 52", unless an ``@`` suffix pins it to the commit it was read
+at, as in ``loco_workers.py:131-132@6ac76bd``. A commit named elsewhere in the
+file pins nothing. The hash is not looked up, because a CI clone may not hold it.
+
+``UNCONVERTED`` caps the line citations a file may still hold. It fails once that
+file has none left, so that the entry is removed.
+
 Usage:
   python3 scripts/check_doc_anchors.py
 """
@@ -65,6 +85,16 @@ SKIP_FILES: frozenset[str] = frozenset({"LICENSE.md"})
 PY_SUFFIXES: frozenset[str] = frozenset({".py", ".pyi"})
 C_SUFFIXES: frozenset[str] = frozenset({".c", ".h"})
 
+FORMAL_PATHSPECS = (
+    "tla/*.tla",
+    "tla/*.matrix",
+    "tla/*.mutations",
+    "lean/Model/*.lean",
+    "lean/Model/*.mutations",
+    "docs/formal-*.md",
+)
+UNCONVERTED: dict[str, int] = {"tla/LocoWorkers.tla": 5}
+
 LINK = re.compile(r"\[([^\]]*)\]\(([^)\s]+?)#L(\d+)\)")
 BACKTICKED = re.compile(r"`([A-Za-z_][A-Za-z0-9_.]*)(?:\(\))?`")
 FILENAME_LIKE = re.compile(r"/|\.(?:py|pyi|c|h|md|toml|yml|yaml|sh|json|txt)$")
@@ -72,6 +102,19 @@ C_DEFINITION = re.compile(
     r"^(?:[A-Za-z_][A-Za-z0-9_ *]*\b(?P<fn>[A-Za-z_][A-Za-z0-9_]*)\s*\("
     r"|\s*#\s*define\s+(?P<macro>[A-Za-z_][A-Za-z0-9_]*)\b"
     r"|\s*(?:typedef\s+)?struct\s+(?P<struct>[A-Za-z_][A-Za-z0-9_]*))"
+)
+LINE_CITATION = re.compile(
+    r"(?:[\w./-]+\.(?:py|pyi|c|h|cpp|sh|lean|tla|md|toml|ya?ml):\d+(?:-\d+)?"
+    r"|(?<![\w.:/\[\\-]):\d+(?:-\d+)?"
+    r"|\b(?i:lines?)\s+\d+(?:-\d+)?"
+    r"|\bat\s+\d{3,}(?:-\d+)?"
+    r"|(?<![\w.:#+-])\d{2,}-\d{2,}(?![\w-]|\.\d)"
+    r"|(?<!\S)\(\d{3,}\))"
+    r"(?!\w)(?P<pin>@[0-9a-f]{7,40}\b)?"
+)
+SYMBOL_CITATION = re.compile(
+    r"(?<![\w./-])(?P<path>[\w./-]+\.(?:py|pyi|c|h|cpp))"
+    r"::(?P<name>[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)"
 )
 
 
@@ -99,6 +142,76 @@ def _c_definition_at(line: str) -> str | None:
     if match is None:
         return None
     return match.group("fn") or match.group("macro") or match.group("struct")
+
+
+def _python_qualnames(source: str) -> set[str]:
+    """Return the dotted names defined in Python source.
+
+    Classes and functions at any depth, and assignments in a module or class body.
+    """
+    names: set[str] = set()
+
+    def walk(node: ast.AST, prefix: str, in_function: bool) -> None:
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+                names.add(prefix + child.name)
+                is_function = not isinstance(child, ast.ClassDef)
+                walk(child, f"{prefix}{child.name}.", is_function)
+                continue
+            if isinstance(child, ast.Assign | ast.AnnAssign) and not in_function:
+                targets = (
+                    child.targets if isinstance(child, ast.Assign) else [child.target]
+                )
+                names.update(prefix + t.id for t in targets if isinstance(t, ast.Name))
+            walk(child, prefix, in_function)
+
+    walk(ast.parse(source), "", False)
+    return names
+
+
+def _cited_names(target: Path) -> set[str]:
+    """Return the names a ``path::name`` citation of ``target`` may use."""
+    lines = read_lines(target, errors="replace")
+    if target.suffix in PY_SUFFIXES:
+        return _python_qualnames("\n".join(lines))
+    return {name for line in lines if (name := _c_definition_at(line))}
+
+
+def _check_citations(rel: str, text: str, root: Path) -> tuple[list[str], int]:
+    """Check one formal file's citations.
+
+    Args:
+        rel: Repo-relative path of the file.
+        text: Its whole content, so that a citation may wrap onto the next line.
+        root: Repository the cited paths are relative to.
+
+    Returns:
+        A description of each problem, and the number of ``path::name`` citations.
+    """
+
+    def where(match: re.Match[str]) -> str:
+        return f"{rel}:{text.count(chr(10), 0, match.start()) + 1}"
+
+    problems: list[str] = []
+    numbered = [m for m in LINE_CITATION.finditer(text) if not m["pin"]]
+    if len(numbered) > UNCONVERTED.get(rel, 0):
+        problems += [
+            f"{where(m)}: line citation {' '.join(m[0].split())!r}" for m in numbered
+        ]
+    elif rel in UNCONVERTED and not numbered:
+        problems.append(f"{rel}: has no line citation left; drop it from UNCONVERTED")
+
+    symbols = 0
+    for match in SYMBOL_CITATION.finditer(text):
+        symbols += 1
+        target = root / match["path"]
+        if not target.is_file():
+            problems.append(f"{where(match)}: {match['path']} does not exist")
+        elif match["name"] not in _cited_names(target):
+            problems.append(
+                f"{where(match)}: `{match['name']}` is not defined in {match['path']}"
+            )
+    return problems, symbols
 
 
 def _symbol_candidates(text: str) -> list[str]:
@@ -205,25 +318,38 @@ def main() -> int:
                 if problem is not None:
                     problems.append(problem)
 
-    skipped = report_unreadable(unreadable)
-    if problems:
-        # stdout, not stderr: this lint has always reported there, and its
-        # tests read result.stdout.
-        return max(
-            skipped,
-            report(
-                f"Stale documentation anchors "
-                f"({len(problems)} of {anchors} checked):\n",
-                problems,
-                "Each anchor should point at the line where its symbol is defined.\n"
-                "Fix the line number, or the symbol name, or drop the anchor.",
-                stream=sys.stdout,
-            ),
+    formal, unread_formal = read_batch(tracked_files(*FORMAL_PATHSPECS), root=root)
+    bad_citations: list[str] = []
+    symbols = 0
+    for path, rows in formal.items():
+        found, count = _check_citations(
+            path.relative_to(root).as_posix(), "\n".join(rows), root
         )
+        bad_citations += found
+        symbols += count
 
-    if skipped == 0:
-        print(f"check_doc_anchors: {anchors} anchors OK")
-    return skipped
+    # stdout, not stderr: this lint has always reported there, and its
+    # tests read result.stdout.
+    status = max(
+        report_unreadable(sorted({*unreadable, *unread_formal})),
+        report(
+            f"Stale documentation anchors ({len(problems)} of {anchors} checked):\n",
+            problems,
+            "Each anchor should point at the line where its symbol is defined.\n"
+            "Fix the line number, or the symbol name, or drop the anchor.",
+            stream=sys.stdout,
+        ),
+        report(
+            f"Bad code citations in the formal models ({len(bad_citations)}):\n",
+            bad_citations,
+            "Cite code as path::qualified.name, not by line number.\n"
+            "To cite a line of an old revision, append @<commit>.",
+            stream=sys.stdout,
+        ),
+    )
+    if status == 0:
+        print(f"check_doc_anchors: {anchors} anchors and {symbols} symbol citations OK")
+    return status
 
 
 if __name__ == "__main__":

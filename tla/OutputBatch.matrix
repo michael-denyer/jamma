@@ -17,8 +17,9 @@ run faults2-env2 | N=2 HasOrig={2} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailA
 run ints2-env2 | N=2 HasOrig={1,2} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={"scan","capture","commit","reserve","aside","resdiscard","rollback","discard","cleanup"} MaxInts=2 EnvOps=2 EnvKinds={"create","publish","del"} EnvIn={"T","S","B","L"} EnvInWindows=FALSE Kill=FALSE
 run ints2-envcreateB | N=2 HasOrig={1,2} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={"scan","capture","commit","reserve","aside","resdiscard","rollback","discard","cleanup"} MaxInts=2 EnvOps=2 EnvKinds={"create"} EnvIn={"B"} EnvInWindows=FALSE Kill=FALSE
 # FailedBodyPublishesNothing: the with-body raises with no fault, interrupt
-# or other actor, so nothing but the early return (:268-269) keeps the
-# commit from running.
+# or other actor, so nothing but the early return in
+# src/jamma/utils/atomic_publish.py::OutputBatch.__exit__ keeps the commit from
+# running.
 run body-plain | N=2 HasOrig={1} LinkOK=TRUE BodyFails=TRUE Leftovers=0 FailAt={} MaxFaults=0 IntAt={} MaxInts=0 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
 run body-faults | N=2 HasOrig={1,2} LinkOK=TRUE BodyFails=TRUE Leftovers=0 FailAt={"list","scanstat","capture","verify","savestat","link","linkperm","open","fstat","aside","publish","rsstat","rsverify","rsreplace","rsunlink","dverify","dunlink","clunlink"} MaxFaults=2 IntAt={} MaxInts=0 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
 run body-ints | N=2 HasOrig={1,2} LinkOK=TRUE BodyFails=TRUE Leftovers=0 FailAt={} MaxFaults=0 IntAt={"scan","capture","commit","reserve","aside","resdiscard","rollback","discard","cleanup"} MaxInts=2 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE

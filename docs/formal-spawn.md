@@ -20,11 +20,13 @@ that dependency is confined to this caller and tested with real spawn workers.
 |---|---|---|---|
 | Spawn matrix I/O | Parent and 1, 2 or 3 processes; ordered result wait with timeout | Each task borrows a disjoint memmap slice; parent retains files until pool joins | PASS after the health-check fix |
 
-`Acquire` maps to the library task dispatch from `_parallel_text.py:121`.
-`Finish`, `Fail` and `Die` map to the worker functions passed by
-`matrix_reader.py:236` and `matrix_writer.py:193`. `Receive` maps to
-`_parallel_text.py:130`. `Poll` maps to the process checks at lines 123-132;
-`Terminate` and `Join` map to lines 136-137. The original failing trace claims
+`Acquire` maps to the library task dispatch, `pool.imap`, in
+`src/jamma/io/_parallel_text.py::run_spawn_pool`. `Finish`, `Fail` and `Die` map
+to the worker functions passed by
+`src/jamma/io/matrix_reader.py::read_matrix_parallel` and
+`src/jamma/io/matrix_writer.py::write_matrix_parallel`. In `run_spawn_pool`,
+`Receive` maps to `results.next`, `Poll` to the process checks, and `Terminate`
+and `Join` to `pool.terminate` and `pool.join`. The original failing trace claims
 items 1 and 2, completes item 1, loses item 2 when its worker exits, consumes
 item 1, and then stutters waiting for item 2 forever. No other worker can
 supply that result. The new timeout/health check escapes that wait.

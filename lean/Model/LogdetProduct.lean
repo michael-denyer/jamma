@@ -2,11 +2,11 @@ import Std.Tactic
 /-!
 # LogdetProduct
 
-Source: src/jamma/lmm/_lmm_logdet.h:31-38 (`logdet_frexp_bits`) and 59-92
-(`logdet_h_lambda`), src/jamma/lmm/_lmm_support.c:74-100 (`validate_eigenvalues`,
-one eigenvalue per call here). Context only: src/jamma/lmm/_lmm_lambda_search.h:31-128,
-which chooses the lambdas passed to `logdet_h_lambda` and clamps each to l_max
-in `search_lambda`.
+Source: src/jamma/lmm/_lmm_logdet.h::logdet_frexp_bits,
+src/jamma/lmm/_lmm_logdet.h::logdet_h_lambda and
+src/jamma/lmm/_lmm_support.c::validate_eigenvalues (one eigenvalue per call here).
+Context only: src/jamma/lmm/_lmm_lambda_search.h::search_lambda, which clamps
+each lambda passed to `logdet_h_lambda` to l_max.
 Source read at 0e7be3db.
 
 Assumptions:
@@ -34,7 +34,7 @@ namespace LogdetProduct
 
 /-! ## The bit split -/
 
-/-- `_lmm_logdet.h:32-38`. Returns the pattern of `m` and `*e`. -/
+/-- `logdet_frexp_bits`. Returns the pattern of `m` and `*e`. -/
 def logdet_frexp_bits (u : Nat) : Nat × Int :=
   let e : Int := (((u >>> 52) &&& 0x7ff : Nat) : Int) - 1022
   let m : Nat := (u &&& 0x800fffffffffffff) ||| (1022 <<< 52)
@@ -84,7 +84,7 @@ def normQ : Nat → Rat → Int → Rat × Int
 
 def frexpQ (p : Rat) : Rat × Int := normQ 1100 p 0
 
-/-! ## `logdet_h_lambda`, `_lmm_logdet.h:59-92` -/
+/-! ## `logdet_h_lambda`, `_lmm_logdet.h` -/
 
 structure Lanes where
   p0 : Rat
@@ -102,7 +102,7 @@ structure Step where
   vals : List Rat
   exps : List Int
 
-/-- One main-loop iteration at index `i`, `_lmm_logdet.h:67-77`. -/
+/-- One main-loop iteration of `logdet_h_lambda` at index `i`. -/
 def mainStep (rnd : Rat → Rat) (u : Nat → Nat) (i : Nat) (s : Lanes) : Step :=
   let q0 := rnd (s.p0 * mant (u i))
   let q1 := rnd (s.p1 * mant (u (i + 1)))
@@ -126,7 +126,7 @@ def mainStep (rnd : Rat → Rat) (u : Nat → Nat) (i : Nat) (s : Lanes) : Step 
   else
     ⟨⟨q0, q1, q2, q3, f0, f1, f2, f3⟩, [q0, q1, q2, q3], [f0, f1, f2, f3]⟩
 
-/-- `for (; i + 4 <= n_samples; i += 4)`, `_lmm_logdet.h:66`. Returns the exit index. -/
+/-- `for (; i + 4 <= n_samples; i += 4)` in `logdet_h_lambda`. Returns the exit index. -/
 def mainLoop (rnd : Rat → Rat) (u : Nat → Nat) (n : Nat) : Nat → Nat → Lanes → Nat × Step
   | 0, i, s => (i, ⟨s, [], []⟩)
   | fuel + 1, i, s =>
@@ -136,7 +136,7 @@ def mainLoop (rnd : Rat → Rat) (u : Nat → Nat) (n : Nat) : Nat → Nat → L
       (t.1, ⟨t.2.s, r.vals ++ t.2.vals, r.exps ++ t.2.exps⟩)
     else (i, ⟨s, [], []⟩)
 
-/-- `for (; i < n_samples; i++)` on lane 0, `_lmm_logdet.h:79-82`. -/
+/-- `for (; i < n_samples; i++)` on lane 0 in `logdet_h_lambda`. -/
 def tailLoop (rnd : Rat → Rat) (u : Nat → Nat) (n : Nat) :
     Nat → Nat → Rat → Int → Rat × Int × List Rat × List Int
   | 0, _, p, e => (p, e, [], [])
@@ -209,7 +209,7 @@ def prodOnePlus : List Rat → Rat
   | [] => 1
   | d :: ds => (1 + d) * prodOnePlus ds
 
-/-! ## `validate_eigenvalues`, `_lmm_support.c:74-100`, and `lambda * ev + 1.0` -/
+/-! ## `validate_eigenvalues`, `_lmm_support.c`, and `lambda * ev + 1.0` -/
 
 inductive Dbl where
   | fin (x : Rat)

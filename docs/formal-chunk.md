@@ -2,8 +2,8 @@
 
 | Target | Threads, shared state and waits | Terminal states and resources | Verdict |
 | --- | --- | --- | --- |
-| `_overlapped_chunks` / `_drive_pipeline`, `chunk_pipeline.py:103-198`; `_ChunkEngine`, `chunk_runner_numpy.py:266-374` | Foreground and one background worker; chunk counter, reusable rotation buffers, current chunk and future. Foreground waits on Future.result; executor close waits for background callable completion. Future completion wakes its waiter. | Completed, failed or interrupted driver. Background rotation must end before process-wide BLAS restoration. Buffer leases belong to the current compute, in-flight prepare or future result, or are reusable. | Original interrupted cleanup failed; with the completion barrier every two-buffer configuration passes. The one-buffer boundary fails as expected. |
-| Buffer modulo and chunk geometry, `chunk_runner_numpy.py:313-314`, `chunk_sizing.py:141-148` | Sequential Python integer arithmetic; a pipelined plan always has two buffers, derived from `use_pipeline`. | Distinct slots for adjacent prepared chunks. | Arithmetic proof belongs to the separate Lean target; protocol model detects unsafe one-buffer use. |
+| `src/jamma/lmm/chunk_pipeline.py::_overlapped_chunks` / `src/jamma/lmm/chunk_pipeline.py::_drive_pipeline`; `src/jamma/lmm/chunk_runner_numpy.py::_ChunkEngine` | Foreground and one background worker; chunk counter, reusable rotation buffers, current chunk and future. Foreground waits on Future.result; executor close waits for background callable completion. Future completion wakes its waiter. | Completed, failed or interrupted driver. Background rotation must end before process-wide BLAS restoration. Buffer leases belong to the current compute, in-flight prepare or future result, or are reusable. | Original interrupted cleanup failed; with the completion barrier every two-buffer configuration passes. The one-buffer boundary fails as expected. |
+| Buffer modulo and chunk geometry, `src/jamma/lmm/chunk_runner_numpy.py::_ChunkEngine.prepare`, `src/jamma/lmm/chunk_sizing.py::LmmChunkPlan.n_buffers` | Sequential Python integer arithmetic; a pipelined plan always has two buffers, derived from `use_pipeline`. | Distinct slots for adjacent prepared chunks. | Arithmetic proof belongs to the separate Lean target; protocol model detects unsafe one-buffer use. |
 
 The shipped pipeline has exactly one background worker and two rotation buffers.
 Two or three pipeline workers are outside this protocol's callers. The helper's
@@ -23,10 +23,11 @@ termination, error cleanup and full-drive termination.
 The reachable original-code trace is initial prepare, successor submission,
 background rotation, foreground compute failure, executor join, SIGINT during
 join, then BLAS restoration while rotation is still active. The submit maps to
-`chunk_pipeline.py:140`; rotation maps to `chunk_runner_numpy.py:316-324`;
-compute maps to `chunk_pipeline.py:197`; executor scope and BLAS restoration
-map to `chunk_pipeline.py:182-185`. Before the fix the executor at that site
-was the standard library ThreadPoolExecutor.
+`src/jamma/lmm/chunk_pipeline.py::_overlapped_chunks`; rotation maps to
+`src/jamma/lmm/chunk_runner_numpy.py::_ChunkEngine.prepare`; compute, executor
+scope and BLAS restoration map to
+`src/jamma/lmm/chunk_pipeline.py::_drive_pipeline`. Before the fix the executor
+there was the standard library ThreadPoolExecutor.
 
 The mutation "interrupted join returns while the worker still rotates" in
 `tla/ChunkPipeline.mutations` restores that executor. With two buffers, three
@@ -48,8 +49,9 @@ insufficient on affected CPython versions because an interrupted join can mark
 the thread stopped while its target still runs.
 
 The one-buffer trace prepares item 1 in slot 1, submits item 2, then item 2
-writes slot 1 while item 1 still belongs to compute. The exact allocation is
-`chunk_runner_numpy.py:313-324`. This is unreachable through `LmmChunkPlan`,
+writes slot 1 while item 1 still belongs to compute. The exact allocation is in
+`src/jamma/lmm/chunk_runner_numpy.py::_ChunkEngine.prepare`. This is unreachable
+through `LmmChunkPlan`,
 which selects two buffers whenever it selects pipelining. Changing that policy
 would make the counterexample reachable. No production guard or fix is added
 for this prohibited internal configuration.

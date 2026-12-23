@@ -3,23 +3,27 @@
 # OutputBatch.matrix so its runs still get the every-action-fired check.
 spec OutputBatch.tla
 check INVARIANTS TypeOK NoSilentLoss AllOrNothing FailedBodyPublishesNothing NoForeignClobber CleanupNamed LeftoversNamed FailsOnlyForCause
-# Counter-examples. CleanupNamed: an interrupt at __exit__ entry (:265-266,
-# before its try) leaves stages that only the next run's scan names. Run
+# Counter-examples. CleanupNamed: an interrupt at entry to
+# src/jamma/utils/atomic_publish.py::OutputBatch.__exit__, before its try,
+# leaves stages that only the next run's scan names. Run
 # cleanup-int in OutputBatch.matrix passes: the cleanup loop's handler names the stages left.
 run cex-entry-int | N=1 HasOrig={1} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={"entry"} MaxInts=1 EnvOps=0 EnvKinds={} EnvIn={} EnvInWindows=FALSE Kill=FALSE
 # NoForeignClobber: another actor replaces or creates an entry between a
-# check and the act that relies on it (assumption 6). Restore: between
-# backup.verify() (:468) and the rename onto the target (:469), and onto a
-# target found absent (:460). Discard: between verify (:225) and
-# unlink_quietly (:231). Rename aside: between open("xb") (:441) and
-# target.replace(backup) (:444). Unlink: between the identity check
-# (:460-466) and target.unlink() (:471).
+# check and the act that relies on it (assumption 6). Restore, in
+# src/jamma/utils/atomic_publish.py::_restore: between backup.verify() and the
+# rename onto the target, and onto a target found absent. Discard, in
+# src/jamma/utils/atomic_publish.py::_TrackedFile.discard: between verify and
+# unlink_quietly. Rename aside, in
+# src/jamma/utils/atomic_publish.py::_save_original: between open("xb") and
+# target.replace(backup). Unlink, in _restore: between the identity check and
+# target.unlink().
 run cex-window-restore | N=2 HasOrig={1} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={"publish"} MaxFaults=1 IntAt={} MaxInts=0 EnvOps=1 EnvKinds={"publish"} EnvIn={"T"} EnvInWindows=TRUE Kill=FALSE
 run cex-window-target | N=2 HasOrig={1} LinkOK=FALSE BodyFails=FALSE Leftovers=0 FailAt={"publish"} MaxFaults=1 IntAt={} MaxInts=0 EnvOps=1 EnvKinds={"create"} EnvIn={"T"} EnvInWindows=TRUE Kill=FALSE
 run cex-window-discard | N=1 HasOrig={1} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={} MaxInts=0 EnvOps=2 EnvKinds={"create","del"} EnvIn={"B"} EnvInWindows=TRUE Kill=FALSE
 run cex-window-aside | N=1 HasOrig={1} LinkOK=FALSE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={} MaxInts=0 EnvOps=2 EnvKinds={"create","del"} EnvIn={"B"} EnvInWindows=TRUE Kill=FALSE
 run cex-window-unlink | N=2 HasOrig={2} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={"publish"} MaxFaults=1 IntAt={} MaxInts=0 EnvOps=2 EnvKinds={"publish"} EnvIn={"T"} EnvInWindows=TRUE Kill=FALSE
-# AllOrNothing: another actor deletes the stage after stage.verify() (:303)
-# and creates a file at its name before the rename onto the target (:305),
-# which publishes that file and returns.
+# AllOrNothing: another actor deletes the stage after stage.verify() in
+# src/jamma/utils/atomic_publish.py::OutputBatch._commit and creates a file at
+# its name before the rename onto the target, which publishes that file and
+# returns.
 run cex-window-stage | N=1 HasOrig={} LinkOK=TRUE BodyFails=FALSE Leftovers=0 FailAt={} MaxFaults=0 IntAt={} MaxInts=0 EnvOps=2 EnvKinds={"create","del"} EnvIn={"S"} EnvInWindows=TRUE Kill=FALSE

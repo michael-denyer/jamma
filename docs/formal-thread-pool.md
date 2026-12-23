@@ -2,34 +2,38 @@
 
 | Target | Threads and shared variables | Wait and wake contract | Terminal state and resources | Verdict |
 | --- | --- | --- | --- | --- |
-| `JoiningThreadPoolExecutor`, `src/jamma/core/thread_pool.py:21-99` | One submit/shutdown caller; one, two or three executor workers. `_completion` mutex, `_outstanding` dictionary mapping unique tokens to pending/running, executor queue and worker PCs. Token absence means settled. The model's new/settled distinction is ghost history. | Shutdown checks the dictionary under Condition, enters an explicit wait PC and releases the lock. A settlement notifies all waiters. Spurious wakeups and SIGINT can also leave wait; shutdown reacquires and checks again. | Closed scope. Each callable's arguments stay borrowed until its finally settlement; pending cancellations must prevent a wrapper borrowing after its token disappears. | Every configuration passes. |
+| `src/jamma/core/thread_pool.py::JoiningThreadPoolExecutor` | One submit/shutdown caller; one, two or three executor workers. `_completion` mutex, `_outstanding` dictionary mapping unique tokens to pending/running, executor queue and worker PCs. Token absence means settled. The model's new/settled distinction is ghost history. | Shutdown checks the dictionary under Condition, enters an explicit wait PC and releases the lock. A settlement notifies all waiters. Spurious wakeups and SIGINT can also leave wait; shutdown reacquires and checks again. | Closed scope. Each callable's arguments stay borrowed until its finally settlement; pending cancellations must prevent a wrapper borrowing after its token disappears. | Every configuration passes. |
 
 ## Source correspondence
 
-Registration at lines 48-50 adds a pending token under Condition. Enqueue is an
-unlocked library operation at line 51. A failed submit can happen after enqueue
-and race a wrapper that starts running. The except path at lines 56-61 removes
-only pending tokens. A running callable remains outstanding until its finally
-block at lines 43-46 settles it.
+In `src/jamma/core/thread_pool.py::JoiningThreadPoolExecutor.submit`,
+registration adds a pending token under Condition. Enqueue is an unlocked library
+operation, `super().submit`. A failed submit can happen after enqueue and race a
+wrapper that starts running. The `except BaseException` path removes only pending
+tokens. A running callable remains outstanding until the `finally` block of
+`src/jamma/core/thread_pool.py::JoiningThreadPoolExecutor.submit.run` settles it.
 
-The wrapper acquires Condition at lines 38-42. An absent token raises
-CancelledError before borrowing arguments; otherwise it atomically changes the
-dictionary value to running. Settlement at lines 31-36 removes the token and
-notifies under one Condition critical section. Repeated pop of an absent token
+The wrapper, `run`, acquires Condition. An absent token raises CancelledError
+before borrowing arguments; otherwise it atomically changes the dictionary value
+to running. Settlement,
+`src/jamma/core/thread_pool.py::JoiningThreadPoolExecutor.submit.settle`, removes
+the token and notifies under one Condition critical section. Repeated pop of an absent token
 is idempotent, so the counter's duplicate-decrement hazard is eliminated by the
 dictionary representation.
 
-The pending-cancellation barrier at lines 70-81 removes pending entries before
-calling the library's cancel operation at line 83. A SIGINT inside Future.cancel
+The pending-cancellation barrier in
+`src/jamma/core/thread_pool.py::JoiningThreadPoolExecutor.shutdown` removes
+pending entries before calling the library's cancel operation,
+`super().shutdown`. A SIGINT inside Future.cancel
 can skip its callbacks; because pending tokens were already removed, that cannot
 strand shutdown's outstanding set. The model separates this Condition critical
 section from the unlocked library cancel phase and permits interruption between
 them. Claimed but still pending wrappers recheck token membership under Condition
 before they run.
 
-Shutdown's while-loop and wait map to lines 84-86. The interrupt handler at lines
-89-90 retries cleanup, and lines 91-92 propagate the saved interrupt only after
-all borrowed callables have completed. The model records one interrupt; finite
+Shutdown's while-loop and wait are in the same method. Its
+`except KeyboardInterrupt` handler retries cleanup, and the method raises the
+saved interrupt only after all borrowed callables have completed. The model records one interrupt; finite
 repeated interruptions have the same retry transition. Infinite interruptions
 are outside its termination assumption.
 
@@ -80,8 +84,8 @@ resource-release guarantee. Callables eventually return or raise, and the OS
 keeps the interpreter alive. Python exceptions leave a Condition context through
 its normal unlock path; there is no longjmp or os._exit in the helper.
 
-Allocations under Condition are the submit dictionary insertion at line 50 and
-the cancellation dictionary comprehension at lines 76-80. Submit allocation or
+Allocations under Condition are the dictionary insertion in `submit` and the
+cancellation dictionary comprehension in `shutdown`. Submit allocation or
 thread-start failure is represented by the cancellation path. The proof assumes
 shutdown's cleanup allocations succeed; a MemoryError in the dictionary
 comprehension is not handled by the KeyboardInterrupt retry and is outside this

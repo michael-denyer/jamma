@@ -312,7 +312,7 @@ and vendor capability flags, in priority order:
 
 1. **DSYEVD** (in-place, vendor LAPACK) — fastest; requires `O(N²)` workspace (~240 GB for 100k samples)
 2. **DSYEVR** (vendor LAPACK) — lower peak memory (`O(N)` workspace, ~160 GB for 100k samples)
-3. **`np.linalg.eigh`** — used when no vendor LAPACK is available, or when `JLINALG_NO_VENDOR_LAPACK` is set
+3. **`np.linalg.eigh`** — used when no vendor LAPACK is available, or when `JLINALG_NO_VENDOR_LAPACK` is set; holds five matrices at its peak (~85 GB for 46k samples), because it copies the kinship and returns the eigenvectors in a new array
 
 `eigendecompose_kinship` (`lmm/eigen.py`) passes that choice through to
 `jlinalg.eigh(K, driver=...)`: `driver="dsyevr"` when the plan picked DSYEVR,

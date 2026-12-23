@@ -277,9 +277,17 @@ class TestRouteChoice:
 
     @pytest.mark.parametrize("factored", [True, False])
     def test_budget_must_hold_the_second_factor_and_its_scratch(
-        self, monkeypatch, few_snps, factored
+        self, monkeypatch, few_snps, tmp_path, factored
     ):
+        """Solve a cut from the saved kinship, so association adds to the stream.
+
+        At 96 samples the stream's chunk buffers outweigh eigenvectors held in
+        its own buffer, and no budget would separate the two routes.
+        """
         directory, _, phenotype, _ = few_snps
+        phenotype = phenotype.copy()
+        phenotype[:6] = np.nan
+        loco = LocoConfig(kinship_output_dir=tmp_path / "kinship")
         executions = []
         plan = loco_eigen.plan_loco_eigen_driver
 
@@ -289,7 +297,7 @@ class TestRouteChoice:
 
         monkeypatch.setattr(loco_eigen, "plan_loco_eigen_driver", recording)
         use_fake_jlinalg(monkeypatch, _factors_only())
-        _run(directory, phenotype)
+        _run(directory, phenotype, loco=loco)
         execution = executions[0]
         retained_gb = loco_eigen.loco_retained_set_for(execution).while_consuming_gb
 
@@ -304,7 +312,7 @@ class TestRouteChoice:
         use_fake_jlinalg(
             monkeypatch, _factors_only() if factored else _matrix_only(has_factored=1)
         )
-        assert _run(directory, phenotype, mem_budget=budget).n_tested == 72
+        assert _run(directory, phenotype, loco=loco, mem_budget=budget).n_tested == 72
         assert executions[-1].conservative_chunks == execution.conservative_chunks
 
     def test_read_only_cache_hits_stay_matrices_and_misses_use_factors(

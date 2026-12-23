@@ -162,26 +162,27 @@ def plan_loco_eigen_driver(
     *,
     allow_factored: bool = False,
 ) -> EigenDriverPlan:
-    """Plan the per-chromosome eigen driver against what the retained set leaves.
+    """Plan the per-chromosome eigen driver against what the kinship stream leaves.
 
-    The kinship stream's retained set stays live while each chromosome
-    decomposes, so the driver is chosen against the headroom and budget left
-    after it. A negative remainder needs no clamp: the planner's own fit
-    checks already read it as "does not fit".
+    Part of the stream stays live while each chromosome decomposes, so the
+    driver is chosen against the headroom and budget left after that part. A
+    negative remainder needs no clamp: the planner's own fit checks already
+    read it as "does not fit".
 
     ``allow_factored`` asks for eigenvectors kept as two factors. The plan is
     factored only where the machine has the vendor routines and association
     still fits with the second matrix; otherwise it is the plan a caller that
     never asked would get.
     """
-    retained_gb = loco_retained_set_for(execution).while_consuming_gb
+    retained = loco_retained_set_for(execution)
+    beside_gb = retained.beside_lone_solve_gb
     budget_gb = execution.mem_budget_gb
 
     def plan(factored: bool) -> EigenDriverPlan:
         return plan_eigen_driver_for_machine(
             execution.n_samples,
-            available_gb - retained_gb,
-            budget_gb=None if budget_gb is None else budget_gb - retained_gb,
+            available_gb - beside_gb,
+            budget_gb=None if budget_gb is None else budget_gb - beside_gb,
             inplace_blocker=None,
             allow_factored=factored,
         )
@@ -189,7 +190,10 @@ def plan_loco_eigen_driver(
     if allow_factored:
         chosen = plan(True)
         if chosen.factored and memory.admits(
-            retained_gb + execution.price(eigen=chosen).association_gb,
+            retained.while_consuming_gb
+            + retained.lone_consumer_gb(
+                chosen.required_gb, execution.price(eigen=chosen).association_gb
+            ),
             available_gb=available_gb,
             budget_gb=budget_gb,
         ):
@@ -227,12 +231,13 @@ def _tested_snps(
 
 def loco_retained_set_for(execution: ExecutableAssociationPlan) -> LocoRetainedSet:
     """The kinship stream's retained set for this run's resolved kinship shape."""
+    n_mat = execution.resolved_kinship.n_samples
     return loco_retained_set(
-        execution.resolved_kinship.n_samples,
+        n_mat,
         execution.n_input_samples,
         min(DEFAULT_STATS_CHUNK, execution.n_snps_before_filter),
         n_snps=execution.n_snps_before_filter,
-    )
+    )._replace(solves_in_buffer=n_mat == execution.n_samples)
 
 
 def _require_cache_space(directory: Path, run: LocoRun, n_pairs: int) -> None:
@@ -362,7 +367,7 @@ def eigen_pairs_for(
     pairs = _computed_eigen_pairs(
         stream,
         chromosomes,
-        subset_rows=None if execution.resolved_kinship.n_samples == len(rows) else rows,
+        subset_rows=None if retained.solves_in_buffer else rows,
         config=config,
         loco=loco,
         cache_write=cache_write,

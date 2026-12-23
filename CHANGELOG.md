@@ -66,6 +66,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A LOCO run that reads some eigenpairs from the cache and solves the rest now
   names the chromosome and both files when a cached pair cannot be read. Only
   a run with every pair cached named the chromosome.
+- The LOCO memory estimate no longer counts the kinship stream's buffer twice.
+  One worker solves each kinship in that buffer, after the chunk buffers are
+  freed, but the planner added the whole stream to the solver's peak. At
+  100,000 samples and SNPs it asked for 516 GB of free RAM before it would use
+  a DSYEVD-class solver, for a solve that holds 320 GB, so a 528 GB machine
+  could fall back to DSYEVR. It now asks for 350 GB. Runs with
+  room to spare hold more chromosomes per pass, so they read the genotypes
+  fewer times and use more of the RAM that is free. Runs with
+  `JAMMA_LOCO_WORKERS` above 1, and runs that save the kinship and drop
+  samples, solve a copy and keep their estimate. So do runs on NumPy's
+  eigensolver, which copies its input. When `-ksnps` leaves out the first
+  chromosome, the first pass holds one chromosome fewer, because that
+  chromosome's solve runs beside every other one's sums. Results are unchanged.
+- Below 5,000 samples, the check that a kinship is symmetric held three more
+  matrices of its size, one more than the DSYEVD solve that follows. It now
+  compares 64 rows at a time.
 - The wheel and container smoke tests now fail when vendor BLAS or LAPACK is
   lost. `smoke_test_eigen_extension.py` exited 0 when it found no LAPACK and
   when the C `eigh` raised, including on an ABI mismatch. `smoke_test_jlinalg.py`

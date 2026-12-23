@@ -822,9 +822,8 @@ def test_numpy_solver_is_refused_a_budget_below_what_it_holds(monkeypatch, route
     finally:
         tracemalloc.stop()
 
-    too_little, enough = (
-        budget_needed_gb((peak + error) / 1e9) for error in (-half_matrix, half_matrix)
-    )
+    too_little = budget_needed_gb((peak - half_matrix) / 1e9)
+    enough = budget_needed_gb((peak + half_matrix) / 1e9)
     with pytest.raises(MemoryError, match="budget"):
         eigendecompose_kinship(np.eye(n), mem_budget=too_little, show_progress=False)
     eigendecompose_kinship(np.eye(n), mem_budget=enough, show_progress=False)

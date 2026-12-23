@@ -1057,12 +1057,13 @@ Error: Estimated memory (128.50GB, +10.00GB margin, +0.07GB already held by this
 
 A budget must cover three figures: the estimate, a safety margin of 10% of the
 estimate (at most 10 GB), and what the process already held when the run started.
-The CLI starts at about 0.07 GB (macOS, 2026-12-23). A Python session that calls
-`gwas()` or `run_lmm_loco()` with data already loaded starts with that data counted.
-The error names a budget that is enough for the step it refused. `-gk -eigen` checks its two steps in turn
-before it starts, so it can name one budget for each. A LOCO run can also name two:
-a budget far below what it needs shrinks the genotype chunk, and a larger budget
-allows a larger chunk.
+The CLI starts at about 0.07 GB (macOS, 2026-12-23). In a Python session, data
+that is already loaded when you call `gwas()` or `run_lmm_loco()` counts too.
+
+The error names a budget that is enough for the step it refused, so a second try
+can be refused with a larger figure. `-gk -eigen` checks the eigendecomposition,
+then the kinship, before it computes either. A LOCO run sizes its genotype chunk
+to the budget, so raising a very small budget can also raise the estimate.
 
 ### Controlling Memory Behavior
 
@@ -1101,8 +1102,7 @@ print(f"Sufficient: {fits(quote.total_peak_gb, available_ram_gb())}")
 
 JAMMA runs a pre-flight memory check before kinship and eigendecomposition. The
 check estimates peak memory (dominated by eigendecomposition: K + U + workspace)
-and applies a 10% safety margin, capped at 10 GB, against free RAM and against
-`--mem-budget` alike. When vendor DSYEVR
+and applies a 10% safety margin, capped at 10 GB. When vendor DSYEVR
 is available (via jlinalg BLAS dispatch), JAMMA automatically falls back from DSYEVD
 (faster, O(N^2) workspace) to DSYEVR (slower, O(N) workspace) when DSYEVD won't
 fit — this can increase the maximum sample count by ~40% for a given machine size.

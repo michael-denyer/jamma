@@ -162,7 +162,7 @@ ERROR: error! number of columns in the kinship matrix
 ```text
 Error: Covariate file row 15, column 3: cannot parse 'n/a' as numeric (use 'NA' for missing)
 
-Error: Estimated memory (45.2GB) for numpy-streaming exceeds budget (32.0GB). Use --no-check-memory to override.
+Error: Estimated memory (45.20GB, +4.52GB margin, +0.07GB already held by this process) for numpy-streaming exceeds budget (32.0GB). Use --mem-budget 49.80 or more, or --no-check-memory to override.
 ```
 
 Every error includes:

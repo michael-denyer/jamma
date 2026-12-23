@@ -110,13 +110,12 @@ def cohort(tmp_path_factory) -> Path:
 
 @pytest.mark.parametrize(
     "command",
-    [("-lmm", "4", "-loco"), ("-lmm", "4", "-k"), ("-gk", "1", "-eigen")],
+    [("-lmm", "4", "-loco"), ("-lmm", "4", "-k", "{}.cXX.npy"), ("-gk", "1", "-eigen")],
     ids=["loco", "standard", "gk-eigen"],
 )
 def test_the_budget_an_error_names_is_enough(tmp_path, cohort, command):
     """A run with two steps can name a budget for each, before either starts."""
-    if command[-1] == "-k":
-        command = (*command, cohort.with_name("tiny.cXX.npy"))
+    command = [arg.format(cohort) for arg in command]
     budget_gb = 0.05
     for _ in range(3):
         run = _cli(tmp_path, budget_gb, "-bfile", cohort, *command)
@@ -210,10 +209,10 @@ def test_loco_plans_fit_every_budget_from_the_one_they_name(
 
 def test_loco_takes_the_smaller_solver_when_only_it_fits(monkeypatch, process):
     """The margin is due on the solve and the matrices beside it, not the solve."""
-    use_fake_jlinalg(monkeypatch, DRIVERS["no_dsyevr"])
+    use_fake_jlinalg(monkeypatch, FakeJlinalg())
     in_place, _, in_place_gb = _loco_plan(40_000, 1e-6)
     assert in_place is EigenDriver.DSYEVD_INPLACE
-    use_fake_jlinalg(monkeypatch, DRIVERS["in_place"])
+    use_fake_jlinalg(monkeypatch, FakeJlinalg(blas_has_dsyevr=1))
     just_short = memory.budget_needed_gb(in_place_gb) * (1 - 1e-6)
     driver, _, required_gb = _loco_plan(40_000, just_short)
     assert driver is EigenDriver.DSYEVR
@@ -243,6 +242,7 @@ def test_a_chunk_is_sized_to_what_the_budget_leaves(process):
     process_gb=st.sampled_from([0.0, 0.0693, 1.1]),
 )
 def test_the_named_budget_admits_the_refused_peak(required_gb, process_gb):
+    """The next process can start larger, by up to 0.01 GB in 40 CLI runs."""
     with pytest.MonkeyPatch.context() as monkeypatch:
         use_fake_psutil(monkeypatch, available=1e15, rss=process_gb * 1e9)
         with memory.budget_includes_process():
@@ -251,6 +251,8 @@ def test_the_named_budget_admits_the_refused_peak(required_gb, process_gb):
             named = re.search(r"--mem-budget (\S+) or more", str(refused.value))
             assert named
             enough_gb = float(named[1])
+        use_fake_psutil(monkeypatch, available=1e15, rss=process_gb * 1.1e9)
+        with memory.budget_includes_process():
             memory.require(required_gb, 1e6, "a step", budget_gb=enough_gb)
             assert enough_gb <= memory.budget_needed_gb(required_gb) + 0.011
 

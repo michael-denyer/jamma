@@ -337,9 +337,8 @@ def plan_loco_passes(
     holds S_full, K_loco_buf, the disk buffer, and one S_chr per chromosome
     in the batch, with ``consumer_gb`` reserved for the eigen or association
     work that runs while the stream is live. The batch is the largest count
-    whose peak fits ``memory.headroom_gb(available_gb)`` and
-    ``memory.budget_headroom_gb(budget_gb)``, capped by
-    ``max_batch_chrs`` and ``n_chr_with_snps``, and never
+    whose peak fits ``memory.headroom_gb`` and ``memory.budget_headroom_gb``,
+    capped by ``max_batch_chrs`` and ``n_chr_with_snps``, and never
     below one chromosome; the caller gates that floor. A single-pass run is
     ``batch_size == n_chr_with_snps``, one batch covering every chromosome.
 

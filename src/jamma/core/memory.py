@@ -184,8 +184,9 @@ def require(
         resident_gb: Storage already resident and included in required_gb.
 
     Raises:
-        MemoryError: Naming which ceiling failed, how to override, and for a
-            budget the smallest one that would do.
+        MemoryError: Naming which ceiling failed and how to override. A budget
+            error also names a budget that is enough, with a margin on the
+            process's share, because the next process can start a little larger.
     """
     if admits(
         required_gb,
@@ -197,10 +198,12 @@ def require(
 
     needed_gb = budget_needed_gb(required_gb)
     if budget_gb is not None and needed_gb > budget_gb:
-        enough_gb = (math.floor(needed_gb * 100) + 1) / 100
+        process_gb = _process_gb.get()
+        enough_gb = needed_gb + margin_gb(process_gb)
+        enough_gb = (math.floor(enough_gb * 100) + 1) / 100
         message = (
             f"Estimated memory ({required_gb:.2f}GB, +{margin_gb(required_gb):.2f}GB "
-            f"margin, +{_process_gb.get():.2f}GB already held by this process) for "
+            f"margin, +{process_gb:.2f}GB already held by this process) for "
             f"{operation} exceeds budget ({budget_gb}GB). Use --mem-budget "
             f"{enough_gb:.2f} or more, or --no-check-memory to override."
         )

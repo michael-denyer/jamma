@@ -70,11 +70,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   LOCO workers, LOCO passes and genotype chunks are sized by the same rule.
 
   **Some budgets that worked before are now too small.** The error names one that
-  is enough: `Use --mem-budget 0.64 or more`. Allow about 0.07 GB plus 10% on a
-  small run, and 10 GB on one estimated above 100 GB. In a Python session, the
-  data already loaded when `gwas()` or `run_lmm_loco()` starts counts against
-  `mem_budget`. Runs
-  without a budget are planned as before.
+  is enough for the step it refused. Allow about 0.07 GB plus 10% on a small run,
+  and 10 GB on one estimated above 100 GB. In a Python session, `mem_budget` also
+  counts data that is already loaded when you call `gwas()` or `run_lmm_loco()`.
+  Runs without a budget are planned as before.
 - `-gk -eigen` refuses a budget that is too small for the eigendecomposition
   before it computes the kinship. It used to compute and write the kinship first.
 - With one covariate, the C code for `-lmm 3` and `-lmm 4` computes equal

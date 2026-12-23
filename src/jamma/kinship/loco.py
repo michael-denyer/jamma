@@ -337,14 +337,14 @@ def plan_loco_passes(
     holds S_full, K_loco_buf, the disk buffer, and one S_chr per chromosome
     in the batch, with ``consumer_gb`` reserved for the eigen or association
     work that runs while the stream is live. The batch is the largest count
-    whose peak fits ``memory.headroom_gb(available_gb)``, capped by
-    ``budget_gb``, ``max_batch_chrs``, and ``n_chr_with_snps``, and never
+    whose peak fits ``memory.headroom_gb`` and ``memory.budget_headroom_gb``,
+    capped by ``max_batch_chrs`` and ``n_chr_with_snps``, and never
     below one chromosome; the caller gates that floor. A single-pass run is
     ``batch_size == n_chr_with_snps``, one batch covering every chromosome.
 
-    The margin is taken of the requirement via ``memory.headroom_gb``, the
-    same margin ``fits`` applies to the batch it produces, so the two agree
-    except at an exact tie, which the final ``fits`` check settles.
+    Both headrooms take the margin of the requirement, the same margin
+    ``memory.admits`` applies to the batch they produce, so the two agree
+    except at an exact tie, which the final ``admits`` check settles.
 
     Args:
         retained: The stream's live matrices and disk buffer.
@@ -353,7 +353,7 @@ def plan_loco_passes(
         n_chr_with_snps: Chromosomes that take an accumulator slot
             (``_batch_chromosomes``).
         available_gb: Free RAM in GB (the caller reads psutil once).
-        budget_gb: User ceiling in GB without the physical-RAM margin, or None.
+        budget_gb: User-set ceiling in GB, or None for no ceiling.
         max_batch_chrs: Cap on chromosomes per pass, or None.
 
     Returns:
@@ -362,7 +362,7 @@ def plan_loco_passes(
     fixed_gb = retained.while_consuming_gb - retained.matrix_gb + consumer_gb
     capacity_gb = memory.headroom_gb(available_gb)
     if budget_gb is not None:
-        capacity_gb = min(capacity_gb, budget_gb)
+        capacity_gb = min(capacity_gb, memory.budget_headroom_gb(budget_gb))
     batch_size = min(
         n_chr_with_snps, max(1, int((capacity_gb - fixed_gb) / retained.matrix_gb))
     )
@@ -451,8 +451,8 @@ def compute_loco_kinship_streaming(
         mem_budget: User-set ceiling in GB, or None for no ceiling. A second
             capacity beside physical RAM: the batch planner sizes the
             chromosome batch against the smaller of the two, and the gate
-            before pass 1 vetoes the run when the retained set plus
-            ``consumer_gb`` exceeds it.
+            before pass 1 vetoes the run when it does not cover the
+            retained set plus ``consumer_gb`` (``memory.admits``).
         filter_sample_indices: Samples used for SNP filtering, or None for all
             BED samples. Independent of output rows and full-population centering.
         output_chromosomes: Emit a matrix for each of these chromosomes in
@@ -484,7 +484,7 @@ def compute_loco_kinship_streaming(
     Raises:
         MemoryError: If check_memory=True and the retained set (S_full,
             K_loco_buf, one S_chr, accumulation space) plus ``consumer_gb`` does
-            not fit available RAM, or exceeds ``mem_budget``.
+            not fit available RAM or ``mem_budget``.
         ValueError: If no SNPs pass filtering, if all filtered SNPs are on
             a single chromosome, or if ``info_threshold`` > 0 on genotypes
             without INFO.

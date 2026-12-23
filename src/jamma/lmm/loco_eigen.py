@@ -11,6 +11,7 @@ same model the whole-genome writer and every reader use.
 from __future__ import annotations
 
 import errno
+import math
 import shutil
 from collections.abc import Callable, Generator, Iterable
 from contextlib import closing
@@ -37,7 +38,11 @@ from jamma.kinship.io import (
 )
 from jamma.kinship.loco import LocoKinshipStream, LocoRetainedSet, loco_retained_set
 from jamma.lmm.analysed_kinship import AnalysedKinship
-from jamma.lmm.association_plan import DEFAULT_STATS_CHUNK, ExecutableAssociationPlan
+from jamma.lmm.association_plan import (
+    DEFAULT_STATS_CHUNK,
+    ExecutableAssociationPlan,
+    widest_chunks,
+)
 from jamma.lmm.eigen import (
     eigendecompose_kinship_in_scope,
     plan_eigen_driver_for_machine,
@@ -56,7 +61,11 @@ from jamma.lmm.eigen_plan import EigenDriverPlan
 from jamma.lmm.eigenvectors import Eigenvectors
 from jamma.lmm.genotype_source import SampleBasis
 from jamma.lmm.loco_config import LocoConfig, LocoRun
-from jamma.lmm.loco_workers import plan_loco_workers, solve_eigen_pairs
+from jamma.lmm.loco_workers import (
+    LocoWorkerPlan,
+    plan_loco_workers,
+    solve_eigen_pairs,
+)
 from jamma.lmm.schema import LmmConfig
 from jamma.utils.atomic_publish import OutputBatch
 
@@ -100,10 +109,13 @@ class EigenPairSource:
     Attributes:
         pairs: One eigenpair per chromosome. Consume in order; each K_loco is
             dropped before the next is pulled.
+        execution: The run's association plan, its chunk narrowed to what the
+            kinship stream leaves of the budget.
     """
 
     pairs: EigenPairs
     _snp_stats: Callable[[], SnpStats]
+    execution: ExecutableAssociationPlan
 
     @property
     def snp_stats(self) -> SnpStats:
@@ -166,10 +178,8 @@ def plan_loco_eigen_driver(
 ) -> EigenDriverPlan:
     """Plan the per-chromosome eigen driver against what the kinship stream leaves.
 
-    Part of the stream stays live while each chromosome decomposes, so the
-    driver is chosen against the headroom and budget left after that part. A
-    negative remainder needs no clamp: the planner's own fit checks already
-    read it as "does not fit".
+    Part of the stream stays live while each chromosome decomposes. Free RAM is
+    what that part leaves (below zero nothing fits). The budget bounds them both.
 
     ``allow_factored`` asks for eigenvectors kept as two factors. The plan is
     factored only where the machine has the vendor routines and association
@@ -184,8 +194,10 @@ def plan_loco_eigen_driver(
         return plan_eigen_driver_for_machine(
             execution.n_samples,
             available_gb - beside_gb,
-            budget_gb=None if budget_gb is None else budget_gb - beside_gb,
+            budget_gb=budget_gb,
             inplace_blocker=None,
+            resident_gb=beside_gb,
+            input_overhead_gb=beside_gb,
             allow_factored=factored,
         )
 
@@ -201,6 +213,67 @@ def plan_loco_eigen_driver(
         ):
             return chosen
     return plan(False)
+
+
+def plan_loco_solves(
+    execution: ExecutableAssociationPlan,
+    available_gb: float,
+    *,
+    requested: int,
+    n_chr: int,
+    cores: int,
+    allow_factored: bool = False,
+) -> tuple[EigenDriverPlan, LocoWorkerPlan]:
+    """Plan the eigen driver and the workers of one LOCO run, ceilings included."""
+    eigen_plan = plan_loco_eigen_driver(
+        execution, available_gb, allow_factored=allow_factored
+    )
+    retained = loco_retained_set_for(execution)
+    quote = execution.price(eigen=eigen_plan)
+    workers = plan_loco_workers(
+        requested,
+        n_chr=n_chr,
+        cores=cores,
+        retained=retained,
+        eigen_plan=eigen_plan,
+        available_gb=available_gb,
+        budget_gb=execution.mem_budget_gb,
+        association_gb=max(quote.selection_gb, quote.association_gb)
+        - retained.statistics_gb,
+    )
+    return eigen_plan, workers
+
+
+def fit_loco_chunk(
+    execution: ExecutableAssociationPlan,
+    available_gb: float,
+    *,
+    allow_factored: bool = False,
+) -> ExecutableAssociationPlan:
+    """Narrow the chunk until one worker's run fits the budget.
+
+    ``plan_association`` sizes the chunk for association alone. A LOCO run
+    associates beside the kinship stream, so a chunk that takes the whole
+    budget would be refused at every budget too small for the widest chunk.
+    """
+    stream_gb = loco_retained_set_for(execution).while_consuming_gb
+
+    def fits(candidate: ExecutableAssociationPlan) -> bool:
+        _, lone = plan_loco_solves(
+            candidate,
+            available_gb,
+            requested=1,
+            n_chr=1,
+            cores=1,
+            allow_factored=allow_factored,
+        )
+        return memory.admits(
+            stream_gb + lone.consumer_gb,
+            available_gb=math.inf,
+            budget_gb=execution.mem_budget_gb,
+        )
+
+    return widest_chunks(execution, fits)
 
 
 def factored_rotation_pays(tested: dict[str, np.ndarray], n_samples: int) -> bool:
@@ -337,28 +410,23 @@ def eigen_pairs_for(
         _require_cache_space(cache_write.generation.directory, run, len(missing))
     execution = run.execution
     available_gb = memory.available_ram_gb()
-    eigen_plan = plan_loco_eigen_driver(
-        execution,
-        available_gb,
-        allow_factored=cache_write is None
-        and factored_rotation_pays(
-            _tested_snps(chromosomes, missing, loco.snps_indices), execution.n_samples
-        ),
-    )
-    retained = loco_retained_set_for(execution)
-    quote = execution.price(eigen=eigen_plan)
-    workers = plan_loco_workers(
-        get_loco_worker_count(),
-        n_chr=len(missing),
-        cores=get_physical_core_count(),
-        retained=retained,
-        eigen_plan=eigen_plan,
-        available_gb=available_gb,
-        budget_gb=config.mem_budget,
-        association_gb=max(quote.selection_gb, quote.association_gb)
-        - retained.statistics_gb,
+    allow_factored = cache_write is None and factored_rotation_pays(
+        _tested_snps(chromosomes, missing, loco.snps_indices), execution.n_samples
     )
     if config.check_memory:
+        execution = fit_loco_chunk(
+            execution, available_gb, allow_factored=allow_factored
+        )
+    eigen_plan, workers = plan_loco_solves(
+        execution,
+        available_gb,
+        requested=get_loco_worker_count(),
+        n_chr=len(missing),
+        cores=get_physical_core_count(),
+        allow_factored=allow_factored,
+    )
+    if config.check_memory:
+        retained = loco_retained_set_for(execution)
         minimum = retained.while_consuming_gb + workers.consumer_gb
         logger.info(
             f"Memory estimate (numpy-loco): {minimum:.1f}GB minimum for the "
@@ -378,7 +446,7 @@ def eigen_pairs_for(
         workers=workers.workers,
         cache=cache,
     )
-    return EigenPairSource(pairs, lambda: stream.snp_stats)
+    return EigenPairSource(pairs, lambda: stream.snp_stats, execution)
 
 
 def _kinship_stream(
@@ -457,7 +525,9 @@ def _cached_source(
                     del matrix
                 yield from pairs
 
-        return EigenPairSource(save_then_read(), lambda: stream.snp_stats)
+        return EigenPairSource(
+            save_then_read(), lambda: stream.snp_stats, run.execution
+        )
 
     stats = run.dataset.stats(
         None if len(rows) == run.dataset.n_samples else rows,
@@ -470,7 +540,7 @@ def _cached_source(
             f"Genotype validation: {stats.n_unexpected} values outside "
             "expected range {0, 1, 2, NaN}"
         )
-    return EigenPairSource(pairs, lambda: stats)
+    return EigenPairSource(pairs, lambda: stats, run.execution)
 
 
 def _validated_eigen_cache(

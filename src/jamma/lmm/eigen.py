@@ -137,8 +137,8 @@ def plan_eigen_driver_for_machine(
         budget_gb: User-set ceiling in GB, or None for no ceiling.
         inplace_blocker: Why K cannot be overwritten in place, or None when it
             can.
-        resident_gb: Input storage already charged to process RAM.
-        input_overhead_gb: Input storage held in addition to the driver buffers.
+        resident_gb: Storage already charged to process RAM.
+        input_overhead_gb: Storage held in addition to the driver buffers.
         allow_factored: The caller can rotate with eigenvectors held as two
             factors and gains by it. Granted only where vendor DSYRDB and
             DSTEDC are wired and the matrix is large enough for them.

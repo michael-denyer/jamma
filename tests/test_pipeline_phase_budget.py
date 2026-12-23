@@ -10,6 +10,7 @@ from jamma.genotype.dataset import GenotypeDataset, GenotypeEncoding
 from jamma.lmm.association_plan import plan_association
 from jamma.lmm.schema import LmmConfig
 from jamma.pipeline_config import PipelineConfig
+from tests.fakes.memory import use_fake_psutil
 from tests.fixture_paths import SYNTHETIC, FixtureDataset
 from tests.support import preflight
 
@@ -100,7 +101,7 @@ def test_loco_batch_selection_fits_user_budget():
         2.5,
         22,
         256.0,
-        budget_gb=8.0,
+        budget_gb=memory.budget_needed_gb(8.0),
         max_batch_chrs=None,
     )
     # S_full and K_loco_buf at 0.8 GB each, a 0.8 GB chunk buffer and the
@@ -210,7 +211,7 @@ def test_gk_budget_gates_kinship_accumulation(tmp_path):
     assert not (tmp_path / "result.cXX.npy").exists()
 
 
-def test_gk_eigen_budget_gates_eigendecomposition(tmp_path):
+def test_gk_eigen_budget_gates_eigendecomposition(monkeypatch, tmp_path):
     import numpy as np
     from bed_reader import to_bed
 
@@ -228,38 +229,65 @@ def test_gk_eigen_budget_gates_eigendecomposition(tmp_path):
         n_snps=n_snps,
         chunk_size=10_000,
     )
-    budget_gb = (kinship_gb + dsyevr_peak_gb(n_samples)) / 2
-    assert kinship_gb < budget_gb < dsyevr_peak_gb(n_samples)
+    peak_gb = (kinship_gb + dsyevr_peak_gb(n_samples)) / 2
+    assert kinship_gb < peak_gb < dsyevr_peak_gb(n_samples)
+    use_fake_psutil(monkeypatch, available=64e9)
     config = PipelineConfig(
         bfile=bfile,
         output_dir=tmp_path,
         write_eigen=True,
-        mem_budget=budget_gb,
+        mem_budget=memory.budget_needed_gb(peak_gb),
         show_progress=False,
     )
     with pytest.raises(MemoryError, match=r"eigendecomposition.*exceeds budget"):
         compute_kinship(config, mode=1)
-    assert (tmp_path / "result.cXX.npy").exists()
-    assert not list(tmp_path.glob("*.eigenD.npy"))
+    assert not (tmp_path / "result.cXX.npy").exists()
 
 
-def test_short_loco_kinship_fits_actual_read_width(tmp_path):
+def test_gk_eigen_budget_names_the_submatrix_when_it_is_the_larger_step(tmp_path):
+    import numpy as np
+    from bed_reader import to_bed
+
+    from jamma.pipeline_kinship import compute_kinship
+
+    n_samples = 400
+    values = np.random.default_rng(1).integers(0, 3, (n_samples, 10))
+    phenotype = ["1.5" if i < 20 else "NA" for i in range(n_samples)]
+    bfile = tmp_path / "mostly_missing"
+    to_bed(
+        bfile.with_suffix(".bed"),
+        values.astype(float),
+        properties={"pheno": phenotype},
+    )
+    config = PipelineConfig(
+        bfile=bfile,
+        output_dir=tmp_path,
+        write_eigen=True,
+        mem_budget=1e-8,
+        show_progress=False,
+    )
+    with pytest.raises(MemoryError, match=r"analysed kinship submatrix.*budget"):
+        compute_kinship(config, mode=1)
+
+
+def test_short_loco_kinship_fits_actual_read_width(monkeypatch, tmp_path):
     from jamma.pipeline_kinship import compute_kinship
     from tests.fixture_paths import LOCO
     from tests.support import require_fixture
 
     require_fixture(LOCO.bed, LOCO.bim, LOCO.fam)
+    use_fake_psutil(monkeypatch, available=64e9)
     config = PipelineConfig(
         bfile=LOCO.bfile,
         loco=True,
         output_dir=tmp_path,
-        mem_budget=0.020,
+        mem_budget=memory.budget_needed_gb(0.020),
         show_progress=False,
     )
     assert len(compute_kinship(config, 1).kinship_paths) > 1
 
 
-def test_loco_cache_hit_fits_without_solve(tmp_path):
+def test_loco_cache_hit_fits_without_solve(monkeypatch, tmp_path):
     from dataclasses import replace
 
     import numpy as np
@@ -287,7 +315,9 @@ def test_loco_cache_hit_fits_without_solve(tmp_path):
         show_progress=False,
     )
     assert PipelineRunner(config).run().n_snps_tested == 6
-    reuse = replace(config, write_eigen=False, mem_budget=0.014)
+    use_fake_psutil(monkeypatch, available=64e9)
+    budget_gb = memory.budget_needed_gb(0.014)
+    reuse = replace(config, write_eigen=False, mem_budget=budget_gb)
     assert PipelineRunner(reuse).run().n_snps_tested == 6
     with pytest.raises(MemoryError):
         PipelineRunner(replace(reuse, maf=0.11)).run()

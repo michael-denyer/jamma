@@ -32,6 +32,7 @@ from jamma.lmm.loco_eigen import loco_retained_set_for, plan_loco_eigen_driver
 from jamma.lmm.loco_workers import plan_loco_workers
 from jamma.lmm.schema import LmmConfig
 from tests.fakes.jlinalg import MeteredJlinalg, use_fake_jlinalg
+from tests.fakes.memory import use_fake_psutil
 from tests.math_validation.reference import write_plink
 from tests.support import requires_c
 
@@ -79,6 +80,7 @@ class Metered:
 def _metered_run(monkeypatch, dataset, *, loco, mem_budget=None) -> Metered:
     """Run LOCO and return its pass plan's quote beside its traced peak."""
     bfile, phenotype = dataset
+    use_fake_psutil(monkeypatch, available=64e9)
     plans = []
 
     def recording(*args, **kwargs):
@@ -102,9 +104,8 @@ def _both_batch_sizes(monkeypatch, dataset, loco) -> list[Metered]:
     """One run over every chromosome at once, and one a chromosome at a time."""
     together = _metered_run(monkeypatch, dataset, loco=loco)
     alone_bytes = together.quote_bytes - (together.batch_size - 1) * MATRIX
-    alone = _metered_run(
-        monkeypatch, dataset, loco=loco, mem_budget=(alone_bytes + MATRIX / 2) / 1e9
-    )
+    budget_gb = memory.budget_needed_gb((alone_bytes + MATRIX / 2) / 1e9)
+    alone = _metered_run(monkeypatch, dataset, loco=loco, mem_budget=budget_gb)
     assert alone.batch_size == 1 < together.batch_size
     return [together, alone]
 
@@ -184,7 +185,7 @@ def test_a_budget_just_under_the_quote_refuses_a_lone_solve(monkeypatch, dataset
     """No DSYEVR here, so a smaller driver cannot rescue the run."""
     use_fake_jlinalg(monkeypatch, MeteredJlinalg())
     _, alone = _both_batch_sizes(monkeypatch, dataset, LocoConfig())
-    budget_gb = (alone.quote_bytes - SLACK) / 1e9
+    budget_gb = memory.budget_needed_gb((alone.quote_bytes - SLACK) / 1e9)
     with pytest.raises(MemoryError, match="LOCO working set"):
         _metered_run(monkeypatch, dataset, loco=LocoConfig(), mem_budget=budget_gb)
 

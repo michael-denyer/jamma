@@ -11,12 +11,14 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from jamma.core import memory
 from jamma.genotype.dataset import GenotypeDataset, GenotypeEncoding
 from jamma.io import read_fam_phenotypes
 from jamma.lmm.loco import LocoConfig, run_lmm_loco
 from jamma.lmm.schema import LmmConfig
 from jamma.validation.compare import compare_assoc_results, load_gemma_assoc
 from jamma.validation.tolerances import ToleranceConfig
+from tests.fakes.memory import use_fake_psutil
 from tests.fixture_paths import LOCO
 from tests.support import require_fixture
 
@@ -671,10 +673,10 @@ def test_plan_loco_passes_without_a_consumer_packs_more_chromosomes(
 
 
 @pytest.mark.tier1
-def test_run_lmm_loco_gate_reserves_the_eigen_consumer(tmp_path):
+def test_run_lmm_loco_gate_reserves_the_eigen_consumer(tmp_path, monkeypatch):
     """The association path reserves its eigen workers' peak beside the stream.
 
-    A budget just above the stream's retained set passes a gate with no
+    A budget just enough for the stream's retained set passes a gate with no
     consumer reserve, so the LOCO gate only fires if the consumer is held.
     Dropping a sample from a saved kinship makes the solve take its own copy.
     """
@@ -691,14 +693,14 @@ def test_run_lmm_loco_gate_reserves_the_eigen_consumer(tmp_path):
     )
     phenotypes = read_fam_phenotypes(_LOCO_BFILE.with_suffix(".fam"))
     phenotypes[0] = np.nan
+    use_fake_psutil(monkeypatch, available=64e9)
+    stream_only_gb = memory.budget_needed_gb(retained.while_consuming_gb) + 1e-6
 
     with pytest.raises(MemoryError, match="LOCO working set"):
         run_lmm_loco(
             dataset=GenotypeDataset.open_plink(_LOCO_BFILE),
             phenotypes=phenotypes,
-            config=LmmConfig(
-                mem_budget=retained.while_consuming_gb + 1e-6, show_progress=False
-            ),
+            config=LmmConfig(mem_budget=stream_only_gb, show_progress=False),
             loco=LocoConfig(kinship_output_dir=tmp_path),
         )
 

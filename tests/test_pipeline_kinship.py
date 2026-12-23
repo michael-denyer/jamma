@@ -16,6 +16,7 @@ from typing import Any
 import numpy as np
 import pytest
 
+from jamma.core import memory
 from jamma.genotype.dataset import GenotypeDataset
 from jamma.lmm.association_plan import KinshipShape
 from jamma.lmm.eigen import center_kinship
@@ -25,6 +26,7 @@ from jamma.pipeline_config import ProvidedKinship
 from jamma.pipeline_kinship import compute_kinship
 from jamma.pipeline_plan import ComputedKinship, KinshipSource
 from tests.builders import write_fam
+from tests.fakes.memory import use_fake_psutil
 from tests.fixture_paths import FIXTURES, LOCO, MOUSE, SYNTHETIC
 from tests.support import prepared_kinship, require_fixture
 
@@ -128,7 +130,9 @@ def test_missing_bed_is_reported_once_the_guards_pass() -> None:
 
 
 @pytest.mark.tier1
-def test_gk_loco_reserves_no_eigen_peak(tmp_path: Path) -> None:
+def test_gk_loco_reserves_no_eigen_peak(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """-gk -loco only writes matrices, so its budget covers the stream alone.
 
     The budget sits between the stream's retained set and the retained set
@@ -145,7 +149,10 @@ def test_gk_loco_reserves_no_eigen_peak(tmp_path: Path) -> None:
         n_snps=ds.n_variants,
         collect_stats=False,
     )
-    budget_gb = retained.while_consuming_gb + dsyevr_peak_gb(ds.n_samples) / 2
+    use_fake_psutil(monkeypatch, available=64e9)
+    budget_gb = memory.budget_needed_gb(
+        retained.while_consuming_gb + dsyevr_peak_gb(ds.n_samples) / 2
+    )
 
     result = compute_kinship(
         PipelineConfig(

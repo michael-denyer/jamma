@@ -566,15 +566,17 @@ def test_plan_loco_passes_respects_budget_on_float_rounding_tie():
     from jamma.kinship.loco import LocoRetainedSet, plan_loco_passes
 
     retained = LocoRetainedSet(matrix_gb=0.07, chunk_buffer_gb=0.0)
+    budget_gb = memory.budget_needed_gb(15 * 0.07)
     plan = plan_loco_passes(
         retained,
         consumer_gb=0.0,
-        n_chr_with_snps=5,
+        n_chr_with_snps=22,
         available_gb=100.0,
-        budget_gb=0.35,
+        budget_gb=budget_gb,
         max_batch_chrs=None,
     )
-    assert plan.required_gb <= 0.35
+    assert plan.batch_size == 12
+    assert memory.admits(plan.required_gb, available_gb=100.0, budget_gb=budget_gb)
 
 
 def test_streaming_gate_credits_preallocated_eigenvectors(monkeypatch):

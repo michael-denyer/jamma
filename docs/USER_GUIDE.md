@@ -297,7 +297,7 @@ jamma -lmm 1 -bfile data/my_study -k output/kinship.cXX.npy \
 - `-cat INT [INT ...]` — Covariate column indices to one-hot encode as categorical (1-based)
 - `-maf FLOAT` — MAF threshold (default: 0.01)
 - `-miss FLOAT` — Missing rate threshold (default: 0.05)
-- `--mem-budget GB` — Memory ceiling in GB (default: none; the preflight checks against available RAM)
+- `--mem-budget GB` — Memory ceiling in GB for the whole process (default: none; the preflight checks against available RAM). See [Pre-flight checks](#pre-flight-checks)
 - `--no-check-memory` — Disable pre-flight memory checks
 - `--legacy-text` — Write kinship and eigen files in GEMMA text format instead of binary `.npy`
 - `--backend auto|numpy|numpy-streaming` — Force compute backend (default: auto)
@@ -1052,14 +1052,40 @@ jamma -lmm 1 -bfile data/large_study -k kinship.cXX.txt --mem-budget 64
 If the estimate exceeds available memory, you'll get a clear error:
 
 ```text
-Error: Estimated memory (128.5GB) for numpy-streaming exceeds budget (64.0GB). Use --no-check-memory to override.
+Error: Estimated memory (128.50GB, +10.00GB margin, +0.07GB already held by this process) for numpy-streaming exceeds budget (64.0GB). Use --mem-budget 138.58 or more, or --no-check-memory to override.
 ```
+
+A budget must cover three figures: the estimate, a safety margin of 10% of the
+estimate (at most 10 GB), and what the process already held when the run started.
+The third figure includes what the BLAS library loads on its first use. The CLI
+holds about 0.07 GB (macOS) to 0.12 GB (Linux with MKL, 2026-12-23). In a Python
+session, data
+that is already loaded at the first call to `gwas()` or `run_lmm_loco()` counts too.
+Later calls count the lowest figure read so far, because the system still counts
+memory that an earlier run freed. Data loaded after the first call is not counted.
+
+The error names a budget that is enough for the step it refused. `-gk -eigen` checks
+the eigendecomposition, then the kinship, before it computes either, so it can name
+one budget for each. A budget above the named one can be faster: it allows wider
+genotype chunks and more chromosomes per LOCO pass.
+
+The system allocator and MKL can keep memory in the process after a run frees it, and
+the budget does not count that. On Linux it matters for small LOCO runs. With MKL, a
+2,000-sample run used 0.32 GB on a 0.25 GB budget, and a 4,000-sample run used
+0.578 GB on 0.57 GB (2026-12-23). To hold the process itself to the budget, turn that
+off in the environment:
+
+| System | Setting |
+| --- | --- |
+| macOS | `MallocLargeCache=0` |
+| Linux | `MALLOC_MMAP_THRESHOLD_=131072` |
+| MKL | `MKL_DISABLE_FAST_MM=1` |
 
 ### Controlling Memory Behavior
 
 ```bash
 # Set explicit memory budget (GB)
-jamma -lmm 1 ... --mem-budget 128
+jamma -lmm 1 ... --mem-budget 140
 
 # Disable checks (use at your own risk)
 jamma -lmm 1 ... --no-check-memory

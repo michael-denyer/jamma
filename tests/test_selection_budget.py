@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 from loguru import logger
 
+from jamma.core import memory
 from jamma.genotype.dataset import GenotypeDataset, GenotypeEncoding
 from jamma.genotype.snp_stats import SnpFilterSpec, SnpStats, filter_snp_stats
 from jamma.kinship.loco import compute_loco_kinship_streaming
@@ -51,8 +52,9 @@ def test_live_selection_fits_entire_quote(backend):
 
 
 def test_explicit_batch_can_narrow_after_kinship_reuse():
+    budget_gb = memory.budget_needed_gb(0.9)
     config = PipelineConfig(
-        bfile=Path("dimensions-only"), backend="numpy", mem_budget=0.9
+        bfile=Path("dimensions-only"), backend="numpy", mem_budget=budget_gb
     )
     raw = plan_association(
         1000,
@@ -113,7 +115,6 @@ def test_single_survivor_on_unrequested_chromosome_is_still_invalid():
 
 
 def test_loco_sink_exceeds_small_kinship_budget():
-    from jamma.core import memory
     from jamma.kinship.loco import loco_retained_set, plan_loco_passes
 
     retained = loco_retained_set(100, 100, 10000, n_snps=2_000_000)
@@ -163,7 +164,7 @@ def test_fit_selects_first_feasible_policy_and_widest_geometry(auto, reuse):
             (p for p, peak in zip(candidates, peaks, strict=True) if peak <= cap), None
         )
         actual = fit_standard_plan(
-            replace(raw, mem_budget_gb=cap),
+            replace(raw, mem_budget_gb=memory.budget_needed_gb(cap)),
             eigen=None,
             available_gb=8.0,
             allow_streaming=auto,

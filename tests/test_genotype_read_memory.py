@@ -15,7 +15,7 @@ import pytest
 from bed_reader import to_bed
 
 import jamma.genotype.snp_stats as snp_stats
-from jamma.core.memory import array_gb
+from jamma.core.memory import array_gb, budget_needed_gb
 from jamma.genotype.dataset import GenotypeDataset
 from jamma.genotype.snp_stats import SnpFilterSpec
 from jamma.gwas import gwas
@@ -25,6 +25,7 @@ from jamma.lmm.association_plan import plan_association
 from jamma.lmm.genotype_source import SampleBasis
 from jamma.lmm.runner_numpy import prepare_genotypes
 from tests.bgen_files import BgenFiles, one_hot_bgen_from_plink, write_bgen
+from tests.fakes.memory import use_fake_psutil
 from tests.support import requires_c
 
 pytestmark = pytest.mark.tier0
@@ -145,7 +146,7 @@ def test_loco_quote_covers_the_kinship_pass(files, kind):
 
 
 @requires_c
-def test_bgen_statistics_are_gated_before_the_read(tmp_path):
+def test_bgen_statistics_are_gated_before_the_read(monkeypatch, tmp_path):
     n, m = 1000, 12000
     one = np.zeros((n, 3))
     one[np.arange(n), np.arange(n) % 3] = 1
@@ -169,9 +170,10 @@ def test_bgen_statistics_are_gated_before_the_read(tmp_path):
             output_dir=tmp_path / "out",
         )
 
+    use_fake_psutil(monkeypatch, available=64e9)
     # The 10,000-variant statistics read needs 80 MB of dosages and 50 MB of
     # probability buffers beside the 8 MB U.
     with pytest.raises(MemoryError, match="budget"):
-        run(0.1)
+        run(budget_needed_gb(0.1))
     assert not (tmp_path / "out" / "result.assoc.txt").exists()
-    assert run(0.3).n_snps_tested == 1
+    assert run(budget_needed_gb(0.3)).n_snps_tested == 1

@@ -7,6 +7,7 @@ from typing import Any
 import numpy as np
 import pytest
 
+from jamma.core.memory import budget_needed_gb
 from jamma.jlinalg._eigh import EighStatus
 from jamma.lmm.eigen import eigendecompose_kinship
 from jamma.lmm.eigen_plan import (
@@ -587,7 +588,7 @@ class TestEigendecomposeKinshipMemoryLineNamesTheDriver:
     [
         (45.0, None, EigenDriver.DSYEVD_INPLACE),
         (44.0, None, EigenDriver.DSYEVR),
-        (45.0, 55.0, EigenDriver.DSYEVR),
+        (45.0, 65.0, EigenDriver.DSYEVR),
     ],
 )
 def test_driver_applies_ram_margin_to_unresident_peak(available, budget, driver):
@@ -667,10 +668,9 @@ def test_readonly_kinship_budget_includes_lapack_input_copy(monkeypatch):
     monkeypatch.delenv("JLINALG_NO_VENDOR_LAPACK", raising=False)
     k = np.eye(100)
     k.flags.writeable = False
+    budget_gb = budget_needed_gb(dsyevr_peak_gb(100) + k.nbytes / 2e9)
     with pytest.raises(MemoryError, match="budget"):
-        eigendecompose_kinship(
-            k, mem_budget=dsyevr_peak_gb(100) + k.nbytes / 2e9, show_progress=False
-        )
+        eigendecompose_kinship(k, mem_budget=budget_gb, show_progress=False)
 
 
 def test_writable_memmap_is_not_counted_as_resident_ram(monkeypatch, tmp_path):
@@ -691,9 +691,10 @@ def test_broadcast_kinship_budget_counts_only_its_backing_storage():
     n = 32
     k = np.broadcast_to(np.array(1.0), (n, n))
     plan = EigenDriverPlan(EigenDriver.DSYEVD, _dsyevd_peak_gb(n), "copy input")
+    budget_gb = budget_needed_gb(plan.required_gb + 8e-9)
     with pytest.warns(UserWarning, match="rank-deficient"):
         values, _ = eigendecompose_kinship(
-            k, eigen_plan=plan, mem_budget=plan.required_gb + 8e-9, show_progress=False
+            k, eigen_plan=plan, mem_budget=budget_gb, show_progress=False
         )
     assert values[-1] == pytest.approx(n)
 
@@ -713,14 +714,14 @@ def test_strided_kinship_owner_counts_toward_budget_but_is_resident(
     incremental = plan.required_gb
     if plan.no_vendor and dtype == "f8":
         incremental -= k.nbytes / 1e9
-    peak = incremental + owner.nbytes / 1e9
+    enough_gb = budget_needed_gb(incremental + owner.nbytes / 1e9)
     use_fake_psutil(monkeypatch, available=incremental * 1.11e9)
     with pytest.raises(MemoryError, match="budget"):
         eigendecompose_kinship(
-            k, eigen_plan=plan, mem_budget=peak - 1e-9, show_progress=False
+            k, eigen_plan=plan, mem_budget=enough_gb - 1e-9, show_progress=False
         )
     values, _ = eigendecompose_kinship(
-        k, eigen_plan=plan, mem_budget=peak + 1e-9, show_progress=False
+        k, eigen_plan=plan, mem_budget=enough_gb + 1e-9, show_progress=False
     )
     np.testing.assert_allclose(values, 1.0)
 
@@ -759,16 +760,16 @@ def test_buffer_owner_counts_toward_budget_but_is_resident(
     incremental = plan.required_gb
     if plan.no_vendor and dtype == "f8":
         incremental -= k.nbytes / 1e9
-    peak = incremental + owner.nbytes / 1e9
+    enough_gb = budget_needed_gb(incremental + owner.nbytes / 1e9)
     use_fake_psutil(monkeypatch, available=1e9)
-    for budget in (0.001, peak - 1e-9):
+    for budget in (0.001, enough_gb - 1e-9):
         with pytest.raises(MemoryError, match="budget"):
             eigendecompose_kinship(
                 k, eigen_plan=plan, mem_budget=budget, show_progress=False
             )
     use_fake_psutil(monkeypatch, available=incremental * 1.11e9)
     values, _ = eigendecompose_kinship(
-        k, eigen_plan=plan, mem_budget=peak + 1e-9, show_progress=False
+        k, eigen_plan=plan, mem_budget=enough_gb + 1e-9, show_progress=False
     )
     np.testing.assert_allclose(values, 1.0)
 
@@ -792,8 +793,9 @@ def test_mapped_buffer_counts_accessed_span_without_resident_credit(
     with pytest.raises(MemoryError, match="Insufficient memory"):
         eigendecompose_kinship(k, eigen_plan=plan, show_progress=False)
     use_fake_psutil(monkeypatch, available=peak * 1.11e9)
+    enough_gb = budget_needed_gb(peak)
     values, _ = eigendecompose_kinship(
-        k, eigen_plan=plan, mem_budget=peak + 1e-9, show_progress=False
+        k, eigen_plan=plan, mem_budget=enough_gb + 1e-9, show_progress=False
     )
     np.testing.assert_allclose(values, 1.0)
 
@@ -820,10 +822,8 @@ def test_numpy_solver_is_refused_a_budget_below_what_it_holds(monkeypatch, route
     finally:
         tracemalloc.stop()
 
+    too_little = budget_needed_gb((peak - half_matrix) / 1e9)
+    enough = budget_needed_gb((peak + half_matrix) / 1e9)
     with pytest.raises(MemoryError, match="budget"):
-        eigendecompose_kinship(
-            np.eye(n), mem_budget=(peak - half_matrix) / 1e9, show_progress=False
-        )
-    eigendecompose_kinship(
-        np.eye(n), mem_budget=(peak + half_matrix) / 1e9, show_progress=False
-    )
+        eigendecompose_kinship(np.eye(n), mem_budget=too_little, show_progress=False)
+    eigendecompose_kinship(np.eye(n), mem_budget=enough, show_progress=False)

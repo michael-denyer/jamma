@@ -214,7 +214,7 @@ def test_worker_accounting_charges_each_in_flight_driver_peak_once(
         retained=retained,
         eigen_plan=eigen,
         available_gb=100,
-        budget_gb=4.3,
+        budget_gb=memory.budget_needed_gb(4.3),
         association_gb=1.0,
         cores=8,
     )
@@ -247,4 +247,4 @@ def test_worker_plan_preserves_strict_ram_tie_and_inclusive_user_budget():
         )
 
     assert planned(peak + memory.margin_gb(peak), None).workers == 1
-    assert planned(100, peak).workers == 2
+    assert planned(100, memory.budget_needed_gb(peak)).workers == 2

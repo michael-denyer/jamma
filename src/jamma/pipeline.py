@@ -31,6 +31,7 @@ import numpy as np
 from loguru import logger
 
 import jamma
+from jamma.core import memory
 from jamma.core.constants import Env
 from jamma.core.telemetry import BenchmarkRecord, append_benchmark_record
 from jamma.genotype.dataset import GenotypeDataset
@@ -300,6 +301,7 @@ class PipelineRunner:
 
         return AnalysedKinship(K, basis.within(kinship.n_samples))
 
+    @memory.budget_includes_process()
     def run(self) -> PipelineResult:
         """Execute the full GWAS pipeline.
 

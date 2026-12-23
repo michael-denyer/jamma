@@ -65,6 +65,44 @@ class FakeJlinalg:
         return w, np.ascontiguousarray(q.T), np.ascontiguousarray((q.T @ u).T)
 
 
+class MeteredJlinalg(FakeJlinalg):
+    """Hold the matrices each driver holds, where ``tracemalloc`` sees them.
+
+    The eigenvectors are the identity, because these tests read memory and not
+    results. ``np.linalg.eigh`` holds four matrices beside its input: the
+    vectors, its own copy of the input, and two of DSYEVD workspace.
+    """
+
+    def eigh(
+        self, K: np.ndarray, inplace: bool = False, driver: str = "auto"
+    ) -> tuple[np.ndarray, np.ndarray, EighStatus]:
+        n = len(K)
+        values = np.linspace(0.1, 2.0, n)
+        if driver == "dsyevr":
+            return values, np.eye(n), EighStatus(driver_used="dsyevr")
+        if not inplace:
+            workspace = np.empty((3, n, n))
+            vectors = np.eye(n)
+            del workspace
+            return values, vectors, EighStatus(driver_used="none")
+        workspace = np.empty((2, n, n))
+        K[:] = 0.0
+        np.fill_diagonal(K, 1.0)
+        del workspace
+        return values, K, EighStatus(driver_used="dsyevd")
+
+    def eigh_factored(
+        self, K: np.ndarray, *, band_width: int = 256
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        del band_width
+        n = len(K)
+        second = np.eye(n)
+        workspace = np.empty((n, n))
+        K[:] = second
+        del workspace
+        return np.linspace(0.1, 2.0, n), K, second
+
+
 def use_fake_jlinalg(monkeypatch: pytest.MonkeyPatch, fake: FakeJlinalg) -> FakeJlinalg:
     """Install ``fake`` where ``eigen.py`` looks jlinalg up, for one test."""
     monkeypatch.setattr(

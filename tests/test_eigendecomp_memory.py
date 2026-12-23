@@ -112,7 +112,7 @@ class TestPlanEigenDriver:
         assert plan.no_vendor is True
         assert plan.use_inplace is False
         assert plan.use_dsyevr is False
-        assert plan.required_gb == pytest.approx(_dsyevd_peak_gb(self.N))
+        assert plan.required_gb == pytest.approx(5 * 80.0, rel=1e-3)
 
     def test_no_drivers_auto_numpy(self):
         """No vendor DSYEVD and no DSYEVR -> numpy fallback even if not forced."""
@@ -126,6 +126,7 @@ class TestPlanEigenDriver:
         )
         assert plan.driver == "numpy"
         assert plan.no_vendor is True
+        assert plan.required_gb == pytest.approx(5 * 80.0, rel=1e-3)
 
     def test_numpy_reason_separates_forced_from_absent_vendor(self):
         forced = plan_eigen_driver(
@@ -795,3 +796,34 @@ def test_mapped_buffer_counts_accessed_span_without_resident_credit(
         k, eigen_plan=plan, mem_budget=peak + 1e-9, show_progress=False
     )
     np.testing.assert_allclose(values, 1.0)
+
+
+@pytest.mark.skipif(
+    np.lib.NumpyVersion(np.__version__) < "2.5.0",
+    reason="NumPy before 2.5 allocates the eigh workspace outside tracemalloc",
+)
+@pytest.mark.parametrize("route", ["forced", "no_vendor"])
+def test_numpy_solver_is_refused_a_budget_below_what_it_holds(monkeypatch, route):
+    """``np.linalg.eigh`` copies its input, so it holds a matrix DSYEVD does not."""
+    if route == "forced":
+        monkeypatch.setenv("JLINALG_NO_VENDOR_LAPACK", "1")
+    else:
+        monkeypatch.delenv("JLINALG_NO_VENDOR_LAPACK", raising=False)
+        use_fake_jlinalg(monkeypatch, FakeJlinalg(blas_has_dsyevd=0))
+    use_fake_psutil(monkeypatch, available=64e9)
+    n = 1000
+    half_matrix = n * n * 8 / 2
+    tracemalloc.start()
+    try:
+        eigendecompose_kinship(np.eye(n), show_progress=False)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+
+    with pytest.raises(MemoryError, match="budget"):
+        eigendecompose_kinship(
+            np.eye(n), mem_budget=(peak - half_matrix) / 1e9, show_progress=False
+        )
+    eigendecompose_kinship(
+        np.eye(n), mem_budget=(peak + half_matrix) / 1e9, show_progress=False
+    )

@@ -97,6 +97,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Below 5,000 samples, the check that a kinship is symmetric held three more
   matrices of its size, one more than the DSYEVD solve that follows. It now
   compares 64 rows at a time.
+- The memory estimate for NumPy's eigensolver counts the copy that
+  `np.linalg.eigh` makes of the kinship. It counted four matrices where the
+  solver holds five, and the safety margin is at most 10%, so a run could pass
+  the check and then run out of memory. At 46,000 samples the missing matrix is
+  17 GB. Runs on this solver now need that much more free RAM to start. JAMMA
+  uses it when it finds no ILP64 vendor LAPACK, as with a distribution or conda
+  NumPy, and when `JLINALG_NO_VENDOR_LAPACK` is set. The vendor drivers'
+  estimates are unchanged, and so are results.
 - The wheel and container smoke tests now fail when vendor BLAS or LAPACK is
   lost. `smoke_test_eigen_extension.py` exited 0 when it found no LAPACK and
   when the C `eigh` raised, including on an ABI mismatch. `smoke_test_jlinalg.py`

@@ -72,6 +72,16 @@ def _dsyevd_peak_gb(n: int) -> float:
     return 2 * kinship_gb + _dsyevd_workspace_gb(n)
 
 
+def _numpy_peak_gb(n: int) -> float:
+    """Peak memory (GB) for ``np.linalg.eigh``.
+
+    NumPy solves in a buffer of its own, so peak is: K (input) + that copy of K
+    + U (output) + DSYEVD workspace. The buffer and the output each hold the n
+    eigenvalues too.
+    """
+    return 3 * array_gb(n, n) + array_gb(2, n) + _dsyevd_workspace_gb(n)
+
+
 def dsyevr_peak_gb(n: int) -> float:
     """Peak memory (GB) for DSYEVR eigendecomposition.
 
@@ -119,9 +129,7 @@ class EigenDriverPlan(NamedTuple):
     using the same function cannot drift from it.
 
     Attributes:
-        required_gb: Peak memory (GB) for the chosen driver. For the ``numpy``
-            fallback this is a conservative DSYEVD-sized proxy, not numpy's exact
-            peak.
+        required_gb: Peak memory (GB) for the chosen driver.
         reason: Written by the branch that chose ``driver``; ``describe`` prints
             it verbatim.
     """
@@ -179,8 +187,8 @@ def plan_eigen_driver(
     margin would not fit. With ``allow_factored``, the two-factor DSYRDB solve
     takes in-place DSYEVD's place; its peak is the same three matrices. When
     only vendor DSYEVR is available, plans DSYEVR directly. With no vendor
-    DSYEVD/DSYEVR, or when ``forced_numpy`` is set, reports the numpy fallback
-    and its conservative DSYEVD-sized footprint.
+    DSYEVD/DSYEVR, or when ``forced_numpy`` is set, reports the numpy fallback,
+    which holds five (n, n) matrices at its peak.
 
     Pure function — takes flags, returns a plan, performs no I/O.
 
@@ -214,16 +222,14 @@ def plan_eigen_driver(
     if forced_numpy:
         return EigenDriverPlan(
             EigenDriver.NUMPY,
-            dsyevd_peak,
-            "JLINALG_NO_VENDOR_LAPACK set, using np.linalg.eigh; "
-            "estimate is DSYEVD-sized",
+            _numpy_peak_gb(n_samples),
+            "JLINALG_NO_VENDOR_LAPACK set, using np.linalg.eigh",
         )
     if not has_dsyevd and not has_dsyevr:
         return EigenDriverPlan(
             EigenDriver.NUMPY,
-            dsyevd_peak,
-            "no vendor DSYEVD or DSYEVR, using np.linalg.eigh; "
-            "estimate is DSYEVD-sized",
+            _numpy_peak_gb(n_samples),
+            "no vendor DSYEVD or DSYEVR, using np.linalg.eigh",
         )
 
     if not has_dsyevd:

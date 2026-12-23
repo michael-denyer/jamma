@@ -1094,6 +1094,8 @@ and applies a 10% safety margin, capped at 10 GB. When vendor DSYEVR
 is available (via jlinalg BLAS dispatch), JAMMA automatically falls back from DSYEVD
 (faster, O(N^2) workspace) to DSYEVR (slower, O(N) workspace) when DSYEVD won't
 fit — this can increase the maximum sample count by ~40% for a given machine size.
+Without vendor LAPACK, NumPy's eigensolver holds five kinship-sized matrices, about
+85 GB at 46,000 samples, where in-place DSYEVD holds three.
 
 **Approximate sample limits by machine size:**
 

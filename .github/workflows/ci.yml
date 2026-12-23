@@ -154,10 +154,6 @@ jobs:
             python-version: "3.14"
             name: "Linux + NumPy (3.14)"
             expected_blas_backend: "OpenBLAS-ILP64"
-          - os: macos-latest
-            python-version: "3.12"
-            name: "ARM Mac + NumPy"
-            expected_blas_backend: "Accelerate-ILP64"
           - os: ubuntu-24.04
             python-version: "3.12"
             name: "Linux + MKL ILP64"
@@ -228,21 +224,8 @@ jobs:
         env:
           JAMMA_MATH_EVIDENCE_DIR: ${{ runner.temp }}/math-validation
           EXPECTED_BLAS_BACKEND: ${{ matrix.expected_blas_backend }}
-          MATRIX_OS: ${{ matrix.os }}
         # addopts= clears pyproject.toml defaults so CI controls markers and parallelism explicitly.
-        # --reruns 1 (one retry on failure) absorbs the documented timing-flake class on
-        # heavily-loaded ARM Mac runners. Real failures still surface — they fail on the rerun
-        # too. Linux runners keep the historical zero-retry policy. The flaky-detect.yml
-        # workflow continues to monitor seed-sensitive flakes that survive --reruns.
-        shell: bash
-        run: |
-          set -eo pipefail
-          if [ "$MATRIX_OS" = "macos-latest" ]; then
-            extra_args=(--reruns 1 --only-rerun TimeoutError --only-rerun AssertionError)
-          else
-            extra_args=()
-          fi
-          uv run --no-sync pytest -m "not tier2 and not slow and not benchmark" -v -n 3 -o 'addopts=' "${extra_args[@]}"
+        run: uv run --no-sync pytest -m "not tier2 and not slow and not benchmark" -v -n 3 -o 'addopts='
 
       - name: Upload mathematical evidence
         if: always()
@@ -394,7 +377,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - name: Require every platform's numerical evidence
+      - name: Require every test job's numerical evidence
         env:
           PLATFORM_RESULT: ${{ needs.test.result }}
         run: test "$PLATFORM_RESULT" = success

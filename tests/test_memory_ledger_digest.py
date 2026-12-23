@@ -102,6 +102,12 @@ streaming rows add 40 bytes per variant to statistics, moving 264 peaks.
 All 1024 batch rows price the statistics pass alongside the held genotype
 matrix and eigenvectors, moving 384 peaks. The other 2988 rows and every
 association, kinship and eigen quote are unchanged.
+
+``e0311fda``: the NumPy driver is priced on ``np.linalg.eigh``'s own peak.
+NumPy copies K before it solves, so a 4,000-sample run held five matrices
+against a quote of four. All 420 NumPy-driver rows moved ``required_gb``, each
+by ``n * n + 2 * n`` float64: the copy, and the eigenvalues NumPy holds twice.
+The other 4616 rows, every other driver's among them, are identical.
 """
 
 from __future__ import annotations
@@ -130,7 +136,7 @@ from jamma.lmm.workspace import WorkspaceSpec
 
 pytestmark = pytest.mark.tier0
 
-EXPECTED_DIGEST = "5b0ed31259783daa34b3855091aa877088d95c22c122503eee30a4dc2675689e"
+EXPECTED_DIGEST = "e0311fda6048faca4e9dfe90899793b017fd898c32d59728b202dd31bc3274ef"
 EXPECTED_ROWS = 5036
 
 N_SAMPLES = (30, 1_410, 5_000, 10_001, 50_000, 200_000)

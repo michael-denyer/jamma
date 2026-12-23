@@ -115,8 +115,9 @@ records the exception under `error`.
 The tests write their compared outputs and verdicts to `JAMMA_MATH_EVIDENCE_DIR`
 when set, or to pytest temporary directories. CI uploads those same bundles
 for each platform and the forced NumPy job.
-The always-running `numerical-validation` context requires the platform jobs
-and production mutation smoke checks to pass. The slow workflow runs all
+The always-running `numerical-validation` context requires the Linux test jobs
+and production mutation smoke checks to pass. The macOS bundles come from
+`test-macos.yml`, which runs after a merge. The slow workflow runs all
 production mutations.
 
 ## Remaining scope

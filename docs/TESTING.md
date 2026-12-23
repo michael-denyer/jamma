@@ -181,12 +181,13 @@ computation.
 | Workflow | Trigger | Test command |
 |----------|---------|-------------|
 | `ci.yml` → `lint` | push/PR | `prek run --all-files` |
-| `ci.yml` → `test` (Linux 3.11/3.12/3.13/3.14, ARM Mac 3.12, Linux MKL ILP64) | push/PR | `pytest -m "not tier2 and not slow and not benchmark" -v -n 3` |
+| `ci.yml` → `test` (Linux 3.11/3.12/3.13/3.14, Linux MKL ILP64) | push/PR | `pytest -m "not tier2 and not slow and not benchmark" -v -n 3` |
 | `ci.yml` → `coverage` | push/PR | `slipcover --fail-under 80 -m pytest ... -n0` plus per-subsystem floors via `scripts/check_subsystem_coverage.py` (80% each for lmm, jlinalg, kinship and io) |
 | `ci.yml` → `package-smoke` | push/PR | Verify the sdist and wheel contents, compare installed native libraries with the wheel, check which libraries load, exercise the CLI, and test runtime repair on a disposable copy |
 | `ci.yml` → `link-check` | push/PR | lychee `--offline` over every `.md`, sharing `lychee.toml` with the pre-commit hook |
 | `ci.yml` → `numpy-fallback-parity` | push/PR | `JAMMA_FORCE_NUMPY_FALLBACK=1 pytest -m tier1 tests/ -x -n 3`. GEMMA parity had never once run under the forced fallback; this job closes that gap for the tier1 selection. Not yet a required context — it waits for a week of green on master before joining the branch protection ruleset by name |
 | `test-slow.yml` | push to master | `pytest -m "tier2 or slow" -v -o 'addopts=' --no-cov` |
+| `test-macos.yml` (ARM Mac 3.12, Accelerate) | push to master, Friday 06:00 UTC + dispatch | The `ci.yml` → `test` command, with one retry for a timeout or a failed assertion. Not a pull request check, because GitHub often has no free macOS runner. `build-wheels.yml` publishes a release only if it passed on the tagged commit |
 | `fingerprint.yml` | PR touching `_lmm_*.c`, `_lmm_*.h`, `_build_support/`, or the fingerprint scripts | Builds both sides of the merge base and diffs per-entry-point result digests. Tolerance-based tests do not catch last-bit drift |
 | `kinship-digest.yml` | dispatch only: `gh workflow run kinship-digest.yml --ref <branch> -f digest=assoc`, or `-f digest=kinship` | Builds a base ref and HEAD, runs `scripts/<digest>_digest.py --out` on each, diffs with `--diff`. `assoc` covers association results from the pipeline's phenotype loop down to the chunk engine. `kinship` covers kinship and eigendecomposition. Both include runs with missing phenotypes, which restrict a kinship matrix to the analysed samples. `fingerprint.yml` does not path-match `src/jamma/kinship/stream.py` or `src/jamma/kinship/loco.py`, so `kinship` is the only bit-exactness check a change there gets. Never a required check |
 | `sanitizers.yml` | Wednesday cron + dispatch | Broad forced-fallback suite plus focused native LMM/jlinalg, workspace, grouped-phenotype, and LOCO coverage under ASAN/UBSAN; both run serially |

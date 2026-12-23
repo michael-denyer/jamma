@@ -174,8 +174,10 @@ class TestAssociationQuote:
 
         factored, matrix = _plan(), _plan(allow_factored=False)
         association_gb = execution.price(eigen=factored).association_gb
-        assert association_gb > factored.required_gb
-        assert consumer_gb(factored) == pytest.approx(association_gb)
+        s_full_and_buffer_gb = 2 * retained.matrix_gb + retained.statistics_gb
+        assert retained.while_consuming_gb + consumer_gb(factored) == pytest.approx(
+            s_full_and_buffer_gb + association_gb
+        )
         assert consumer_gb(factored) > consumer_gb(matrix)
 
 
@@ -191,22 +193,30 @@ class TestLocoPlan:
 
         Either raw peak would be the wrong place: under the NumPy fallback
         the association quote is large enough that the matrix route's 10%
-        margin is wider than the gap between the two routes.
+        margin is wider than the gap between the two routes. At a few thousand
+        samples the stream's chunk buffers would hide the second matrix.
         """
         use_fake_jlinalg(monkeypatch, FakeJlinalg(blas_has_eigh_factored=1))
-        execution = _loco_execution(monkeypatch, 4_000)
-        retained_gb = loco_retained_set_for(execution).while_consuming_gb
+        execution = _loco_execution(monkeypatch, _N)
+        retained = loco_retained_set_for(execution)
+
+        def peak_gb(eigen: EigenDriverPlan) -> float:
+            association_gb = execution.price(eigen=eigen).association_gb
+            return retained.while_consuming_gb + retained.lone_consumer_gb(
+                eigen.required_gb, association_gb
+            )
+
         unasked = plan_loco_eigen_driver(execution, 512.0)
         asked = plan_loco_eigen_driver(execution, 512.0, allow_factored=True)
-        with_factors_gb = retained_gb + execution.price(eigen=asked).association_gb
-        with_matrix_gb = retained_gb + execution.price(eigen=unasked).association_gb
+        with_factors_gb, with_matrix_gb = peak_gb(asked), peak_gb(unasked)
         available_gb = (
             sum(gb + memory.margin_gb(gb) for gb in (with_matrix_gb, with_factors_gb))
             / 2
         )
 
         assert memory.admits(
-            retained_gb + asked.required_gb, available_gb=available_gb
+            retained.beside_lone_solve_gb + asked.required_gb,
+            available_gb=available_gb,
         ), "the factored solve itself must fit, or this tests the wrong branch"
         assert memory.admits(with_matrix_gb, available_gb=available_gb)
         assert not memory.admits(with_factors_gb, available_gb=available_gb)

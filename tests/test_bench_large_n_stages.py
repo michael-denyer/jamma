@@ -50,8 +50,15 @@ def test_stage_parser_rejects_duplicate_stage() -> None:
 
 
 @pytest.mark.parametrize("stage", ["lmm", "loco", "runner", "gk-eigen"])
-def test_whole_run_stage_repeats_exactly_and_reports_its_peak(stage) -> None:
-    """A stage whose output varies between runs can compare no two revisions."""
+def test_whole_run_stage_repeats_exactly_and_reports_its_peak(
+    stage, monkeypatch
+) -> None:
+    """A stage whose output varies between runs can compare no two revisions.
+
+    The workers inherit MKL_CBWR. Without it, MKL's eigensolver may return
+    different last bits for one matrix at different buffer addresses.
+    """
+    monkeypatch.setenv("MKL_CBWR", "COMPATIBLE")
     benchmark = _load_script_module()
     root = Path(__file__).resolve().parent.parent
     n_samples, n_analysed = 60, 57

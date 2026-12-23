@@ -206,6 +206,9 @@ how a run restricts, centres or decomposes a kinship matrix:
 | `runner` | `run_lmm_association_numpy` with `kinship=` |
 | `gk-eigen` | `-gk 1 -eigen` |
 
+A stage stops when one revision's output changes between runs. MKL's eigensolver
+can change the last bits, so on MKL set `MKL_CBWR=COMPATIBLE` to compare results.
+
 They run only when `--stages` names them, because they write their output to the
 temporary directory. Each `loco` run writes three N x N matrices, 2.4 GB at
 10,000 samples, and two workers can hold a set each.

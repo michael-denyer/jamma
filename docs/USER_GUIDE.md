@@ -697,8 +697,8 @@ from jamma.lmm import run_lmm_association_numpy
 from jamma.lmm.schema import LmmConfig
 
 # NumPy runner (loads full genotype matrix). Pass the kinship directly; the
-# runner may centre K in place (as GEMMA does) and then overwrite it with the
-# eigendecomposition, so pass K.copy() to keep the matrix.
+# runner cuts K to the analysed samples and centres it in place, then overwrites
+# it with the eigendecomposition, so pass K.copy() to keep the matrix.
 run_result = run_lmm_association_numpy(
     genotypes=data.genotypes,
     phenotypes=phenotypes,

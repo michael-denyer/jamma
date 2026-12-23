@@ -17,8 +17,8 @@ from jamma.genotype.snp_filter import validate_snp_indices
 from jamma.lmm.association_plan import DEFAULT_STATS_CHUNK, plan_association
 from jamma.lmm.prepare_common import (
     AnalysedPhenotype,
+    check_eigen_input,
     parse_eigen_input,
-    restrict_eigen_input,
 )
 from jamma.lmm.runner_numpy import (
     STREAMING_LABELS,
@@ -57,9 +57,10 @@ def run_lmm_association_numpy_streaming(
         phenotypes: Phenotype vector (n_samples,).
         kinship: Kinship matrix (n_samples, n_samples), or None when
             pre-computed eigenvalues and eigenvectors are provided. Consumed:
-            centred in place, then overwritten by the eigendecomposition
-            (zeroed on the NumPy fallback). Must be writeable; pass
-            kinship.copy() to keep the original matrix.
+            cut to the analysed samples and centred in place, then
+            overwritten by the eigendecomposition (zeroed on the NumPy
+            fallback). Must be writeable; pass kinship.copy() to keep the
+            original matrix.
         covariates: Covariate matrix (n_samples, n_cvt) or None for
             intercept-only.
         eigenvalues: Pre-computed eigenvalues (sorted ascending) or None.
@@ -104,7 +105,7 @@ def run_lmm_association_numpy_streaming(
         else None,
         include_hwe=hwe_threshold > 0,
     )
-    eigen_input = restrict_eigen_input(
+    eigen_input = check_eigen_input(
         parse_eigen_input(kinship, eigenvalues, eigenvectors), samples.valid_mask
     )
     if config.check_memory:

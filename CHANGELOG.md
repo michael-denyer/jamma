@@ -43,6 +43,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   invalid attribute name. A push or pull request with no new commits still
   passes. The scan also reads files that `.gitattributes` marks `-diff` or
   `binary`, which `git log` otherwise hides from gitleaks.
+- `run_lmm_association_numpy` and `run_lmm_association_numpy_streaming`
+  overwrite the kinship they are given when they drop samples, as they already
+  did when they dropped none. That includes the file behind a matrix mapped with
+  mode `r+`. Pass `kinship.copy()` to use the matrix again, for example for a
+  second phenotype. A run that is refused for memory, or that has no SNP left to
+  test, leaves the matrix unchanged. The command line and `gwas()` are not
+  affected.
 
 ### Removed
 
@@ -123,6 +130,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   uses it when it finds no ILP64 vendor LAPACK, as with a distribution or conda
   NumPy, and when `JLINALG_NO_VENDOR_LAPACK` is set. The vendor drivers'
   estimates are unchanged, and so are results.
+- Direct calls to `run_lmm_association_numpy` and
+  `run_lmm_association_numpy_streaming` no longer hold two kinship matrices when
+  they drop samples. They copied the analysed part while the caller's full
+  matrix stayed in memory, and the check on the eigensolver counted only the
+  copy, so a run could exceed `mem_budget` by a full matrix, 80 GB at 100,000
+  samples. They now cut the kinship inside the caller's matrix. A slice of a
+  larger array has no room for the cut, so it is still copied, and the check
+  counts both. Results are unchanged, except that a column-major kinship that
+  is symmetric only to rounding can move in the last digits, because the solver
+  now reads its other triangle.
+- A kinship that is not floating-point is refused by name before the run
+  starts. It failed while it was being centred.
+- `run_lmm_association_numpy` counts the genotypes it was given when it checks
+  the eigensolver against `mem_budget`. They stay in memory during the solve. A
+  run whose budget has no room for them now uses DSYEVR, which needs less
+  memory and can change the last digits, or raises `MemoryError`.
 - The wheel and container smoke tests now fail when vendor BLAS or LAPACK is
   lost. `smoke_test_eigen_extension.py` exited 0 when it found no LAPACK and
   when the C `eigh` raised, including on an ABI mismatch. `smoke_test_jlinalg.py`

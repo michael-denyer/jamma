@@ -30,7 +30,7 @@ is raised in the parent.
 
 | Target | Actors / wait | Ownership | Verdict |
 |---|---|---|---|
-| Spawn matrix I/O | Parent and 1, 2 or 3 processes; ordered result wait with timeout | Each task borrows a disjoint memmap slice; parent retains files until every worker is joined | PASS |
+| Spawn matrix I/O | Parent and 1, 2 or 3 processes; outcome wait with timeout | Each task borrows a disjoint memmap slice; parent retains files until every worker is joined | PASS |
 
 `Acquire` maps to `process.start` in
 `src/jamma/io/_parallel_text.py::run_spawn_pool`. `Finish`, `Fail` and `Die` map
@@ -39,7 +39,9 @@ to the worker functions passed by
 `src/jamma/io/matrix_writer.py::write_matrix_parallel`. `Receive` and `Poll` map
 to `src/jamma/io/_parallel_text.py::_receive`, which returns an outcome or
 reports a dead worker, and `Terminate`, `Stop` and `Join` to
-`src/jamma/io/_parallel_text.py::_stop`. Without `Poll`, the failing trace claims
+`src/jamma/io/_parallel_text.py::_stop`. The code reads each pipe as soon as it is
+ready. `Receive` takes outcomes in task order because that is how the code picks
+the error to raise. Without `Poll`, the failing trace claims
 items 1 and 2, completes item 1, loses item 2 when its worker exits, consumes
 item 1, and then stutters waiting for item 2 forever. No other worker can
 supply that result. The timeout and exit-code check escape that wait.
@@ -70,7 +72,9 @@ starts processes with `vfork`. With the default action, none survived on either.
 The model assumes finite task computation and functioning IPC for ordinary task
 results. It does not verify CPython's process start, task pickling, catastrophic
 allocation failures or repeated signals inside the exception handler's
-kill/join. It checks task and file lifetime
+kill/join. An interrupt inside `process.start`, after the child has its task and
+before the parent has recorded its process id, leaves that worker to finish its
+task alone. The model checks task and file lifetime
 rather than operating-system file descriptor accounting. An earlier failing
 task may be skipped when a later worker dies; no ordered error guarantee is
 claimed for abrupt worker death. Numerical results and memory ordering below

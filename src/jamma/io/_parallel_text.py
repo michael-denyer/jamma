@@ -151,9 +151,9 @@ def run_spawn_pool(
     return values are discarded. A task's error is raised once every earlier
     task has succeeded. A worker that exits without an outcome is an error at
     once. On any BaseException, including KeyboardInterrupt and SystemExit,
-    every worker is killed and reaped so none is orphaned, then the error is
-    re-raised. The exception is logged unless it is a KeyboardInterrupt or
-    SystemExit, where an interrupt is not an error worth a stack trace.
+    every started worker is killed and reaped, then the error is re-raised. The
+    exception is logged unless it is a KeyboardInterrupt or SystemExit, where an
+    interrupt is not an error worth a stack trace.
 
     Each worker has its own pipe and shares no lock, so its death at any moment
     blocks neither the parent nor another worker. ``multiprocessing.Pool`` does

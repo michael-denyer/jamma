@@ -50,6 +50,7 @@ def _run_case(tasks: list, n_workers: int, report) -> None:
 
     os.setsid()
     signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, signal.default_int_handler)
     log: list[str] = []
     logger.remove()
     logger.add(lambda message: log.append(message.record["message"]))
@@ -137,10 +138,14 @@ def _count_running(directory: Path) -> None:
 
 
 class _ForksWhenPickled:
-    """Fork a process as the task is sent, which keeps copies of open pipes."""
+    """Fork a process as the pool sends the task, which keeps copies of open pipes.
+
+    It must not fork in pytest, which also pickles the task: the copy would hold
+    the resource tracker's pipe, and pytest would wait for it at exit.
+    """
 
     def __reduce__(self):
-        if os.fork() == 0:
+        if mp.parent_process() is not None and os.fork() == 0:
             _sleep_until_orphaned()
             os._exit(0)
         return _ForksWhenPickled, ()

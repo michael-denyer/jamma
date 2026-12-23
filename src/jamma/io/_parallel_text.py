@@ -16,6 +16,12 @@ import tempfile
 from collections.abc import Callable, Generator, Iterable
 from contextlib import contextmanager
 from dataclasses import dataclass
+from itertools import islice
+from multiprocessing.connection import Connection, wait
+from multiprocessing.context import SpawnProcess
+from multiprocessing.pool import (
+    ExceptionWithTraceback,  # ty: ignore[missing-module-member]
+)
 from pathlib import Path
 from typing import Literal, TypeVar
 
@@ -91,6 +97,47 @@ def temp_dir_beside(target: Path, prefix: str) -> Generator[Path, None, None]:
 WorkItem = TypeVar("WorkItem")
 
 
+def _run_task(
+    worker_fn: Callable[[WorkItem], object], item: WorkItem, outcome: Connection
+) -> None:
+    """Run one task in its own process, then send None or the task's error."""
+    try:
+        worker_fn(item)
+    except Exception as e:  # noqa: BLE001 - the parent raises it
+        outcome.send(ExceptionWithTraceback(e, e.__traceback__))
+    else:
+        outcome.send(None)
+
+
+def _receive(
+    process: SpawnProcess, outcome: Connection, error_context: str
+) -> Exception | None:
+    """Return a task's error or None, or raise if its worker died without either."""
+    try:
+        if outcome.poll():
+            return outcome.recv()
+    except (EOFError, OSError):
+        process.join()
+    raise RuntimeError(
+        f"Pool worker {process.name} exited unexpectedly "
+        f"(exitcode={process.exitcode}) {error_context}"
+    )
+
+
+def _stop(processes: Iterable[SpawnProcess]) -> None:
+    """Kill and reap every started process.
+
+    SIGKILL, because a process can survive SIGTERM: until a new process has
+    finished ``exec``, it runs the parent's Python-level handler, if there is
+    one. Both signals end a worker without cleanup, so a worker loses nothing.
+    """
+    live = [process for process in processes if process.is_alive()]
+    for process in live:
+        process.kill()
+    for process in live:
+        process.join()
+
+
 def run_spawn_pool(
     worker_fn: Callable[[WorkItem], object],
     args: Iterable[WorkItem],
@@ -98,43 +145,60 @@ def run_spawn_pool(
     error_context: str,
     n_workers: int,
 ) -> None:
-    """Run ``worker_fn`` over ``args`` in an ordered spawn pool, draining results.
+    """Run ``worker_fn`` over ``args`` in spawned processes, one per task.
 
-    Uses ``imap`` (not ``imap_unordered``) so both callers can rely on chunk
-    order for their gather step. Workers communicate through files, so the
-    drained results are discarded. On any BaseException, including
-    KeyboardInterrupt and SystemExit, the pool is terminated and joined so no
-    worker is orphaned, then the error is re-raised. The exception is logged
-    unless it is a KeyboardInterrupt or SystemExit, where an interrupt is not
-    an error worth a stack trace.
+    At most ``n_workers`` run at once. Workers communicate through files, so
+    return values are discarded. A task's error is raised once every earlier
+    task has succeeded. A worker that exits without an outcome is an error at
+    once. On any BaseException, including KeyboardInterrupt and SystemExit,
+    every started worker is killed and reaped, then the error is re-raised. The
+    exception is logged unless it is a KeyboardInterrupt or SystemExit, where an
+    interrupt is not an error worth a stack trace.
+
+    Each worker has its own pipe and shares no lock, so its death at any moment
+    blocks neither the parent nor another worker. ``multiprocessing.Pool`` does
+    not have this property: ``Pool.terminate`` waits for ever on a queue lock
+    held by an idle worker that was killed.
 
     Args:
         worker_fn: A module-level function (spawn requires it be picklable).
         args: One argument per task, consumed lazily.
         error_context: Phrase for the error log, e.g. "reading /path".
-        n_workers: Pool size; caller has already resolved and validated it.
+        n_workers: Most processes to run at once; caller has already resolved
+            and validated it.
     """
     ctx = mp.get_context("spawn")
-    with ctx.Pool(processes=n_workers) as pool:
-        processes = tuple(pool._pool)  # ty: ignore[missing-attribute]
-        try:
-            results = pool.imap(worker_fn, args)
-            while True:
-                for process in processes:
-                    if process.exitcode is not None:
-                        raise RuntimeError(
-                            f"Pool worker {process.name} exited unexpectedly "
-                            f"(exitcode={process.exitcode}) {error_context}"
-                        )
-                try:
-                    results.next(timeout=0.1)
-                except mp.TimeoutError:
-                    continue
-                except StopIteration:
-                    break
-        except BaseException as e:
-            pool.terminate()
-            pool.join()
-            if not isinstance(e, (KeyboardInterrupt, SystemExit)):
-                logger.opt(exception=e).error(f"Pool error {error_context}: {e}")
-            raise
+    tasks = enumerate(args, start=1)
+    running: dict[int, tuple[SpawnProcess, Connection]] = {}
+    errors: dict[int, Exception] = {}
+    try:
+        while True:
+            for number, item in islice(tasks, n_workers - len(running)):
+                outcome, sender = ctx.Pipe(duplex=False)
+                process = ctx.Process(
+                    target=_run_task,
+                    args=(worker_fn, item, sender),
+                    name=f"SpawnPoolWorker-{number}",
+                    daemon=True,
+                )
+                running[number] = process, outcome
+                with sender:
+                    process.start()
+            if not running:
+                break
+            exited = [n for n, (p, _) in running.items() if p.exitcode is not None]
+            ready = wait([outcome for _, outcome in running.values()], timeout=0.1)
+            for number, (process, outcome) in list(running.items()):
+                if number in exited or outcome in ready:
+                    error = _receive(process, outcome, error_context)
+                    _stop([process])
+                    del running[number]
+                    if error is not None:
+                        errors[number] = error
+            if errors and min(errors) < min(running, default=float("inf")):
+                raise errors[min(errors)]
+    except BaseException as e:
+        _stop(process for process, _ in running.values())
+        if not isinstance(e, (KeyboardInterrupt, SystemExit)):
+            logger.opt(exception=e).error(f"Pool error {error_context}: {e}")
+        raise

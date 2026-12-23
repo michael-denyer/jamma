@@ -68,6 +68,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Reading a large text eigenvector file, or any text matrix through
+  `read_matrix_parallel`, no longer hangs when a worker process that has finished
+  its part is killed, for example by the kernel's out-of-memory killer. Writing
+  a matrix without the native formatter had the same fault. The parent waited
+  for a lock that the dead worker held. On macOS it could also wait forever for
+  a worker that outlived SIGTERM, after an error or Ctrl-C in a program that
+  calls JAMMA from Python and has its own SIGTERM handler. Each chunk now has
+  its own process and pipe, and the parent stops workers with SIGKILL. Output
+  and error messages are unchanged.
 - With one covariate, the C code for `-lmm 3` and `-lmm 4` computes equal
   `p_score` values, bit for bit, from the same rotated inputs. It summed the
   same products in two orders, so about half the values differed in their last

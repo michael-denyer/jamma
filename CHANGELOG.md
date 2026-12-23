@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The macOS tests moved from `ci.yml` to `test-macos.yml`, which runs on a push
+  to master, weekly and on dispatch. GitHub often had no free macOS runner, which
+  failed the CI run and stopped `numerical-validation` from running. A release
+  still needs the macOS tests to pass on the tagged commit.
 - LOCO kinship files and eigen files share one path check, in
   `jamma.utils.npy_cache`. It rejects the same names and paths as before. When
   a LOCO kinship path cannot be resolved, the error now names the output

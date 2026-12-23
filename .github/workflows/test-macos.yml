@@ -1,0 +1,60 @@
+name: macOS Tests
+
+# Kept out of pull requests: GitHub often has no free macOS runner, and the
+# job is then cancelled without running a test. The release gate in
+# build-wheels.yml still requires a passing push run on the tagged commit.
+# Test a branch with `gh workflow run test-macos.yml --ref <branch>`.
+
+on:
+  push:
+    branches: [main, master]
+  schedule:
+    # Friday 06:00 UTC, clear of link-check-external (Monday), sanitizers
+    # (Wednesday) and flaky-detect (Sunday).
+    - cron: '0 6 * * 5'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Cancel superseded runs on the same ref. Only the latest push wins.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-macos:
+    name: ARM Mac + NumPy
+    runs-on: macos-latest
+    timeout-minutes: 20
+    env:
+      EXPECTED_BLAS_BACKEND: Accelerate-ILP64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JAMMA
+        uses: ./.github/actions/setup-jamma
+
+      - name: Verify BLAS backend
+        run: uv run --no-sync python scripts/smoke_test_jlinalg.py "$EXPECTED_BLAS_BACKEND"
+
+      - name: Run tests
+        env:
+          JAMMA_MATH_EVIDENCE_DIR: ${{ runner.temp }}/math-validation
+        # addopts= clears pyproject.toml defaults so CI controls markers and parallelism explicitly.
+        # --reruns 1 (one retry on failure) absorbs the documented timing-flake class on
+        # heavily-loaded ARM Mac runners. Real failures still surface — they fail on the rerun
+        # too. The Linux jobs in ci.yml never retry.
+        run: |
+          uv run --no-sync pytest -m "not tier2 and not slow and not benchmark" -v -n 3 -o 'addopts=' \
+            --reruns 1 --only-rerun TimeoutError --only-rerun AssertionError
+
+      - name: Upload mathematical evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
+        with:
+          name: math-validation-macos
+          path: ${{ runner.temp }}/math-validation
+          if-no-files-found: error

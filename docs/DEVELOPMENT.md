@@ -142,7 +142,7 @@ refactor: extract _yield_loco_matrices helper
 
 4. CI runs the following checks automatically (`.github/workflows/ci.yml`):
    - **lint** job: `uv sync --locked`, `ruff check --no-fix`, `ruff format --check`, `uv run ty check`, then `prek run --all-files` on Python 3.12 (Ubuntu)
-   - **test** job: pytest on Linux (3.11, 3.12, 3.13, 3.14), ARM macOS (3.12), and Linux with MKL ILP64 numpy
+   - **test** job: pytest on Linux (3.11, 3.12, 3.13, 3.14) and on Linux with MKL ILP64 numpy
    - **package-smoke** job: checks build inputs in the sdist and wheel, then installs the wheel in a clean venv. The install checks the local wheel’s SHA-256 and verifies runtime dependencies against hashes from `uv.lock`. It compares the native extensions with the wheel before import, checks that the loaded modules came from that installation, and tests runtime recompilation on a disposable copy.
    - **coverage** job: slipcover with `--fail-under 80` (single-threaded, tier0/tier1 only), plus per-subsystem floors from `scripts/check_subsystem_coverage.py`
    - **link-check** job: lychee in `--offline` mode over every `.md`
@@ -152,6 +152,7 @@ refactor: extract _yield_loco_matrices helper
    | Workflow | What it catches |
    |----------|-----------------|
    | `test-slow.yml` | `tier2 or slow`, which the default `addopts` filter skips (push to master) |
+   | `test-macos.yml` | The default test suite on ARM macOS (3.12) with Accelerate, on push to master and weekly. Test a branch with `gh workflow run test-macos.yml --ref <branch>` |
    | `fingerprint.yml` | Bit-level drift in the C accelerator, on any PR touching `_lmm_*.c`, `_lmm_*.h`, or `_build_support/` |
    | `sanitizers.yml` | ASAN and UBSAN over the C extensions, weekly |
    | `flaky-detect.yml` | Repeated runs under five seeds, to surface flaky tests |
@@ -243,7 +244,7 @@ PyPI publishing uses GitHub trusted publishing (no API tokens needed locally).
 1. Bump `version` in `pyproject.toml`
 2. Run `uv lock` and commit the updated `uv.lock`
 3. Update `CHANGELOG.md` (move Unreleased items to the new version section), set `version` and `date-released` in `CITATION.cff` to the new release, and set `version` in `docs/biotools.json`. `tests/test_release_metadata.py` fails while either file names another version
-4. Commit on a branch, open a PR, and merge it once CI is green; the ruleset rejects direct pushes to `master`
+4. Commit on a branch, open a PR, and merge it once CI is green; the ruleset rejects direct pushes to `master`. Wait for `ci.yml` and `test-macos.yml` to pass on the merge commit, because `build-wheels.yml` publishes nothing without both. If GitHub cancelled the macOS job because no runner was free, run `gh run rerun <run-id> --failed`
 5. Create a GitHub release: `gh release create v<X.Y.Z> --title "v<X.Y.Z>" --notes "..."`
 6. The `.github/workflows/build-wheels.yml` workflow builds wheels for Linux x86_64 and macOS arm64 (CPython 3.11–3.14) and uploads them to PyPI automatically on release
 7. After the PyPI upload, the same workflow calls `.github/workflows/biotools.yml`, which sends `docs/biotools.json` to [bio.tools](https://bio.tools/jamma) with `scripts/update_biotools.py`. The script needs the `BIOTOOLS_TOKEN` repository secret. To update the entry between releases, run `gh workflow run biotools.yml`; it builds and publishes no wheels

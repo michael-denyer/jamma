@@ -166,14 +166,16 @@ class TestYieldLocoMatricesBufferReuse:
         assert np.array_equal(results["1"], results["3"])
 
 
-def _loco_run(**loco_fields):
+def _loco_run(*, phenotypes=None, lmm_mode=1, **loco_fields):
     messages: list[str] = []
     sink = logger.add(messages.append, level="INFO", format="{message}")
     try:
         result = run_lmm_loco(
             GenotypeDataset.open_plink(LOCO.bfile),
-            read_fam_phenotypes(LOCO.fam),
-            config=LmmConfig(check_memory=False, show_progress=False),
+            read_fam_phenotypes(LOCO.fam) if phenotypes is None else phenotypes,
+            config=LmmConfig(
+                lmm_mode=lmm_mode, check_memory=False, show_progress=False
+            ),
             loco=LocoConfig(**loco_fields),
         )
     finally:
@@ -213,6 +215,34 @@ def test_restricted_loco_saves_every_kinship_matrix(tmp_path):
     for chrom, matrix in reference:
         saved = np.load(tmp_path / f"result.loco.cXX.chr{chrom}.npy")
         np.testing.assert_array_equal(saved, matrix)
+
+
+def test_saving_full_kinship_does_not_change_results_when_samples_drop(tmp_path):
+    """A saved matrix covers every sample, so that run must cut it to the analysed."""
+    require_fixture(LOCO.bed, LOCO.bim, LOCO.fam)
+    phenotypes = read_fam_phenotypes(LOCO.fam)
+    phenotypes[::10] = np.nan
+
+    built_over_analysed, _ = _loco_run(phenotypes=phenotypes, lmm_mode=4)
+    cut_from_full, _ = _loco_run(
+        phenotypes=phenotypes, lmm_mode=4, kinship_output_dir=tmp_path
+    )
+
+    n_samples = len(phenotypes)
+    for chrom in ("1", "2", "3"):
+        saved = np.load(tmp_path / f"result.loco.cXX.chr{chrom}.npy")
+        assert saved.shape == (n_samples, n_samples)
+    expected, actual = built_over_analysed.associations, cut_from_full.associations
+    assert [row.rs for row in actual] == [row.rs for row in expected]
+    assert cut_from_full.pve == pytest.approx(built_over_analysed.pve, rel=1e-6)
+    for field in ("beta", "se", "logl_H1", "p_wald", "p_score", "p_lrt"):
+        np.testing.assert_allclose(
+            [getattr(row, field) for row in actual],
+            [getattr(row, field) for row in expected],
+            rtol=1e-6,
+            atol=1e-9,
+            err_msg=field,
+        )
 
 
 def test_restricted_loco_writes_a_complete_eigen_cache(tmp_path):

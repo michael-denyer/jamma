@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `scripts/assoc_digest.py` and `scripts/kinship_digest.py` cover runs with
+  missing phenotypes: `-lmm` with a loaded, saved or `-widv`-weighted kinship
+  matrix, `-lmm -loco`, both NumPy runners, and `-gk 1 -eigen`. No key dropped a
+  sample on the way from a kinship matrix to its eigenpairs, so restricting the
+  matrix to the wrong samples changed no digest.
+- `scripts/bench_large_n_stages.py` adds the stages `lmm`, `loco`, `runner` and
+  `gk-eigen`, which time whole runs with missing phenotypes. Every stage now
+  reports the peak memory of one run in a fresh process.
+
 ### Changed
 
 - LOCO kinship files and eigen files share one path check, in

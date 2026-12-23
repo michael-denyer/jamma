@@ -195,6 +195,36 @@ Treat a result as inconclusive when paired block deltas change sign. The
 eigendecomposition stage grows rapidly with sample count, so choose dimensions
 from the memory budget rather than copying the example blindly.
 
+Four more stages time a whole run from a kinship matrix to its eigenpairs and
+results, with every twentieth phenotype missing. Compare them for a change to
+how a run restricts, centres or decomposes a kinship matrix:
+
+| Stage | Run |
+|-------|-----|
+| `lmm` | `-lmm 4` with `-k` |
+| `loco` | `-lmm 4 -loco`, saving every kinship matrix |
+| `runner` | `run_lmm_association_numpy` with `kinship=` |
+| `gk-eigen` | `-gk 1 -eigen` |
+
+A stage stops when one revision's output changes between runs. MKL's eigensolver
+can change the last bits, so on MKL set `MKL_CBWR=COMPATIBLE` to compare results.
+
+They run only when `--stages` names them, because they write their output to the
+temporary directory. Each `loco` run writes three N x N matrices, 2.4 GB at
+10,000 samples, and two workers can hold a set each.
+
+```bash
+uv run python scripts/bench_large_n_stages.py \
+  --a-root /path/to/base --b-root /path/to/candidate \
+  --samples 10000 --snps 1000 --blocks 5 --stages lmm,loco,runner,gk-eigen
+```
+
+Every stage also reports the peak memory of one run in a fresh process, once per
+block and revision. `peak_traced_bytes` counts the arrays that the run allocates
+but not LAPACK or C workspace, and repeats to within a few kilobytes.
+`peak_rss_bytes` counts the whole process and varies more. When it equals
+`inputs_rss_bytes`, the inputs set the peak and it says nothing about the run.
+
 The eigendecomposition time estimate in `src/jamma/estimates.py` has one
 power-law model per calibrated backend. To calibrate a backend, run the sweep
 alone on an idle machine and copy the printed coefficient and exponent:

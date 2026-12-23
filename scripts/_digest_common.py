@@ -51,6 +51,31 @@ def digest_array(arr: np.ndarray) -> str:
     return h.hexdigest()
 
 
+def digest_matrix_files(folder: Path) -> dict[str, str]:
+    """Digest each ``.npy`` file in ``folder``, keyed by the matrix that it holds.
+
+    The key is the last part of the name, such as ``cXX``, ``chr1`` or ``eigenU``,
+    because the full name of an eigen file holds an id that is random in each run.
+    """
+    return {
+        path.stem.rpartition(".")[2]: digest_array(np.load(path))
+        for path in sorted(folder.glob("*.npy"))
+    }
+
+
+def phenotypes_missing_every_tenth(fam: Path, dest: Path) -> Path:
+    """Write a ``-p`` file over ``fam`` with samples 1, 11, 21 and so on missing.
+
+    The first sample is missing, so keeping the wrong rows of a full kinship
+    matrix changes every digest that depends on it.
+    """
+    values = [row.split()[5] for row in fam.read_text().splitlines()]
+    values[::10] = ["NA"] * len(values[::10])
+    path = dest / "every_tenth_missing.txt"
+    path.write_text("\n".join(values) + "\n")
+    return path
+
+
 def _header() -> dict[str, Any]:
     try:
         sha = subprocess.run(

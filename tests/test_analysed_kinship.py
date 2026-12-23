@@ -81,6 +81,14 @@ def test_refuses_a_matrix_of_neither_sample_count(shape):
         AnalysedKinship(np.zeros(shape), _SOME)
 
 
+def test_refuses_a_full_matrix_where_the_run_planned_the_analysed_one():
+    """Cutting it would hide that the run held more memory than it priced."""
+    assert _SOME.within(_N) is _SOME
+
+    with pytest.raises(ValueError, match="matches neither"):
+        AnalysedKinship(_kinship(), _SOME.within(len(_KEPT)))
+
+
 def test_decomposes_once_and_lets_go_of_the_matrix():
     analysed = AnalysedKinship(_kinship(), _SOME)
     given = weakref.ref(prepared_kinship(analysed))

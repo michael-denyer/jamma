@@ -365,7 +365,7 @@ def eigen_pairs_for(
     pairs = _computed_eigen_pairs(
         stream,
         chromosomes,
-        basis=basis,
+        basis=basis.within(execution.resolved_kinship.n_samples),
         config=config,
         loco=loco,
         cache_write=cache_write,

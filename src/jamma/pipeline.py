@@ -298,7 +298,7 @@ class PipelineRunner:
             )
             logger.info(f"Kinship matrix saved to {actual_path}")
 
-        return AnalysedKinship(K, basis)
+        return AnalysedKinship(K, basis.within(kinship.n_samples))
 
     def run(self) -> PipelineResult:
         """Execute the full GWAS pipeline.

@@ -68,9 +68,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Reading a large text matrix no longer hangs when a worker process that has
-  finished its part is killed, for example by the kernel's out-of-memory killer.
-  Writing one without the native formatter had the same fault. The parent waited
+- Reading a large text eigenvector file, or any text matrix through
+  `read_matrix_parallel`, no longer hangs when a worker process that has finished
+  its part is killed, for example by the kernel's out-of-memory killer. Writing
+  a matrix without the native formatter had the same fault. The parent waited
   for a lock that the dead worker held. On macOS it could also wait forever for
   a worker that outlived SIGTERM, after an error or Ctrl-C in a program that
   calls JAMMA from Python and has its own SIGTERM handler. Each chunk now has

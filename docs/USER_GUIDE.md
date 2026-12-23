@@ -697,8 +697,8 @@ from jamma.lmm import run_lmm_association_numpy
 from jamma.lmm.schema import LmmConfig
 
 # NumPy runner (loads full genotype matrix). Pass the kinship directly; the
-# runner consumes K, centring it in place (as GEMMA does) and then overwriting
-# it with the eigendecomposition, so pass K.copy() to keep the matrix.
+# runner may centre K in place (as GEMMA does) and then overwrite it with the
+# eigendecomposition, so pass K.copy() to keep the matrix.
 run_result = run_lmm_association_numpy(
     genotypes=data.genotypes,
     phenotypes=phenotypes,
@@ -712,9 +712,11 @@ pve_se = run_result.pve_se  # SE of PVE via delta method (None if flat likelihoo
 ```
 
 Passing pre-computed `eigenvalues`/`eigenvectors` instead of `kinship` is still
-supported, but then the caller owns centring: eigendecompose
-`center_kinship(K)`, not the raw `K`, or the non-REML results (LRT, Score, PVE)
-will be wrong.
+supported, but then the caller prepares the matrix. Remove the rows and columns
+of every sample with a missing phenotype or covariate, call `center_kinship(K)`,
+which centres `K` in place, and eigendecompose the result. The non-REML results
+(LRT, Score, PVE) are wrong for a matrix that is not centred over the analysed
+samples.
 
 The NumPy backend supports Wald, LRT, Score, all-tests modes, and LOCO. HWE filtering (`-hwe`) works on both backends, but not with `-loco` or `-bgen`.
 

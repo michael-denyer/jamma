@@ -8,6 +8,7 @@ carrying a known-stale anchor and assert that it fails and says why.
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -33,27 +34,43 @@ class Beta:
 '''
 
 
-def _run(tmp_path: Path, doc_body: str) -> subprocess.CompletedProcess[str]:
+def _run(
+    tmp_path: Path,
+    doc_body: str,
+    files: dict[str, str] | None = None,
+    *,
+    unconverted: dict[str, int] | None = None,
+) -> subprocess.CompletedProcess[str]:
     """Build a miniature git repo around ``doc_body`` and run the lint inside it.
 
     A real repo with the doc committed, because the lint enumerates its inputs
     with ``git ls-files``. That is what keeps it from carrying a third copy of the
     ignore list that .markdownlint-cli2.jsonc and lychee.toml both hold, and it
     means these tests exercise the same enumeration the pre-commit hook does.
+
+    ``files`` adds tracked files by repo-relative path. ``unconverted`` replaces
+    the lint's ``UNCONVERTED`` table, so that no test depends on its entries.
     """
     script_copy = install_lint_script(_SCRIPT, tmp_path / "scripts")
+    if unconverted is not None:
+        source, replaced = re.subn(
+            r"^UNCONVERTED: dict\[str, int\] = .*$",
+            f"UNCONVERTED: dict[str, int] = {unconverted!r}",
+            script_copy.read_text(),
+            flags=re.MULTILINE,
+        )
+        assert replaced == 1
+        script_copy.write_text(source)
 
-    src = tmp_path / "src"
-    src.mkdir(parents=True, exist_ok=True)
-    (src / "stub.py").write_text(_MODULE)
-
-    docs = tmp_path / "docs"
-    docs.mkdir(parents=True, exist_ok=True)
-    (docs / "MAP.md").write_text(doc_body)
+    tracked = {"src/stub.py": _MODULE, "docs/MAP.md": doc_body, **(files or {})}
+    for name, body in tracked.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body)
 
     for args in (
         ["init"],
-        ["add", "docs/MAP.md", "src/stub.py"],
+        ["add", *tracked],
     ):
         subprocess.run(
             ["git", "-C", str(tmp_path), *args],
@@ -142,6 +159,110 @@ def test_a_keyword_in_backticks_is_not_read_as_a_symbol(tmp_path: Path) -> None:
         "| uses a guard, not bare `assert` | [stub.py:4](../src/stub.py#L4) |\n",
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_citations_by_name_pass(tmp_path: Path) -> None:
+    result = _run(
+        tmp_path,
+        "",
+        {
+            "src/kernel.c": "static int kernel(void)\n{\n    return 0;\n}\n",
+            "tla/Model.tla": (
+                "(* src/stub.py::alpha, src/stub.py::Beta and\n"
+                "   src/kernel.c::kernel *)\n"
+            ),
+        },
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "3 symbol citations OK" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "citation",
+    [
+        "stub.py:4",
+        "src/stub.py:4-9",
+        "(:136)",
+        "at line 52",
+        "Lines 4-9",
+        "lines\n123-132",
+        "at 639-646",
+        "(121)",
+    ],
+)
+def test_a_line_citation_fails(tmp_path: Path, citation: str) -> None:
+    result = _run(tmp_path, "", {"tla/Model.tla": f"(* read {citation} *)\n"})
+    assert result.returncode == 1
+    assert "tla/Model.tla:1: line citation" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "formal",
+    [
+        "tla/Model.matrix",
+        "tla/Model.cex.matrix",
+        "tla/Model.mutations",
+        "lean/Model/Model.lean",
+        "lean/Model/Model.mutations",
+        "docs/formal-model.md",
+    ],
+)
+def test_every_kind_of_formal_file_is_read(tmp_path: Path, formal: str) -> None:
+    result = _run(tmp_path, "", {formal: "see stub.py:4\n"})
+    assert result.returncode == 1
+    assert f"{formal}:1: line citation 'stub.py:4'" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("citation", "problem"),
+    [
+        ("src/stub.py::gamma", "`gamma` is not defined in src/stub.py"),
+        ("src/stub.py::Beta.alpha", "`Beta.alpha` is not defined in src/stub.py"),
+        ("src/gone.py::alpha", "src/gone.py does not exist"),
+    ],
+)
+def test_a_citation_of_nothing_fails(
+    tmp_path: Path, citation: str, problem: str
+) -> None:
+    result = _run(tmp_path, "", {"tla/Model.tla": f"(* {citation} *)\n"})
+    assert result.returncode == 1
+    assert problem in result.stdout
+
+
+def test_a_line_citation_pinned_to_a_commit_passes(tmp_path: Path) -> None:
+    result = _run(tmp_path, "", {"docs/formal-model.md": "stub.py:4-9@6ac76bd\n"})
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_a_commit_named_elsewhere_pins_nothing(tmp_path: Path) -> None:
+    body = "(* Source read at 6ac76bd. See stub.py:4. *)\n"
+    result = _run(tmp_path, "", {"tla/Model.tla": body})
+    assert result.returncode == 1
+    assert "line citation 'stub.py:4'" in result.stdout
+
+
+def test_a_markdown_anchor_is_not_a_line_citation(tmp_path: Path) -> None:
+    body = "[`alpha`](../src/stub.py#L4)\n"
+    result = _run(tmp_path, "", {"docs/formal-model.md": body})
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize(
+    ("body", "problem"),
+    [
+        ("stub.py:4 stub.py:8", None),
+        ("stub.py:4 stub.py:5 stub.py:8", "line citation 'stub.py:5'"),
+        ("src/stub.py::alpha", "drop it from UNCONVERTED"),
+    ],
+)
+def test_an_unconverted_file_may_only_lose_line_citations(
+    tmp_path: Path, body: str, problem: str | None
+) -> None:
+    result = _run(
+        tmp_path, "", {"tla/Old.tla": f"(* {body} *)\n"}, unconverted={"tla/Old.tla": 2}
+    )
+    assert result.returncode == (problem is not None), result.stdout + result.stderr
+    assert (problem or "citations OK") in result.stdout
 
 
 def test_the_real_repository_docs_are_clean() -> None:

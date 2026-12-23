@@ -942,3 +942,12 @@ mutation detected. everystate appends its version, such as
 everystate keeps its state in memory; with
 Java TLC, give concurrent runs separate temporary directories with
 `JAVA_TOOL_OPTIONS=-Djava.io.tmpdir=<directory>`.
+
+### 4.5 Citing code
+
+The models, their matrix and mutation files, and `docs/formal-*.md` cite code
+as `src/jamma/utils/atomic_publish.py::OutputBatch.stage`: the repo-relative
+path, `::`, and the qualified name. `scripts/check_doc_anchors.py` fails when
+the file does not define the name, and when a citation gives a line number
+instead. A line number passes only with the commit it was read at attached, as
+in `loco_workers.py:131-132@6ac76bd`.

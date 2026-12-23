@@ -69,6 +69,7 @@ import ast
 import keyword
 import re
 import sys
+from functools import cache
 from pathlib import Path
 
 from _lint_common import (
@@ -169,6 +170,7 @@ def _python_qualnames(source: str) -> set[str]:
     return names
 
 
+@cache
 def _cited_names(target: Path) -> set[str]:
     """Return the names a ``path::name`` citation of ``target`` may use."""
     lines = read_lines(target, errors="replace")
@@ -190,7 +192,8 @@ def _check_citations(rel: str, text: str, root: Path) -> tuple[list[str], int]:
     """
 
     def where(match: re.Match[str]) -> str:
-        return f"{rel}:{text.count(chr(10), 0, match.start()) + 1}"
+        line = text.count("\n", 0, match.start()) + 1
+        return f"{rel}:{line}"
 
     problems: list[str] = []
     numbered = [m for m in LINE_CITATION.finditer(text) if not m["pin"]]
@@ -201,9 +204,8 @@ def _check_citations(rel: str, text: str, root: Path) -> tuple[list[str], int]:
     elif rel in UNCONVERTED and not numbered:
         problems.append(f"{rel}: has no line citation left; drop it from UNCONVERTED")
 
-    symbols = 0
-    for match in SYMBOL_CITATION.finditer(text):
-        symbols += 1
+    named = list(SYMBOL_CITATION.finditer(text))
+    for match in named:
         target = root / match["path"]
         if not target.is_file():
             problems.append(f"{where(match)}: {match['path']} does not exist")
@@ -211,7 +213,7 @@ def _check_citations(rel: str, text: str, root: Path) -> tuple[list[str], int]:
             problems.append(
                 f"{where(match)}: `{match['name']}` is not defined in {match['path']}"
             )
-    return problems, symbols
+    return problems, len(named)
 
 
 def _symbol_candidates(text: str) -> list[str]:

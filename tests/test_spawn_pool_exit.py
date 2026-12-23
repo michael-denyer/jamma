@@ -92,6 +92,11 @@ def _sleep_until_orphaned() -> None:
         time.sleep(0.05)
 
 
+def _exit_now(code: int) -> None:
+    """Call ``os._exit``, which slipcover wraps so that it cannot be pickled."""
+    os._exit(code)
+
+
 def _exit_with_pipes_shared(_argument: _ForksWhenPickled) -> None:
     os._exit(7)
 
@@ -154,8 +159,8 @@ class _ForksWhenPickled:
 @pytest.mark.parametrize(
     ("task", "exitcode"),
     [
-        ((os._exit, 0), 0),
-        ((os._exit, 7), 7),
+        ((_exit_now, 0), 0),
+        ((_exit_now, 7), 7),
         ((sys.exit, 7), 7),
     ],
     ids=["exit-0", "exit-7", "system-exit"],

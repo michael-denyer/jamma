@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
+from functools import partial
 from typing import Literal, get_args
 
 from jamma.core import memory
@@ -352,12 +354,16 @@ def _quote_fits(plan: ExecutableAssociationPlan, *, available_gb: float) -> bool
     )
 
 
-def _narrow_chunks_to_fit(
-    plan: ExecutableAssociationPlan, *, available_gb: float
+def widest_chunks(
+    plan: ExecutableAssociationPlan,
+    fits: Callable[[ExecutableAssociationPlan], bool],
 ) -> ExecutableAssociationPlan:
-    """Choose the widest chunk whose completed quote passes both ceilings."""
+    """Choose the widest chunk whose completed plan passes *fits*.
+
+    Returns the one-SNP plan when nothing fits, for the caller's gate to refuse.
+    """
     chunks = plan.conservative_chunks
-    if _quote_fits(plan, available_gb=available_gb):
+    if fits(plan):
         return plan
 
     def candidate(width: int) -> ExecutableAssociationPlan:
@@ -367,7 +373,7 @@ def _narrow_chunks_to_fit(
         )
 
     one = candidate(1)
-    if not _quote_fits(one, available_gb=available_gb):
+    if not fits(one):
         # Preserve the unavoidable one-SNP quote for the final shared gate.
         return one
 
@@ -377,7 +383,7 @@ def _narrow_chunks_to_fit(
     while low <= upper:
         mid = (low + upper) // 2
         proposed = candidate(mid)
-        if _quote_fits(proposed, available_gb=available_gb):
+        if fits(proposed):
             widest = proposed
             low = mid + 1
         else:
@@ -392,8 +398,9 @@ def _select_phenotype_group(
     available_gb: float,
 ) -> ExecutableAssociationPlan:
     """Preserve the widest feasible chunk, then fit the largest live group."""
-    single = _narrow_chunks_to_fit(
-        replace(plan, phenotype_group_size=1), available_gb=available_gb
+    single = widest_chunks(
+        replace(plan, phenotype_group_size=1),
+        partial(_quote_fits, available_gb=available_gb),
     )
     if not _quote_fits(single, available_gb=available_gb) or n_phenotypes == 1:
         return single
@@ -566,10 +573,9 @@ def plan_association(
     )
     if backend == "auto":
         batch_gb = plan.price(eigen=None).association_gb
-        capacity_gb = min(
-            available_gb,
-            mem_budget if mem_budget is not None else available_gb,
-        )
+        capacity_gb = available_gb
+        if mem_budget is not None:
+            capacity_gb = min(available_gb, memory.budget_headroom_gb(mem_budget))
         if _quote_fits(plan, available_gb=available_gb):
             summary = ExecutionPlan(
                 "batch", f"{batch_gb:.1f}GB fits in {capacity_gb:.1f}GB capacity"

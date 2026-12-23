@@ -261,6 +261,7 @@ def run_loco(run: LocoRun, output_path: Path | None) -> LmmRunResult:
                 dataset,
                 replace(
                     spec,
+                    execution=source.execution,
                     compute_pve=first_chr_pve is None,
                     partition=chr_snp_indices,
                     labels=replace(

@@ -82,6 +82,7 @@ def fits(required_gb: float, available_gb: float) -> bool:
 
 
 _process_gb: ContextVar[float] = ContextVar("process_gb", default=0.0)
+_lowest_start_gb = math.inf
 
 
 @contextmanager
@@ -93,8 +94,15 @@ def budget_includes_process() -> Generator[None]:
     already counts this process as used. The process is read once, on entry:
     a later reading would include arrays that the estimates list. For the same
     reason a function that is handed such an array does not use this.
+
+    The lowest entry reading of the process stands for every later run in it.
+    The system still counts memory that a finished run freed, and the next run
+    reuses that memory.
     """
-    token = _process_gb.set(psutil.Process().memory_info().rss / 1e9)
+    global _lowest_start_gb
+    held_gb = psutil.Process().memory_info().rss / 1e9
+    _lowest_start_gb = min(_lowest_start_gb, held_gb)
+    token = _process_gb.set(_lowest_start_gb)
     try:
         yield
     finally:

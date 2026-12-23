@@ -1058,12 +1058,18 @@ Error: Estimated memory (128.50GB, +10.00GB margin, +0.07GB already held by this
 A budget must cover three figures: the estimate, a safety margin of 10% of the
 estimate (at most 10 GB), and what the process already held when the run started.
 The CLI starts at about 0.07 GB (macOS, 2026-12-23). In a Python session, data
-that is already loaded when you call `gwas()` or `run_lmm_loco()` counts too.
+that is already loaded at the first call to `gwas()` or `run_lmm_loco()` counts too.
+Later calls count the lowest figure read so far, because the system still counts
+memory that an earlier run freed. Data loaded after the first call is not counted.
 
-The error names a budget that is enough for the step it refused, so a second try
-can be refused with a larger figure. `-gk -eigen` checks the eigendecomposition,
-then the kinship, before it computes either. A LOCO run sizes its genotype chunk
-to the budget, so raising a very small budget can also raise the estimate.
+The error names a budget that is enough for the step it refused. `-gk -eigen` checks
+the eigendecomposition, then the kinship, before it computes either, so it can name
+one budget for each. A budget above the named one can be faster: it allows wider
+genotype chunks and more chromosomes per LOCO pass.
+
+The macOS allocator can keep large arrays in the process after a run frees them, and
+the budget does not count those. To hold the process itself to the budget on macOS,
+set `MallocLargeCache=0` in the environment.
 
 ### Controlling Memory Behavior
 

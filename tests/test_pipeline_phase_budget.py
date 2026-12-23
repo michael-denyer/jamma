@@ -244,6 +244,32 @@ def test_gk_eigen_budget_gates_eigendecomposition(monkeypatch, tmp_path):
     assert not (tmp_path / "result.cXX.npy").exists()
 
 
+def test_gk_eigen_budget_names_the_submatrix_when_it_is_the_larger_step(tmp_path):
+    import numpy as np
+    from bed_reader import to_bed
+
+    from jamma.pipeline_kinship import compute_kinship
+
+    n_samples = 400
+    values = np.random.default_rng(1).integers(0, 3, (n_samples, 10))
+    phenotype = ["1.5" if i < 20 else "NA" for i in range(n_samples)]
+    bfile = tmp_path / "mostly_missing"
+    to_bed(
+        bfile.with_suffix(".bed"),
+        values.astype(float),
+        properties={"pheno": phenotype},
+    )
+    config = PipelineConfig(
+        bfile=bfile,
+        output_dir=tmp_path,
+        write_eigen=True,
+        mem_budget=1e-8,
+        show_progress=False,
+    )
+    with pytest.raises(MemoryError, match=r"analysed kinship submatrix.*budget"):
+        compute_kinship(config, mode=1)
+
+
 def test_short_loco_kinship_fits_actual_read_width(monkeypatch, tmp_path):
     from jamma.pipeline_kinship import compute_kinship
     from tests.fixture_paths import LOCO

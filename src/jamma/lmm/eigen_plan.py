@@ -253,10 +253,11 @@ def plan_eigen_driver(
     if has_dsyevr and not admits(
         peak_gb, available_gb=available_gb, budget_gb=budget_gb, resident_gb=resident_gb
     ):
+        beside = f" beside {input_overhead_gb:.1f}GB" if input_overhead_gb else ""
         return EigenDriverPlan(
             EigenDriver.DSYEVR,
             dsyevr_peak,
-            f"{driver}={peak_gb:.1f}GB would not fit",
+            f"{driver}={required_gb:.1f}GB{beside} would not fit",
         )
 
     return EigenDriverPlan(

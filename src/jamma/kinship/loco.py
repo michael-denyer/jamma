@@ -451,8 +451,8 @@ def compute_loco_kinship_streaming(
         mem_budget: User-set ceiling in GB, or None for no ceiling. A second
             capacity beside physical RAM: the batch planner sizes the
             chromosome batch against the smaller of the two, and the gate
-            before pass 1 vetoes the run when the retained set plus
-            ``consumer_gb`` exceeds it.
+            before pass 1 vetoes the run when it does not cover the
+            retained set plus ``consumer_gb`` (``memory.admits``).
         filter_sample_indices: Samples used for SNP filtering, or None for all
             BED samples. Independent of output rows and full-population centering.
         output_chromosomes: Emit a matrix for each of these chromosomes in
@@ -484,7 +484,7 @@ def compute_loco_kinship_streaming(
     Raises:
         MemoryError: If check_memory=True and the retained set (S_full,
             K_loco_buf, one S_chr, accumulation space) plus ``consumer_gb`` does
-            not fit available RAM, or exceeds ``mem_budget``.
+            not fit available RAM or ``mem_budget``.
         ValueError: If no SNPs pass filtering, if all filtered SNPs are on
             a single chromosome, or if ``info_threshold`` > 0 on genotypes
             without INFO.

@@ -12,9 +12,11 @@ import re
 import subprocess
 import sys
 from dataclasses import dataclass, replace
+from functools import partial
 from pathlib import Path
 
 import numpy as np
+import psutil
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
@@ -25,11 +27,14 @@ from jamma.kinship.loco import LocoRetainedSet, plan_loco_passes
 from jamma.lmm.association_plan import KinshipShape, plan_association
 from jamma.lmm.chunk_sizing import chunk_budget_bytes
 from jamma.lmm.eigen_plan import EigenDriver
-from jamma.lmm.loco_eigen import loco_retained_set_for, plan_loco_eigen_driver
-from jamma.lmm.loco_workers import plan_loco_workers
+from jamma.lmm.loco_eigen import (
+    fit_loco_chunk,
+    loco_retained_set_for,
+    plan_loco_solves,
+)
 from jamma.lmm.schema import LmmConfig
 from tests.fakes.jlinalg import FakeJlinalg, use_fake_jlinalg
-from tests.fakes.memory import use_fake_psutil
+from tests.fakes.memory import FakeMemoryInfo, FakeProcess, use_fake_psutil
 from tests.fixture_paths import LOCO, SYNTHETIC
 from tests.math_validation.reference import write_plink
 from tests.support import require_fixture
@@ -60,7 +65,11 @@ class CliRun:
 
 
 def _cli(outdir: Path, budget_gb: float, *args: str | Path) -> CliRun:
-    """Run the CLI in a fresh process and read the most memory it held."""
+    """Run the CLI in a fresh process and read the most memory it held.
+
+    The macOS allocator keeps large freed blocks, which this turns off so that
+    the peak is what the run asked for.
+    """
     command = [*args, "-outdir", outdir, "--mem-budget", budget_gb]
     done = subprocess.run(
         [sys.executable, "-c", _CHILD, *map(str, command)],
@@ -144,37 +153,31 @@ DRIVERS = {
 }
 
 
-def _loco_plan(n_samples: int, budget_gb: float) -> tuple[EigenDriver, int, float]:
+def _loco_plan(
+    n_samples: int, budget_gb: float, *, n_snps: int | None = None, n_cvt: int = 1
+) -> tuple[EigenDriver, int, float]:
     """The driver, chromosomes per pass and peak a LOCO run settles on."""
+    n_snps = n_samples if n_snps is None else n_snps
     execution = replace(
         plan_association(
             n_samples,
-            n_samples,
+            n_snps,
             config=LmmConfig(mem_budget=budget_gb),
             backend="loco",
+            n_cvt=n_cvt,
             max_chunk_size=10_000,
-            largest_partition=n_samples // 10,
+            largest_partition=n_snps // 10,
             genotype_encoding=GenotypeEncoding.HARD_CALLS,
         ),
         kinship=KinshipShape.resolve(n_samples, n_samples, loaded=False, saved=False),
     )
     free_gb = memory.available_ram_gb()
-    retained = loco_retained_set_for(execution)
-    eigen = plan_loco_eigen_driver(execution, free_gb)
-    quote = execution.price(eigen=eigen)
-    workers = plan_loco_workers(
-        2,
-        n_chr=22,
-        cores=8,
-        retained=retained,
-        eigen_plan=eigen,
-        available_gb=free_gb,
-        budget_gb=budget_gb,
-        association_gb=max(quote.selection_gb, quote.association_gb)
-        - retained.statistics_gb,
+    execution = fit_loco_chunk(execution, free_gb)
+    eigen, workers = plan_loco_solves(
+        execution, free_gb, requested=2, n_chr=22, cores=8
     )
     passes = plan_loco_passes(
-        retained,
+        loco_retained_set_for(execution),
         workers.consumer_gb,
         22,
         free_gb,
@@ -185,23 +188,30 @@ def _loco_plan(n_samples: int, budget_gb: float) -> tuple[EigenDriver, int, floa
 
 
 @pytest.mark.parametrize("jlinalg", DRIVERS.values(), ids=DRIVERS)
-@pytest.mark.parametrize("n_samples", [300, 1000, 4000, 100_000])
+@pytest.mark.parametrize(
+    ("n_samples", "n_snps", "n_cvt"),
+    [
+        (300, 300, 1),
+        (1000, 200_000, 1),
+        (1000, 200_000, 20),
+        (4000, 500_000, 10),
+        (100_000, 100_000, 1),
+    ],
+)
 def test_loco_plans_fit_every_budget_from_the_one_they_name(
-    monkeypatch, process, jlinalg, n_samples
+    monkeypatch, process, jlinalg, n_samples, n_snps, n_cvt
 ):
     """No planner may settle on a plan the final check then refuses.
 
-    A tiny budget also narrows the chunk, so the first figure it is told can
-    be a chunk short. The second is for the full chunk.
+    With many covariates one chunk outweighs the matrices, so a chunk sized
+    without the kinship stream beside it overruns budget after budget.
     """
     use_fake_jlinalg(monkeypatch, jlinalg)
-    enough_gb = 1e-6
-    for _ in range(2):
-        required_gb = _loco_plan(n_samples, enough_gb)[2]
-        enough_gb = memory.budget_needed_gb(required_gb) * (1 + 1e-9)
+    plan = partial(_loco_plan, n_samples, n_snps=n_snps, n_cvt=n_cvt)
+    enough_gb = memory.budget_needed_gb(plan(1e-6)[2]) * (1 + 1e-9)
     batches = set()
     for budget_gb in enough_gb * np.geomspace(1.0, 12.0, 60):
-        _, batch, required_gb = _loco_plan(n_samples, budget_gb)
+        _, batch, required_gb = plan(budget_gb)
         assert memory.admits(required_gb, available_gb=1e9, budget_gb=budget_gb)
         batches.add(batch)
     assert len(batches) > 1
@@ -265,6 +275,18 @@ def test_the_process_is_read_once_on_entry(monkeypatch):
         use_fake_psutil(monkeypatch, available=1e12, rss=50e9)
         assert memory.budget_needed_gb(1.0) == pytest.approx(1.2)
     assert memory.budget_needed_gb(1.0) == pytest.approx(1.1)
+
+
+def test_a_later_run_is_not_charged_for_what_the_first_one_freed(monkeypatch):
+    """The allocator keeps freed arrays, and the next run reuses them."""
+    use_fake_psutil(monkeypatch, available=1e12)
+    needed = []
+    for held_gb in (0.1, 0.9, 0.05):
+        info = FakeMemoryInfo(rss=held_gb * 1e9, vms=0.0)
+        monkeypatch.setattr(psutil, "Process", partial(FakeProcess, info))
+        with memory.budget_includes_process():
+            needed.append(memory.budget_needed_gb(1.0))
+    assert needed == pytest.approx([1.2, 1.2, 1.15])
 
 
 def test_a_loco_batch_ignores_a_nan_budget(process):

@@ -11,6 +11,7 @@ result types.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 import psutil
@@ -55,7 +56,9 @@ def use_fake_psutil(
 
     ``total`` defaults to ``available``. Patches the ``psutil`` module's
     own attributes, which is the one object every ``import psutil`` shares.
+    Each call stands for a new process, which no run has started in yet.
     """
+    monkeypatch.setattr("jamma.core.memory._lowest_start_gb", math.inf)
     memory = FakeVirtualMemory(
         available=available, total=available if total is None else total
     )

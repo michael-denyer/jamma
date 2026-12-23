@@ -43,19 +43,17 @@ def _require_eigen_budget(
     Free RAM is left to that step's own gates, because it can change while the
     kinship is computed and the budget cannot.
     """
-    subset_gb = 0.0
-    if n_analysed != n_samples:
-        subset_gb = memory.array_gb(n_samples, n_samples)
-        subset_gb += memory.array_gb(n_analysed, n_analysed)
     plan = plan_eigen_driver_for_machine(
         n_analysed, math.inf, budget_gb=budget_gb, inplace_blocker=None
     )
-    memory.require(
-        max(plan.required_gb, subset_gb),
-        math.inf,
-        f"eigendecomposition of {n_analysed:,}x{n_analysed:,} kinship matrix",
-        budget_gb=budget_gb,
-    )
+    solve = f"eigendecomposition of {n_analysed:,}x{n_analysed:,} kinship matrix"
+    steps = [(plan.required_gb, solve)]
+    if n_analysed != n_samples:
+        subset_gb = memory.array_gb(n_samples, n_samples)
+        subset_gb += memory.array_gb(n_analysed, n_analysed)
+        steps.append((subset_gb, "analysed kinship submatrix"))
+    required_gb, step = max(steps)
+    memory.require(required_gb, math.inf, step, budget_gb=budget_gb)
 
 
 @memory.budget_includes_process()

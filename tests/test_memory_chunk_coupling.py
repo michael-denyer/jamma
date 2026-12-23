@@ -621,7 +621,7 @@ def test_plan_association_mem_budget_narrows_the_chunk(monkeypatch):
     assert unbudgeted.mode == "streaming"
     assert "exceeds 240.0GB capacity" in unbudgeted.reason
     assert budgeted.mode == "streaming"
-    assert "exceeds 1.0GB capacity" in budgeted.reason
+    assert "exceeds 0.9GB capacity" in budgeted.reason
 
 
 def test_plan_association_keeps_wide_chunks_when_u_exceeds_the_chunk_budget(

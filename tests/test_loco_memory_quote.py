@@ -191,7 +191,7 @@ def test_a_budget_just_under_the_quote_refuses_a_lone_solve(monkeypatch, dataset
 
 
 @requires_c
-@pytest.mark.parametrize("driver", ["factored", "in_place"], indirect=True)
+@pytest.mark.parametrize("driver", ["factored", "in_place", "numpy"], indirect=True)
 def test_a_lone_solve_in_the_stream_buffer_is_quoted_within_one_matrix(
     monkeypatch, dataset, driver
 ):

@@ -1,6 +1,6 @@
 # LOCO worker protocol verification
 
-The model checks the caller protocol of [`solve_eigen_pairs`](../src/jamma/lmm/loco_workers.py#L101),
+The model checks the caller protocol of [`solve_eigen_pairs`](../src/jamma/lmm/loco_workers.py#L99),
 including the `closing` wrapper in [`_computed_eigen_pairs`](../src/jamma/lmm/loco_eigen.py#L680). The target was selected by inspecting
 worker waits, pending Futures, shutdown and BLAS ownership before modelling.
 

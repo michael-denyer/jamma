@@ -2,7 +2,7 @@
 (* Copyright (c) 2026 Michael Denyer
    SPDX-License-Identifier: GPL-3.0-only
 
-   Caller protocol of solve_eigen_pairs, src/jamma/lmm/loco_workers.py:101-178,
+   Caller protocol of solve_eigen_pairs, src/jamma/lmm/loco_workers.py:99-174,
    and closing wrapper src/jamma/lmm/loco_eigen.py:696-723, which an
    OutputBatch for kinship files encloses; only the consumer thread touches
    that batch. Source read at d07f0d64. Queue and Future

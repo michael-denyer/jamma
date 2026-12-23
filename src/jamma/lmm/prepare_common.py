@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import gc
 from dataclasses import dataclass
+from functools import partial
 
 import numpy as np
 from loguru import logger
@@ -16,8 +17,10 @@ from loguru import logger
 from jamma.core.constants import PHENOTYPE_MISSING
 from jamma.core.memory_snapshot import log_memory_snapshot
 from jamma.core.threading import blas_threads, get_blas_thread_count
-from jamma.lmm.eigen import center_kinship, eigendecompose_kinship
+from jamma.lmm.analysed_kinship import AnalysedKinship
+from jamma.lmm.eigen import eigendecompose_kinship
 from jamma.lmm.eigenvectors import Eigenvectors, rotate
+from jamma.lmm.genotype_source import SampleBasis
 from jamma.lmm.likelihood import (
     compute_null_model_lambda,
     compute_null_model_mle,
@@ -107,6 +110,8 @@ class EigenPairs:
 
 
 EigenInput = KinshipMatrix | EigenPairs
+
+AnalysedEigenInput = AnalysedKinship | EigenPairs
 
 
 def parse_eigen_input(
@@ -201,7 +206,9 @@ class AnalysedPhenotype:
         return self.covariates.shape[1] if self.covariates is not None else 1
 
 
-def restrict_eigen_input(eigen_input: EigenInput, valid_mask: np.ndarray) -> EigenInput:
+def restrict_eigen_input(
+    eigen_input: EigenInput, valid_mask: np.ndarray
+) -> AnalysedEigenInput:
     """Restrict a kinship to the analysed samples, or check eigenpairs fit them.
 
     Args:
@@ -220,9 +227,7 @@ def restrict_eigen_input(eigen_input: EigenInput, valid_mask: np.ndarray) -> Eig
                 f"kinship shape {eigen_input.value.shape} does not match "
                 f"({n_in}, {n_in})"
             )
-        if valid_mask.all():
-            return eigen_input
-        return KinshipMatrix(eigen_input.value[np.ix_(valid_mask, valid_mask)])
+        return AnalysedKinship(eigen_input.value, SampleBasis.from_mask(valid_mask))
 
     n_samples = int(np.count_nonzero(valid_mask))
     hint = (
@@ -366,7 +371,7 @@ def rotate_basis(
 
 
 def _eigendecompose_or_reuse(
-    eigen_input: EigenInput,
+    eigen_input: AnalysedEigenInput,
     show_progress: bool,
     label: str,
     *,
@@ -376,7 +381,7 @@ def _eigendecompose_or_reuse(
     """Return eigendecomposition, computing it if not provided.
 
     Args:
-        eigen_input: Kinship matrix or complete pre-computed eigenpairs.
+        eigen_input: Analysed kinship or complete pre-computed eigenpairs.
         show_progress: Whether to log memory usage and draw the progress bar.
         label: Label for memory logging (e.g. "lmm", "lmm_streaming").
         check_memory: If True (default), check available memory before
@@ -393,12 +398,13 @@ def _eigendecompose_or_reuse(
 
     if show_progress:
         log_memory_snapshot(f"{label}:before_eigendecomp")
-    center_kinship(eigen_input.value)
-    eigenvalues_np, U = eigendecompose_kinship(
-        eigen_input.value,
-        check_memory=check_memory,
-        mem_budget=mem_budget,
-        show_progress=show_progress,
+    eigenvalues_np, U = eigen_input.decompose(
+        partial(
+            eigendecompose_kinship,
+            check_memory=check_memory,
+            mem_budget=mem_budget,
+            show_progress=show_progress,
+        )
     )
     gc.collect()
     if show_progress:

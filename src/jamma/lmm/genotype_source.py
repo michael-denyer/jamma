@@ -52,6 +52,16 @@ class SampleBasis:
             raise ValueError(f"valid_mask must be 1-D, got ndim={mask.ndim}")
         return cls(np.flatnonzero(mask), mask.shape[0])
 
+    def within(self, n_rows: int) -> SampleBasis:
+        """Where the analysed samples sit in a matrix planned with ``n_rows`` rows.
+
+        A matrix planned over the analysed samples alone holds nothing to cut.
+        A full matrix in its place then fits no count and is refused, not cut.
+        """
+        if n_rows == self.source_row_count:
+            return self
+        return SampleBasis(np.arange(self.analyzed_sample_count), n_rows)
+
     @property
     def analyzed_sample_count(self) -> int:
         return self.positions.shape[0]

@@ -9,7 +9,10 @@ import numpy as np
 import pytest
 
 from jamma.core.constants import PHENOTYPE_MISSING
+from jamma.lmm.analysed_kinship import AnalysedKinship
+from jamma.lmm.eigen import center_kinship
 from jamma.lmm.prepare_common import (
+    AnalysedEigenInput,
     AnalysedPhenotype,
     EigenInput,
     EigenPairs,
@@ -18,13 +21,14 @@ from jamma.lmm.prepare_common import (
     restrict_eigen_input,
 )
 from jamma.lmm.schema import MIN_N_REFINE, LmmConfig
+from tests.support import prepared_kinship
 
 pytestmark = pytest.mark.tier0
 
 
 def _analyse(
     y: np.ndarray, eigen_input: EigenInput, covariates: np.ndarray | None
-) -> tuple[AnalysedPhenotype, EigenInput]:
+) -> tuple[AnalysedPhenotype, AnalysedEigenInput]:
     """Mask the samples and restrict the eigen input as run_single's caller does."""
     samples = AnalysedPhenotype.from_inputs(y, covariates)
     return samples, restrict_eigen_input(eigen_input, samples.valid_mask)
@@ -95,8 +99,8 @@ class TestRunnerInputsHappyPath:
         K = np.eye(3)
         samples, eigen_input = _analyse(y, KinshipMatrix(K), None)
         assert samples.phenotypes is y
-        assert isinstance(eigen_input, KinshipMatrix)
-        assert eigen_input.value is K
+        assert isinstance(eigen_input, AnalysedKinship)
+        assert prepared_kinship(eigen_input) is K
 
     def test_filters_nan_phenotypes(self):
         """NaN phenotypes are filtered out."""
@@ -123,13 +127,14 @@ class TestRunnerInputsHappyPath:
         np.testing.assert_array_equal(result.phenotypes, [1.0, 3.0])
 
     def test_kinship_filtered_symmetrically(self):
-        """Kinship is subsetted via np.ix_ when samples are removed."""
+        """Dropped samples leave the kinship's rows and columns alike."""
         y = np.array([1.0, np.nan, 3.0])
         K = np.arange(9, dtype=np.float64).reshape(3, 3)
         _, eigen_input = _analyse(y, KinshipMatrix(K), None)
         expected = K[np.ix_([True, False, True], [True, False, True])]
-        assert isinstance(eigen_input, KinshipMatrix)
-        np.testing.assert_array_equal(eigen_input.value, expected)
+        center_kinship(expected)
+        assert isinstance(eigen_input, AnalysedKinship)
+        np.testing.assert_array_equal(prepared_kinship(eigen_input), expected)
 
     def test_valid_mask_shape_matches_original(self):
         """valid_mask has the original (pre-filter) length."""

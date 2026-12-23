@@ -5,6 +5,7 @@ Terms and abbreviations used in JAMMA documentation.
 | Term | Definition |
 |------|-----------|
 | **Accelerate** | Apple's BLAS/LAPACK framework, included with macOS. Provides ILP64 support on macOS 13.3+ via `$NEWLAPACK$ILP64` symbols. |
+| **Analysed kinship** | The kinship matrix restricted to the samples a run analyses, centred again over them. With `-widv`, each entry is then divided by the square root of the product of its two samples' weights. This is the matrix GEMMA decomposes, not the one `-gk` saves. |
 | **BLAS** | Basic Linear Algebra Subprograms -- standardized low-level routines for vector and matrix operations. JAMMA dispatches to vendor BLAS (MKL, Accelerate) for performance. |
 | **DSYEVD** | LAPACK routine for symmetric eigendecomposition using divide-and-conquer. Faster than DSYEVR but requires O(N^2) workspace. JAMMA's default eigendecomp method. |
 | **DSYEVR** | LAPACK routine for symmetric eigendecomposition using relatively robust representations. O(N) workspace -- used as fallback when DSYEVD workspace won't fit in memory. |

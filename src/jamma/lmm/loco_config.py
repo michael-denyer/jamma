@@ -20,6 +20,7 @@ from jamma.genotype.dataset import GenotypeDataset
 from jamma.genotype.snp_filter import validate_snp_indices
 from jamma.kinship.io import loco_kinship_path
 from jamma.lmm.association_plan import ExecutableAssociationPlan
+from jamma.lmm.genotype_source import SampleBasis
 from jamma.lmm.prepare_common import AnalysedPhenotype
 from jamma.lmm.schema import LmmConfig
 
@@ -161,6 +162,6 @@ class LocoRun:
         validate_snp_indices(self.loco.ksnps_indices, n_snps, "-ksnps", kinship=True)
 
     @property
-    def analysed_rows(self) -> np.ndarray:
-        """Dataset row indices of the analysed samples."""
-        return np.flatnonzero(self.samples.valid_mask)
+    def basis(self) -> SampleBasis:
+        """The analysed samples among the dataset rows."""
+        return SampleBasis.from_mask(self.samples.valid_mask)

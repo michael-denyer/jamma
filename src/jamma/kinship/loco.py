@@ -23,6 +23,7 @@ import gc
 import time
 from collections.abc import Iterator, Set
 from dataclasses import dataclass
+from itertools import takewhile
 from typing import NamedTuple
 
 import numpy as np
@@ -250,16 +251,44 @@ class LocoRetainedSet(NamedTuple):
         chunk_buffer_gb: The working space for reading and preprocessing one
             ``chunk_size``-SNP chunk over every input sample, plus DSYRK and
             mirror scratch for ``n_mat`` output rows.
+        solves_in_buffer: A lone eigen worker decomposes K_loco_buf itself,
+            not a copy of it or a cut from it.
     """
 
     matrix_gb: float
     chunk_buffer_gb: float
     statistics_gb: float = 0.0
+    solves_in_buffer: bool = False
 
     @property
     def while_consuming_gb(self) -> float:
         """S_full, K_loco_buf, one S_chr, and the accumulation working space."""
         return 3 * self.matrix_gb + self.chunk_buffer_gb + self.statistics_gb
+
+    @property
+    def beside_lone_solve_gb(self) -> float:
+        """What stays live beside one solve, whose own peak counts its input.
+
+        A solve in K_loco_buf starts once S_chr is subtracted into it and the
+        accumulation space is freed, which leaves S_full and the statistics.
+        """
+        if self.solves_in_buffer:
+            return self.matrix_gb + self.statistics_gb
+        return self.while_consuming_gb
+
+    def lone_consumer_gb(self, solve_gb: float, association_gb: float) -> float:
+        """What one worker's solve and association add to ``while_consuming_gb``.
+
+        Association is charged beside K_loco_buf even after a solve in it:
+        DSYEVR returns a new matrix, and a cached eigenpair is read while the
+        buffer holds the next kinship.
+        """
+        if not self.solves_in_buffer:
+            return max(solve_gb, association_gb)
+        peak_gb = self.beside_lone_solve_gb + max(
+            solve_gb, self.matrix_gb + association_gb
+        )
+        return max(0.0, peak_gb - self.while_consuming_gb)
 
 
 def loco_retained_set(
@@ -319,9 +348,10 @@ def plan_loco_passes(
 
     Args:
         retained: The stream's live matrices and disk buffer.
-        consumer_gb: Peak the downstream eigen and association work holds
-            while the stream is live.
-        n_chr_with_snps: Chromosomes that retain SNPs after filtering.
+        consumer_gb: What the downstream eigen and association work adds to
+            the retained set at its peak.
+        n_chr_with_snps: Chromosomes that take an accumulator slot
+            (``_batch_chromosomes``).
         available_gb: Free RAM in GB (the caller reads psutil once).
         budget_gb: User ceiling in GB without the physical-RAM margin, or None.
         max_batch_chrs: Cap on chromosomes per pass, or None.
@@ -354,14 +384,22 @@ def plan_loco_passes(
 def _batch_chromosomes(
     chrs: list[str], n_chr_filtered: dict[str, int], batch_size: int
 ) -> list[list[str]]:
+    """Split ``chrs`` into passes of at most ``batch_size`` accumulator slots.
+
+    The pass plan counts on each chromosome's S_chr being spent before its
+    solve. A chromosome without SNPs has none to spend, so one that opens the
+    first pass takes a slot, and every other one follows a chromosome that has.
+    """
     batches: list[list[str]] = [[]]
-    accumulators = 0
+    slots = 0
     for chr_name in chrs:
         if n_chr_filtered[chr_name] > 0:
-            if accumulators == batch_size:
+            if slots == batch_size:
                 batches.append([])
-                accumulators = 0
-            accumulators += 1
+                slots = 0
+            slots += 1
+        elif not batches[-1]:
+            slots = 1
         batches[-1].append(chr_name)
     return batches
 
@@ -423,9 +461,9 @@ def compute_loco_kinship_streaming(
         _max_batch_chrs: Cap on chromosomes per pass, applied on top of the
             memory-based batch size. Tests use it to exercise multi-pass
             without mocking psutil.
-        consumer_gb: Peak the downstream eigen and association work holds
-            while this stream is live. The gate and the batch planner both
-            reserve it beside the retained set.
+        consumer_gb: What the downstream eigen and association work adds to
+            the retained set at its peak. The gate and the batch planner both
+            reserve it.
         collect_stats: Expose SNP statistics for association. Kinship-only
             callers can omit the sink unless BED replay or validation needs it.
         info_threshold: Minimum imputation INFO over the filtering rows,
@@ -490,7 +528,9 @@ def compute_loco_kinship_streaming(
         else int(np.count_nonzero(restriction[dataset.partitions[c]]))
         for c in output_chrs
     }
-    n_chr_planned = sum(1 for count in n_chr_candidates.values() if count > 0)
+    n_chr_planned = sum(
+        1 for i, count in enumerate(n_chr_candidates.values()) if count > 0 or i == 0
+    )
 
     available_gb = memory.available_ram_gb()
     need_stats = collect_stats or (
@@ -520,7 +560,8 @@ def compute_loco_kinship_streaming(
             retained.while_consuming_gb + consumer_gb,
             available_gb,
             "LOCO working set (3 matrices + accumulation working space "
-            f"{retained.while_consuming_gb:.1f}GB, consumer {consumer_gb:.1f}GB)",
+            f"{retained.while_consuming_gb:.1f}GB, {consumer_gb:.1f}GB more to "
+            "solve and associate)",
             budget_gb=mem_budget,
         )
         memory.require(
@@ -685,14 +726,16 @@ class _LocoPasses:
             self.stats_sink,
         )
         rest = output_chrs[len(first_batch) :]
-        batches = [first_batch]
+        filtered_away = list(takewhile(lambda c: n_chr_filtered[c] == 0, rest))
+        batches = [first_batch + filtered_away]
+        rest = rest[len(filtered_away) :]
         if rest:
             batches += _batch_chromosomes(rest, n_chr_filtered, plan.batch_size)
         n_batches = len(batches)
         elapsed = time.perf_counter() - start_time
         logger.info(
             f"LOCO streaming accumulation complete in {elapsed:.2f}s, "
-            f"computing {len(first_batch)} LOCO matrices"
+            f"computing {len(batches[0])} LOCO matrices"
             if n_batches == 1
             else f"LOCO: pass 1/{n_batches} accumulation complete in {elapsed:.2f}s"
         )

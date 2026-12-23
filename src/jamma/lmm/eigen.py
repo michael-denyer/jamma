@@ -45,6 +45,8 @@ _SAMPLED_SYMMETRY_THRESHOLD = 5_000
 
 _SYMMETRY_ATOL = 1e-11
 
+_SYMMETRY_BLOCK = 64
+
 _CALLER_OF_EIGENDECOMPOSE_KINSHIP = 3
 
 
@@ -78,15 +80,25 @@ def _check_symmetry_sampled(
 
 
 def _warn_if_asymmetric(K: np.ndarray) -> None:
-    """Warn about an asymmetric kinship, sampling rows once K is large."""
+    """Warn about an asymmetric kinship, sampling rows once K is large.
+
+    A smaller K is compared in full, a block of rows at a time. Comparing it
+    whole holds three more matrices, where in-place DSYEVD needs two.
+    """
     n_samples = K.shape[0]
     if n_samples >= _SAMPLED_SYMMETRY_THRESHOLD:
         _check_symmetry_sampled(K, n_samples, atol=_SYMMETRY_ATOL)
-    elif not np.allclose(K, K.T, atol=_SYMMETRY_ATOL, rtol=0):
+        return
+    starts = range(0, n_samples, _SYMMETRY_BLOCK)
+    blocks = [slice(start, start + _SYMMETRY_BLOCK) for start in starts]
+    if not all(
+        np.allclose(K[rows], K[:, rows].T, atol=_SYMMETRY_ATOL, rtol=0)
+        for rows in blocks
+    ):
         logger.warning(
             "Kinship matrix is not symmetric (max asymmetry: %.2e). "
             "jlinalg.eigh will use lower triangle only.",
-            np.max(np.abs(K - K.T)),
+            np.max([np.max(np.abs(K[rows] - K[:, rows].T)) for rows in blocks]),
         )
 
 

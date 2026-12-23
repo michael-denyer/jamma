@@ -221,7 +221,7 @@ GEMMA algorithm reimplementation: kinship -> eigendecomp -> REML -> test statist
 |----|-----------|-------------|-----------|
 | 3a | `compute_kinship_streaming()` | -gk 1/-gk 2 from a `GenotypeDataset` in one read: `_stream_kinship` accumulates one dsyrk per chunk from `filtered_kinship_chunks`, then mirrors the lower triangle once | [stream.py:382](../src/jamma/kinship/stream.py#L382) |
 | 3a | `filtered_kinship_chunks()` | Standard kinship and the first LOCO pass filter each block on analysed rows and retain statistics before the kinship SNP restriction. Centering and standardization use all source samples before selecting output rows | [stream.py:191](../src/jamma/kinship/stream.py#L191) |
-| 3a | `compute_loco_kinship_streaming()` | Returns a consume-once `LocoKinshipStream`. Later BED passes use first-pass statistics to read only surviving SNPs for the current chromosomes within each original block | [loco.py:369](../src/jamma/kinship/loco.py#L369) |
+| 3a | `compute_loco_kinship_streaming()` | Returns a consume-once `LocoKinshipStream`. Later BED passes use first-pass statistics to read only surviving SNPs for the current chromosomes within each original block | [loco.py:407](../src/jamma/kinship/loco.py#L407) |
 | 3a | `accumulate_kinship()` | The lower-triangle rank-k update both kinship paths call once per chunk, on a matrix from `new_accumulator()`, which writes its pages first; `symmetrize_kinship()` mirrors it once after the last chunk | [accumulation.py](../src/jamma/kinship/accumulation.py) |
 | 3a | `compute_centered_kinship()` (in-memory oracle, no production caller) | K = (1/p) x Xc x Xc' in batches of 10k SNPs | [kinship.py:169](../tests/reference/kinship.py#L169) |
 | 3a | `_filter_snps()` (in-memory oracle, no production caller) | MAF, missing rate, monomorphism filters | [kinship.py:46](../tests/reference/kinship.py#L46) |
@@ -314,10 +314,10 @@ Pure-NumPy LMM implementation. Works on all platforms (Intel Mac, Windows, Linux
 | 4Nj | `run_lmm_loco()` | LOCO: per-chromosome kinship -> eigen -> LMM over a `GenotypeDataset` | [lmm/loco.py:65](../src/jamma/lmm/loco.py#L65) |
 | 4Nj | `plan_loco_run()` | Resolves the association plan and kinship shape of one LOCO run, for `run_lmm_loco()` and the pipeline | [lmm/loco.py](../src/jamma/lmm/loco.py) |
 | 4Nj | `run_loco()` | Filters per-chromosome statistics from kinship or the cached panel and sends global SNP indices to association | [lmm/loco.py:166](../src/jamma/lmm/loco.py#L166) |
-| 4Nj | `eigen_pairs_for()` | Resolves cache hits and checks disk space before kinship, orders reads and solves, and publishes new pairs | [lmm/loco_eigen.py:274](../src/jamma/lmm/loco_eigen.py#L274) |
-| 4Nj | `plan_loco_eigen_driver()` | Per-chromosome eigen driver against what the retained set leaves; factored only where it pays and fits | [lmm/loco_eigen.py:161](../src/jamma/lmm/loco_eigen.py#L161) |
+| 4Nj | `eigen_pairs_for()` | Resolves cache hits and checks disk space before kinship, orders reads and solves, and publishes new pairs | [lmm/loco_eigen.py:279](../src/jamma/lmm/loco_eigen.py#L279) |
+| 4Nj | `plan_loco_eigen_driver()` | Per-chromosome eigen driver against what the kinship stream leaves; factored only where it pays and fits | [lmm/loco_eigen.py:161](../src/jamma/lmm/loco_eigen.py#L161) |
 | 4Nj | `solve_eigen_pairs()` | Ordered eigenpairs with `workers` solves in flight under one consumer-thread BLAS scope | [lmm/loco_workers.py](../src/jamma/lmm/loco_workers.py) |
-| 4Nj | `plan_loco_workers()` | Worker cap and complete consumer memory reservation | [lmm/loco_workers.py](../src/jamma/lmm/loco_workers.py) |
+| 4Nj | `plan_loco_workers()` | Worker cap, and the memory solving and associating add to the kinship stream | [lmm/loco_workers.py](../src/jamma/lmm/loco_workers.py) |
 
 ---
 

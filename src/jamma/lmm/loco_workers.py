@@ -20,7 +20,7 @@ _Input = TypeVar("_Input")
 
 
 class LocoWorkerPlan(NamedTuple):
-    """Selected concurrency and the complete consumer memory reservation."""
+    """Selected concurrency, and the memory it adds to the kinship stream."""
 
     workers: int
     memory_allows: int
@@ -56,11 +56,16 @@ def plan_loco_workers(
     ``eigen_plan.required_gb`` and nothing more. The consumer's moment of
     peak is the larger of every worker solving at once and association
     running while the other ``workers - 1`` still solve. The kinship stream's
-    retained set sits underneath both. The caller gates the one-worker floor
-    if even that cannot fit.
+    retained set sits underneath both, except that a lone worker can solve in
+    the stream's own buffer (``LocoRetainedSet.lone_consumer_gb``). NumPy's
+    solver stays outside that exception: ``np.linalg.eigh`` copies its input,
+    and its ``required_gb`` leaves the copy out. The caller gates the
+    one-worker floor if even that cannot fit.
     """
 
     def consumer(workers: int) -> float:
+        if workers == 1 and not eigen_plan.no_vendor:
+            return retained.lone_consumer_gb(eigen_plan.required_gb, association_gb)
         return (workers - 1) * eigen_plan.required_gb + max(
             eigen_plan.required_gb, association_gb
         )

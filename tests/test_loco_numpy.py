@@ -671,11 +671,12 @@ def test_plan_loco_passes_without_a_consumer_packs_more_chromosomes(
 
 
 @pytest.mark.tier1
-def test_run_lmm_loco_gate_reserves_the_eigen_consumer():
+def test_run_lmm_loco_gate_reserves_the_eigen_consumer(tmp_path):
     """The association path reserves its eigen workers' peak beside the stream.
 
     A budget just above the stream's retained set passes a gate with no
     consumer reserve, so the LOCO gate only fires if the consumer is held.
+    Dropping a sample from a saved kinship makes the solve take its own copy.
     """
     from jamma.kinship.loco import loco_retained_set
     from jamma.lmm.association_plan import DEFAULT_STATS_CHUNK
@@ -688,14 +689,17 @@ def test_run_lmm_loco_gate_reserves_the_eigen_consumer():
         min(DEFAULT_STATS_CHUNK, dataset.n_variants),
         n_snps=dataset.n_variants,
     )
+    phenotypes = read_fam_phenotypes(_LOCO_BFILE.with_suffix(".fam"))
+    phenotypes[0] = np.nan
 
     with pytest.raises(MemoryError, match="LOCO working set"):
         run_lmm_loco(
             dataset=GenotypeDataset.open_plink(_LOCO_BFILE),
-            phenotypes=read_fam_phenotypes(_LOCO_BFILE.with_suffix(".fam")),
+            phenotypes=phenotypes,
             config=LmmConfig(
                 mem_budget=retained.while_consuming_gb + 1e-6, show_progress=False
             ),
+            loco=LocoConfig(kinship_output_dir=tmp_path),
         )
 
 

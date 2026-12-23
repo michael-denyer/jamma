@@ -1,11 +1,13 @@
 """Tests for eigendecomposition memory pre-flight check."""
 
+import tracemalloc
 from array import array
 from typing import Any
 
 import numpy as np
 import pytest
 
+from jamma.jlinalg._eigh import EighStatus
 from jamma.lmm.eigen import eigendecompose_kinship
 from jamma.lmm.eigen_plan import (
     EigenDriver,
@@ -17,6 +19,7 @@ from jamma.lmm.eigen_plan import (
     dsyevr_peak_gb,
     plan_eigen_driver,
 )
+from tests.fakes.jlinalg import FakeJlinalg, use_fake_jlinalg
 from tests.fakes.memory import use_fake_psutil
 
 pytestmark = pytest.mark.tier0
@@ -386,6 +389,25 @@ class TestSymmetryThreshold:
         assert any("not symmetric" in m for m in captured_messages), (
             f"Expected 'not symmetric' warning from loguru, got: {captured_messages!r}"
         )
+
+
+@pytest.mark.parametrize("n", [1500, 5000])
+def test_symmetry_check_stays_inside_the_solver_quote(monkeypatch, n):
+    """Checking K must not need more than the in-place solve that follows it.
+
+    ``np.allclose(K, K.T)`` holds three further matrices, where in-place DSYEVD
+    is quoted two.
+    """
+    K = np.eye(n)
+    solved = (np.ones(n), K, EighStatus(driver_used="dsyevd"))
+    use_fake_jlinalg(monkeypatch, FakeJlinalg(eigh_result=solved))
+    tracemalloc.start()
+    try:
+        eigendecompose_kinship(K, check_memory=False)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < K.nbytes
 
 
 class TestDsyevdWorkspaceAccuracy:

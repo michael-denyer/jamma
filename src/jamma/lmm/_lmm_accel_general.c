@@ -79,6 +79,14 @@ typedef struct {
     size_t scratch, pab, dpab, row0;  /* per thread */
 } general_layout_t;
 
+/**
+ * Unused doubles after each thread's share of a per-thread Pab buffer. The
+ * score pass writes row0 and dpab once per sample, so two threads that shared a
+ * cache line would slow each other down, by an amount that depends on where
+ * malloc put the buffer. 16 doubles are one 128-byte line, the longest in use.
+ */
+enum { THREAD_GAP = 16 };
+
 static general_layout_t general_layout(int n_cvt, int n_samples, int n_grid,
                                        lmm_tests_t tests)
 {
@@ -92,8 +100,8 @@ static general_layout_t general_layout(int n_cvt, int n_samples, int n_grid,
     l.eigenvalues = n;
     l.utw_transposed = (size_t)n_cvt * n;
     l.scratch = rows * n;
-    l.pab = rows * index;
-    l.row0 = index;
+    l.pab = rows * index + THREAD_GAP;
+    l.row0 = index + THREAD_GAP;
     if (tests.reml || tests.lrt) {
         l.grid_points = (size_t)n_grid;
         l.hi_eval_grid = n * (size_t)n_grid;
@@ -102,7 +110,7 @@ static general_layout_t general_layout(int n_cvt, int n_samples, int n_grid,
     if (tests.reml)
         l.inv_identity_sums = inv;
     if (tests.reml || tests.lrt)
-        l.dpab = rows * index;
+        l.dpab = rows * index + THREAD_GAP;
     if (tests.score) {
         l.hi_eval_null = n;
         l.null_inv_sums = inv;
@@ -154,10 +162,9 @@ typedef struct {
     int actual_threads;         /* for scratch deallocation sizing */
     int in_use;
     /* Per-thread heap buffers for Pab recursion (replaces stack arrays) */
-    double *pab_per_thread;     /* (actual_threads * pab_size) owned */
+    double *pab_per_thread;
     double *dpab_per_thread;    /* same shape, REML and MLE score derivative */
-    double *row0_per_thread;    /* (actual_threads * n_index) owned */
-    int pab_size;               /* n_rows * n_index for this workspace */
+    double *row0_per_thread;
     PyObject *Uty_ref;          /* keeps Uty array alive */
     lmm_tests_t tests;
     general_layout_t layout;
@@ -306,8 +313,6 @@ static int init_fused_general_workspace(lmm_workspace_general_t *ws,
 {
     int n_samples = in->n_samples;
     int n_cvt   = ws->table.n_cvt;
-    int n_index = ws->table.n_index;
-    int n_rows  = ws->table.n_rows;
     const general_layout_t *layout = &ws->layout;
 
     ws->n_samples = n_samples;
@@ -348,8 +353,6 @@ static int init_fused_general_workspace(lmm_workspace_general_t *ws,
     if (!ws->scratch_flat) return -1;
 
     /* Per-thread heap buffers for Pab recursion (avoids stack overflow) */
-    int pab_size = n_rows * n_index;
-    ws->pab_size = pab_size;
     ws->pab_per_thread = alloc_thread_doubles(actual_threads, layout->pab);
     if (!ws->pab_per_thread) return -1;
     if (layout->dpab) {
@@ -564,7 +567,6 @@ int general_compute_chunk(PyObject *capsule, PyObject *utg_t_obj,
     const lmm_tests_t tests = ws->tests;
     int n_samples = ws->n_samples;
     int n_var = ws->table.n_var;
-    int n_index = ws->table.n_index;
     int n_snps;
     PyArrayObject *utg_t_arr = take_chunk(utg_t_obj, n_samples, &n_snps);
     if (!utg_t_arr) {
@@ -603,10 +605,10 @@ int general_compute_chunk(PyObject *capsule, PyObject *utg_t_obj,
         const double *x = utg_t_data + (size_t)snp * n_samples;
         double *scratch = ws->scratch_flat +
             (size_t)tid * (size_t)n_var * (size_t)n_samples;
-        double *my_pab = ws->pab_per_thread + (size_t)tid * ws->pab_size;
+        double *my_pab = ws->pab_per_thread + (size_t)tid * ws->layout.pab;
         double *my_dpab = ws->dpab_per_thread
-            ? ws->dpab_per_thread + (size_t)tid * ws->pab_size : NULL;
-        double *my_row0 = ws->row0_per_thread + (size_t)tid * n_index;
+            ? ws->dpab_per_thread + (size_t)tid * ws->layout.dpab : NULL;
+        double *my_row0 = ws->row0_per_thread + (size_t)tid * ws->layout.row0;
 
         for (int v = 0; v < n_var; v++) {
             double *out_v = scratch + (size_t)v * n_samples;

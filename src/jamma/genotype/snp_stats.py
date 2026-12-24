@@ -24,6 +24,7 @@ from jamma.io.plink import validate_genotype_values
 from jamma.jlinalg import compute_snp_stats_chunk
 
 HWE_BLOCK = 10_000
+COVARIATE_BLOCK = 1_000
 
 
 def _readonly_1d(
@@ -121,7 +122,9 @@ class SnpFilterSpec:
     """SNP filter parameters applied to a ``SnpStats`` population.
 
     ``info_threshold`` keeps SNPs with INFO >= the threshold, GCTA's
-    inclusive ``--info``; 0.0 disables the filter.
+    inclusive ``--info``; 0.0 disables the filter. ``r2_threshold`` needs
+    the genotypes, so ``bind_prepared_genotypes`` applies it, not
+    ``filter_snp_stats``; 1.0 disables it.
     """
 
     maf_threshold: float
@@ -131,6 +134,7 @@ class SnpFilterSpec:
     restrict_label: str = "SNP list"
     info_threshold: float = 0.0
     partition: np.ndarray | None = None
+    r2_threshold: float = 1.0
 
     def __post_init__(self) -> None:
         if self.hwe_threshold < 0:
@@ -166,6 +170,16 @@ class SnpSelection:
         object.__setattr__(self, "filtered_afs", filtered_afs)
         object.__setattr__(self, "filtered_miss", filtered_miss)
         object.__setattr__(self, "filtered_means", filtered_means)
+
+    def where(self, keep: np.ndarray) -> SnpSelection:
+        """The SNPs that the boolean ``keep`` marks, in the same order."""
+        return SnpSelection(
+            indices=self.indices[keep],
+            filtered_afs=self.filtered_afs[keep],
+            filtered_miss=self.filtered_miss[keep],
+            filtered_means=self.filtered_means[keep],
+            n_hwe_removed=self.n_hwe_removed,
+        )
 
 
 def _apply_global_index_restriction(

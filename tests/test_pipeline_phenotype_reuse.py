@@ -112,7 +112,8 @@ def test_multi_phenotype_reads_genotypes_once_and_preserves_each_result(
     The PLINK reader logs one ``Reading N SNPs in K chunks`` line per pass
     over the file, so the log is where a user sees whether a run read the
     file once for both phenotypes or once per phenotype. Both backends read
-    twice, once for kinship and SNP statistics and once for association.
+    for kinship and SNP statistics, and again for association. Streaming reads
+    a third time for the covariate r2 filter, which batch runs from memory.
     The covariate rotation produces no output, so this test checks its
     results against isolated single-phenotype runs instead.
 
@@ -136,7 +137,7 @@ def test_multi_phenotype_reads_genotypes_once_and_preserves_each_result(
             lmm_mode,
         )
     )
-    assert _genotype_passes(combined_log) == 2
+    assert _genotype_passes(combined_log) == (2 if backend == "numpy" else 3)
 
     individual = []
     for index, column in enumerate((1, 2)):

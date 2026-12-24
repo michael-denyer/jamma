@@ -10,8 +10,11 @@ from loguru import logger
 from jamma.core import memory
 from jamma.genotype.dataset import GenotypeDataset, GenotypeEncoding
 from jamma.genotype.snp_stats import SnpFilterSpec, SnpStats, filter_snp_stats
+from jamma.genotype.variants import SnpMeta
 from jamma.kinship.loco import compute_loco_kinship_streaming
 from jamma.lmm.association_plan import plan_association
+from jamma.lmm.genotype_source import SampleBasis
+from jamma.lmm.runner_numpy import prepare_genotypes
 from jamma.lmm.schema import LmmConfig
 from jamma.pipeline_config import PipelineConfig
 from jamma.pipeline_memory import memory_preflight
@@ -202,3 +205,50 @@ def test_loco_quote_covers_filtering_a_real_partition_view():
         tracemalloc.stop()
     np.testing.assert_array_equal(selection.indices, partition)
     assert _bytes(stats) + peak <= quote.selection_gb * 1e9
+
+
+def test_quote_covers_reading_genotypes_for_the_covariate_r2_filter():
+    """The eigenvectors come off the quote, or they would hide a shortfall."""
+    import tracemalloc
+
+    n_input, n, m = 1200, 1000, 5000
+    rng = np.random.default_rng(1)
+    genotypes = rng.integers(0, 3, (n_input, m)).astype(np.float32)
+    genotypes[rng.random(genotypes.shape) < 0.01] = np.nan
+    dataset = GenotypeDataset.from_matrix(
+        genotypes,
+        SnpMeta(
+            chr=np.full(m, "1"),
+            rs=np.arange(m).astype(str),
+            pos=np.arange(m),
+            a1=np.full(m, "A"),
+            a0=np.full(m, "G"),
+        ),
+    )
+    samples = SampleBasis(np.arange(n), n_input)
+    stats = dataset.stats(samples.positions)
+    plan = plan_association(
+        n,
+        m,
+        backend="numpy-streaming",
+        genotype_encoding=GenotypeEncoding.HARD_CALLS,
+        n_input_samples=n_input,
+        n_cvt=2,
+    )
+    quote = plan.price(eigen=None)
+    covariates = np.column_stack([np.ones(n), rng.standard_normal(n)])
+    tracemalloc.start()
+    try:
+        prepared = prepare_genotypes(
+            dataset,
+            samples,
+            SnpFilterSpec(0.01, 0.05, r2_threshold=0.9999),
+            covariates=covariates,
+            stats=stats,
+        )
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert prepared.n_filtered == m
+    assert peak > 8 * n * 1000
+    assert _bytes(stats) + peak <= quote.selection_gb * 1e9 - 8 * n * n

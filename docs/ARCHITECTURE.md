@@ -65,7 +65,7 @@ A typical LMM association run proceeds as follows:
 
 4. **Eigendecomposition** — Public batch and streaming runners normalize nullable inputs once to `KinshipMatrix` or `EigenPairs` in `lmm/prepare_common.py`. `EigenPairs` must already fit the analysed samples, and grouped phenotypes reuse one object. A `KinshipMatrix` is cut to them inside the caller's own matrix, once the solve has passed its memory check. A slice of a larger array has no room for the cut, so it is copied. Every path that decomposes a kinship goes through `AnalysedKinship` in `lmm/analysed_kinship.py`, which keeps the analysed samples, centres the matrix, applies `-widv` weights, and scales the eigenvectors after the solve. `lmm/eigen.py` eigendecomposes `K` via `jlinalg.eigh`, which dispatches to vendor DSYEVD (faster, O(N²) workspace) or falls back to DSYEVR (O(N) workspace) when memory is insufficient. The result is eigenvalues `D` and eigenvectors `U`. A LOCO run on MKL-ILP64 can instead keep `U` as two factors (`lmm/eigenvectors.py`), which `docs/CONFIGURATION.md` describes under "Eigenvectors as two factors in LOCO".
 
-5. **Execution plan selection** — `lmm/association_plan.py:plan_association()` selects all association policy once: it checks available memory via `core/memory.py` and C extension availability to choose between `numpy-batch` (full genotype matrix in RAM) and `numpy-streaming` (two-pass disk streaming), or `numpy-loco` when `-loco` is set (per-chromosome runs over disk-read chunks, priced like streaming), selects the compute dispatch path, and plans conservative chunk geometry. The pipeline calls it once, prices it through `memory_preflight`, and passes the frozen `ExecutableAssociationPlan` down; runners and the LOCO chromosome loop consume the plan rather than re-deriving policy.
+5. **Execution plan selection** — `lmm/association_plan.py:plan_association()` selects all association policy once: it checks available memory via `core/memory.py` and C extension availability to choose between `numpy-batch` (full genotype matrix in RAM) and `numpy-streaming` (disk streaming), or `numpy-loco` when `-loco` is set (per-chromosome runs over disk-read chunks, priced like streaming), selects the compute dispatch path, and plans conservative chunk geometry. The pipeline calls it once, prices it through `memory_preflight`, and passes the frozen `ExecutableAssociationPlan` down; runners and the LOCO chromosome loop consume the plan rather than re-deriving policy.
 
 6. **Null model** — The rotated data `U.T @ Y` and covariates are used to optimize the variance component `lambda` via a 50-point grid search, golden section refinement and up to three safeguarded Newton steps on the analytic score (`lmm/likelihood.py`, `lmm/reml_score.py`). The MLE fit supplies the Score test weights and the LRT baseline. The REML fit supplies PVE and its standard error.
 
@@ -130,7 +130,7 @@ src/jamma/
 ├── genotype/               # GenotypeDataset and QC over streamed PLINK or BGEN blocks
 │   ├── dataset.py          # GenotypeDataset: format-neutral samples x variants, streamed in blocks
 │   ├── info.py             # info_from_sums() / info_from_quantised(): GCTA --info (IMPUTE2 INFO) from BGEN probability sums
-│   ├── snp_filter.py       # Per-SNP statistics, MAF/missing/monomorphism/HWE filter masks
+│   ├── snp_filter.py       # Per-SNP statistics, MAF/missing/monomorphism/HWE filter masks, covariate r2
 │   ├── snp_stats.py        # Streamed SNP statistics (with INFO), SnpFilterSpec incl. the INFO threshold
 │   └── variants.py         # SnpMeta: per-variant chr/rs/pos/alleles
 ├── io/                     # PLINK and BGEN genotype readers, covariate/weight loaders
@@ -186,7 +186,7 @@ src/jamma/
 │   ├── workspace.py        # Kernel allocation contract and native sizing query
 │   ├── genotype_source.py  # SampleBasis, PreparedGenotypes, bind_prepared_genotypes
 │   ├── runner_numpy.py     # prepare_genotypes, shared run body (run_association, run_single), LmmRunSpec, batch entry
-│   ├── runner_numpy_streaming.py  # Streaming entry (two-pass disk I/O over a GenotypeDataset)
+│   ├── runner_numpy_streaming.py  # Streaming entry (disk reads over a GenotypeDataset)
 │   ├── chunk_runner_numpy.py  # Shared NumPy chunk loop (orchestrator) for batch/streaming/LOCO
 │   ├── chunk_sizing.py     # RAM-budgeted chunk-size computation
 │   ├── dispatch.py         # DispatchPath: the one C-kernel path decision, from n_cvt/lmm_mode/accel

@@ -129,6 +129,28 @@ sha256 = "68db8f3272705ea36afff120da9ce7ba47be14d56f263b03ef1bf47dc402cc27"
 [file."tests/fixtures/gemma_loco/test_snps.txt"]
 sha256 = "a3ec9eca533a6489c34501ac2d376a3b4e999b5827c2de7d43ebfd93c2a5333a"
 
+[file."tests/fixtures/gemma_r2/covariates.txt"]
+sha256 = "0e51c50fb5a25f7db3cacd68e1abc967cadf4fc3963465c468b75683be0b5041"
+
+[file."tests/fixtures/gemma_r2/gemma_r2_050.assoc.txt"]
+sha256 = "b611cbd044117d5f6aba320284d910a246ce5b2d20767ac88c7a1e528e172c54"
+
+[file."tests/fixtures/gemma_r2/gemma_r2_050.log.txt"]
+sha256 = "ac3600575c3e4494444fdc548629a83d10e5d260215e5677272cfaf87ece0056"
+gemma_version = "0.98.5"
+generation_cmd = "gemma -bfile tests/fixtures/mouse_hs1940/mouse_hs1940 -k tests/fixtures/mouse_hs1940/mouse_hs1940_kinship.cXX.txt -c tests/fixtures/gemma_r2/covariates.txt -snps tests/fixtures/gemma_r2/snps.txt -lmm 1 -r2 0.5 -o gemma_r2_050 -outdir tests/fixtures/gemma_r2"
+
+[file."tests/fixtures/gemma_r2/gemma_r2_default.assoc.txt"]
+sha256 = "05581d23ee88a20127298ed87c837e983d0d1bf5c6ebf0bdb2c2b84557f473d4"
+
+[file."tests/fixtures/gemma_r2/gemma_r2_default.log.txt"]
+sha256 = "539a1c754bc1935c9854465f486418f7dd1ca3fd15c46b384854827b6b815bcb"
+gemma_version = "0.98.5"
+generation_cmd = "gemma -bfile tests/fixtures/mouse_hs1940/mouse_hs1940 -k tests/fixtures/mouse_hs1940/mouse_hs1940_kinship.cXX.txt -c tests/fixtures/gemma_r2/covariates.txt -snps tests/fixtures/gemma_r2/snps.txt -lmm 1 -o gemma_r2_default -outdir tests/fixtures/gemma_r2"
+
+[file."tests/fixtures/gemma_r2/snps.txt"]
+sha256 = "f5a9ad0b1335bc07627775a15f5968e8e6e3f66b07306a28ff45e7b597af0bdb"
+
 [file."tests/fixtures/gemma_score/gemma_score.assoc.txt"]
 sha256 = "1ce068a1edf46521e4d646f1922d9ef3c5a764f2ec8796467984d6152b802cad"
 

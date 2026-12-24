@@ -47,9 +47,10 @@ def run_lmm_association_numpy_streaming(
 ) -> LmmRunResult:
     """Run LMM association tests by streaming genotypes from disk.
 
-    Two-pass disk streaming: pass 1 computes SNP statistics for filtering,
-    pass 2 runs the shared chunk engine per chunk. Never allocates the full
-    genotype matrix.
+    The first pass over the file computes SNP statistics for filtering and the
+    last runs the shared chunk engine per chunk. A covariate beside the
+    intercept adds a pass between them for the r2 filter. Never allocates the
+    full genotype matrix.
 
     Args:
         dataset: The genotypes, streamed from their file; for a PLINK

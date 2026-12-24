@@ -104,7 +104,7 @@ flowchart TD
             direction TB
             MEM{"Memory<br/>budget?"}
             BATCH["Batch Runner<br/>(genotypes in RAM)"]
-            STREAM["Streaming Runner<br/>(two-pass disk I/O)"]
+            STREAM["Streaming Runner<br/>(genotypes read from disk)"]
             CEXT{"C extension<br/>available?"}
             OMP["Threads + SIMD<br/>accelerated"]
             PYFALL["Pure Python<br/>fallback"]
@@ -291,6 +291,7 @@ jamma -lmm 1 -bfile data/my_study -k output/kinship.cXX.npy \
 - `-ksnps PATH` — SNP list file to restrict kinship computation (one RS ID per line)
 - `-hwe FLOAT` — HWE p-value threshold; exclude SNPs below this value (default: 0.0, disabled; not with `-loco` or `-bgen`)
 - `-info FLOAT` — Minimum INFO over the analysed samples, `-bgen` only (default: 0.0, disabled)
+- `-r2 FLOAT` — Leave out SNPs that the covariates explain beyond this share (default: 0.9999; 1 turns the filter off). See [SNP Filtering](#snp-filtering)
 - `-lmin FLOAT` — Minimum lambda for optimization (default: 1e-5)
 - `-lmax FLOAT` — Maximum lambda for optimization (default: 1e5)
 - `-widv PATH` — Individual residual weights for kinship and observation scaling (one weight per line)
@@ -515,6 +516,14 @@ at least 0.8, for kinship and association SNPs alike. INFO is GCTA's `--info`
 over the analysed samples, so it changes when phenotype or covariate
 missingness changes the sample set. `-info` with `-bfile` is rejected: hard
 calls always have INFO 1.
+
+**Covariate r2 filtering:** a SNP that the covariates explain, such as one also
+given as a covariate, has no variance left to test. With a covariate beside the
+intercept, JAMMA leaves out association SNPs whose r2 with the covariates is
+above 0.9999, as GEMMA does. The log reports how many. `-r2` sets another level,
+and `-r2 1` keeps every SNP. Levels far below the default also leave out common
+SNPs, because the intercept explains part of each SNP. See
+[GEMMA_DIVERGENCES.md](GEMMA_DIVERGENCES.md#15-covariate-r2-filter--r2).
 
 ```bash
 jamma -lmm 1 -bgen data/imputed.bgen -p pheno.txt -loco -maf 0.01 -info 0.8

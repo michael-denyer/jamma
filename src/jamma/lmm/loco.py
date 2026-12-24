@@ -295,7 +295,7 @@ def run_loco(run: LocoRun, output_path: Path | None) -> LmmRunResult:
         if first_chr_pve is None:
             logger.warning(
                 "PVE could not be computed: all chromosomes had all SNPs "
-                "filtered. Check MAF/missingness thresholds."
+                "filtered. Check the SNP filter thresholds."
             )
 
     if show_progress:

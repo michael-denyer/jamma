@@ -1,0 +1,37 @@
+##
+## GEMMA Version    = 0.98.5 (2021-08-25)
+## Build profile    = /gnu/store/8rvid272yb53bgascf5c468z0jhsyflj-profile
+## GCC version      = 4.2.1
+## GSL Version      = 2.8
+## OpenBlas         = OpenBLAS 0.3.31  - OpenBLAS 0.3.34 DYNAMIC_ARCH NO_AFFINITY USE_OPENMP vortexm4 MAX_THREADS=56
+##   arch           = vortexm4
+##   threads        = 18
+##   parallel type  = openmp
+##
+## Command Line Input = gemma -bfile tests/fixtures/mouse_hs1940/mouse_hs1940 -k tests/fixtures/mouse_hs1940/mouse_hs1940_kinship.cXX.txt -c tests/fixtures/gemma_r2/covariates.txt -snps tests/fixtures/gemma_r2/snps.txt -lmm 1 -o gemma_r2_default -outdir tests/fixtures/gemma_r2 
+##
+## Date = Thu Dec 24 13:48:39 2026
+##
+## Summary Statistics:
+## number of total individuals = 1940
+## number of analyzed individuals = 1410
+## number of covariates = 2
+## number of phenotypes = 1
+## number of total SNPs/var = 12226
+## number of analyzed SNPs/var = 280
+## REMLE log-likelihood in the null model = -1582.47
+## MLE log-likelihood in the null model = -1584.24
+## pve estimate in the null model = 0.609066
+## se(pve) in the null model = 0.0328914
+## vg estimate in the null model = 1.47704
+## ve estimate in the null model = 0.340935
+## beta estimate in the null model =   0.0360729  -0.0407554
+## se(beta) =   0.0569635  0.0619135
+##
+## Computation Time:
+## total computation time = 0.127266 min 
+## computation time break down: 
+##      time on eigen-decomposition = 0.11732 min 
+##      time on calculating UtX = 0.0009849 min 
+##      time on optimization = 0.0043909 min 
+##

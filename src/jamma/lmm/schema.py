@@ -150,6 +150,7 @@ def get_spec(mode: int) -> ModeSpec:
 
 DEFAULT_MAF = 0.01
 DEFAULT_MISS = 0.05
+DEFAULT_R2 = 0.9999
 DEFAULT_L_MIN = 1e-5
 DEFAULT_L_MAX = 1e5
 DEFAULT_N_GRID = 50
@@ -170,6 +171,9 @@ class LmmConfig:
     Attributes:
         maf_threshold: Minimum MAF for SNP inclusion.
         miss_threshold: Maximum missing rate for SNP inclusion.
+        r2_threshold: Maximum share of a SNP's sum of squares that the
+            covariates may explain, GEMMA's ``-r2``. Applies when there is a
+            covariate beside the intercept. 1.0 turns the filter off.
         l_min: Minimum lambda for optimization.
         l_max: Maximum lambda for optimization.
         n_grid: Grid search resolution for lambda bracketing. Must be >= 2 —
@@ -197,6 +201,7 @@ class LmmConfig:
     show_progress: bool = True
     lmm_mode: LmmMode = 1
     mem_budget: float | None = None
+    r2_threshold: float = DEFAULT_R2
 
     def __post_init__(self) -> None:
         parse_lmm_mode(self.lmm_mode)
@@ -208,6 +213,8 @@ class LmmConfig:
             raise ValueError(
                 f"miss_threshold must be in [0, 1], got {self.miss_threshold}"
             )
+        if not 0 <= self.r2_threshold <= 1:
+            raise ValueError(f"r2_threshold must be in [0, 1], got {self.r2_threshold}")
         if not math.isfinite(self.l_min) or self.l_min <= 0:
             raise ValueError(f"l_min must be positive (and finite), got {self.l_min}")
         if not math.isfinite(self.l_max):

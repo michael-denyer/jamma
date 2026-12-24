@@ -11,7 +11,7 @@ from jamma.core import memory
 from jamma.core.memory import array_gb, block_working_set_gb
 from jamma.core.threading import get_c_extension_thread_count, is_blas_controllable
 from jamma.genotype.dataset import GenotypeEncoding
-from jamma.genotype.snp_stats import HWE_BLOCK
+from jamma.genotype.snp_stats import COVARIATE_BLOCK, HWE_BLOCK
 from jamma.kinship.memory import estimate_kinship_memory
 from jamma.lmm import accel
 from jamma.lmm.chunk_sizing import (
@@ -153,8 +153,8 @@ class ExecutableAssociationPlan:
         ``eigen=None`` means no decomposition runs: the eigenpairs are
         provided, or the caller is sizing the association phase alone.
         A LOCO cache hit reads statistics before opening the first eigenpair.
-        A factored eigen plan leaves association holding the eigenvectors as
-        two matrices, and the association figure says so.
+        A factored eigen plan leaves SNP selection and association holding the
+        eigenvectors as two matrices, and both figures say so.
         """
         chunks = self.conservative_chunks
         scoped = self
@@ -174,6 +174,7 @@ class ExecutableAssociationPlan:
         selection_gb = scoped._selection_phase_gb()
         association_gb = self._association_phase_gb() + array_gb(4, self._population())
         if isinstance(eigen, EigenDriverPlan) and eigen.factored:
+            selection_gb += array_gb(self.n_samples, self.n_samples)
             association_gb += self._factored_rotation_gb()
         if self.summary.mode == "loco":
             association_gb += scoped._statistics_vectors_gb()
@@ -255,12 +256,19 @@ class ExecutableAssociationPlan:
 
         Four outputs, validated partition, selected positions, allele frequencies
         and a vector for masks also cover earlier restriction and QC scratch.
-        HWE boxes three counts and a result per locus in bounded blocks.
+        HWE boxes three counts and a result per locus in bounded blocks. The
+        covariate r2 filter reads the surviving dosages in bounded blocks.
         """
         population = self._population()
         scratch = array_gb(8, population)
         if self.include_hwe:
             scratch += array_gb(24, min(population, HWE_BLOCK))
+        if self.n_cvt > 1:
+            width = min(population, COVARIATE_BLOCK)
+            scratch += array_gb(self.n_input_samples, width)
+            scratch += self.genotype_encoding.block_overhead_gb(
+                self.n_input_samples, self.n_samples, width
+            )
         return self._held_gb() + self._statistics_vectors_gb() + scratch
 
     def _held_gb(self) -> float:

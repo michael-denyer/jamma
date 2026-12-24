@@ -21,6 +21,7 @@ from jamma.lmm.schema import (
     DEFAULT_MISS,
     DEFAULT_N_GRID,
     DEFAULT_N_REFINE,
+    DEFAULT_R2,
 )
 from jamma.pipeline import (
     BackendRequest,
@@ -48,6 +49,7 @@ def gwas(
     lmm_mode: int = 1,
     maf: float = DEFAULT_MAF,
     miss: float = DEFAULT_MISS,
+    r2: float = DEFAULT_R2,
     output_dir: str | Path = "output",
     output_prefix: str = "result",
     save_kinship: bool = False,
@@ -117,6 +119,7 @@ def gwas(
         lmm_mode=lmm_mode,
         maf=maf,
         miss=miss,
+        r2=r2,
         output_dir=Path(output_dir),
         output_prefix=output_prefix,
         save_kinship=save_kinship,

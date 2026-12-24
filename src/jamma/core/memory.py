@@ -88,7 +88,7 @@ _blas_gb: float | None = None
 
 @contextmanager
 def budget_includes_process() -> Generator[None]:
-    """Count what this process already holds against every budget checked inside.
+    """Count what this process already holds against budgets this thread checks.
 
     The entry point of a whole run wraps itself in this, so ``--mem-budget``
     bounds the process. Free RAM needs no such charge, because the system

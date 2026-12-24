@@ -327,8 +327,16 @@ def test_unrestricted_run_fills_only_missing_pairs_in_order(
     assert warm.associations == filled.associations
 
 
+HEADER_DAMAGE = {
+    "header_brace": (b"}", b" "),
+    "header_key": (b" 'shape'", b"b'shape'"),
+    "header_sign": (b"'shape': (", b"'shape':(-"),
+}
+
+
 @pytest.mark.parametrize(
-    "damage", ["truncate", "header", "shape", "missing", "manifest", "wrong_member"]
+    "damage",
+    ["truncate", *HEADER_DAMAGE, "shape", "missing", "manifest", "wrong_member"],
 )
 def test_repair_one_bad_chromosome_keeps_its_neighbor(tmp_path, damage):
     require_fixture(LOCO.bed, LOCO.bim, LOCO.fam)
@@ -345,8 +353,10 @@ def test_repair_one_bad_chromosome_keeps_its_neighbor(tmp_path, damage):
     vector = tmp_path / record["artifacts"]["3"]["eigenU"]
     if damage == "truncate":
         vector.write_bytes(vector.read_bytes()[:-8])
-    elif damage == "header":
-        vector.write_bytes(vector.read_bytes().replace(b"}", b" ", 1))
+    elif damage in HEADER_DAMAGE:
+        good, bad = HEADER_DAMAGE[damage]
+        assert good in vector.read_bytes()[:128]
+        vector.write_bytes(vector.read_bytes().replace(good, bad, 1))
     elif damage == "shape":
         np.save(vector, np.eye(3))
     elif damage == "missing":

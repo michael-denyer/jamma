@@ -1063,9 +1063,10 @@ session, data
 that is already loaded at the first call to `gwas()` or `run_lmm_loco()` counts too.
 Later calls count the lowest figure read so far, because the system still counts
 memory that an earlier run freed. Data loaded after the first call is not counted.
-Neither are the SNP names, positions and alleles. They take about 0.2 GB per million
-SNPs if no name has more than eight characters, more if one is longer, and twice that
-while they are read.
+Neither are the SNP names, positions and alleles. For a PLINK dataset, each SNP takes
+24 bytes for every character in the longest field of the `.bim`. That is 0.2 GB per
+million SNPs if no field has more than eight characters, and 10 GB per million if one
+allele has 400 bases. Reading the file takes up to twice as much.
 
 The error names a budget that is enough for the step it refused. `-gk -eigen` checks
 the eigendecomposition, then the kinship, before it computes either, so it can name

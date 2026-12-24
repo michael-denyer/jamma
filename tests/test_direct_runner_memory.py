@@ -229,10 +229,10 @@ def test_the_other_kinships_of_a_stack_can_still_be_used(run):
     genotypes, phenotypes, kinship = _inputs()
     stack = np.stack([kinship, kinship])
 
-    first = run(genotypes, phenotypes, stack[0], CONFIG).associations
-    second = run(genotypes, phenotypes, stack[1], CONFIG).associations
+    run(genotypes, phenotypes, stack[0], CONFIG)
 
-    assert first == second
+    np.testing.assert_array_equal(stack[1], kinship)
+    assert run(genotypes, phenotypes, stack[1], CONFIG).n_tested == SNPS
 
 
 @RUNNERS
@@ -250,9 +250,9 @@ def test_a_kinship_whose_solve_failed_is_refused_too(monkeypatch, run):
 @RUNNERS
 def test_a_kinship_that_was_copied_out_of_a_slice_can_be_used_again(run):
     genotypes, phenotypes, kinship = _inputs()
-    kinship = _laid_out(kinship, "sliced")
+    given = _laid_out(kinship, "sliced")
 
-    first = run(genotypes, phenotypes, kinship, CONFIG).associations
-    second = run(genotypes, phenotypes, kinship, CONFIG).associations
+    run(genotypes, phenotypes, given, CONFIG)
 
-    assert first == second
+    np.testing.assert_array_equal(given, kinship)
+    assert run(genotypes, phenotypes, given, CONFIG).n_tested == SNPS

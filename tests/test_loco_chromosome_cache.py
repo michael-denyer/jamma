@@ -331,6 +331,7 @@ HEADER_DAMAGE = {
     "header_brace": (b"}", b" "),
     "header_key": (b" 'shape'", b"b'shape'"),
     "header_sign": (b"'shape': (", b"'shape':(-"),
+    "header_dtype": (b"<f8", b",f8"),
 }
 
 

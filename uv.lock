@@ -423,7 +423,7 @@ wheels = [
 
 [[package]]
 name = "jamma"
-version = "8.4.2"
+version = "8.4.3"
 source = { editable = "." }
 dependencies = [
     { name = "bed-reader" },

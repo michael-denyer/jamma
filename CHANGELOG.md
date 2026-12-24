@@ -25,6 +25,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `run_lmm_association_numpy` and `run_lmm_association_numpy_streaming` raise an
   error for a rank-deficient covariate matrix even when no SNP passes the
   filters. They used to return an empty result.
+
+### Fixed
+
+- A SNP that is a combination of the covariates no longer gets a finite `beta`
+  with a standard error in the millions, or a NaN row, at the default `-r2`.
+
+## [8.4.1] - 2026-12-24
+
+### Changed
+
 - `_lmm_accel` exports `HAS_THREADS` instead of `HAS_OPENMP`, because a macOS
   build has threads without OpenMP. The wheel smoke test fails when it is false.
 - macOS wheels use up to one thread per physical core for association and BGEN
@@ -45,8 +55,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- A SNP that is a combination of the covariates no longer gets a finite `beta`
-  with a standard error in the millions, or a NaN row, at the default `-r2`.
 - The macOS wheels run association and BGEN decoding on several cores.
   Earlier wheels ran them on one thread and without vectorised sums, because the
   release runner had no `libomp`. macOS builds now start their own threads and

@@ -21,7 +21,7 @@ from jamma.lmm import (
     run_lmm_association_numpy,
     run_lmm_association_numpy_streaming,
 )
-from tests.fakes.jlinalg import MeteredJlinalg, use_fake_jlinalg
+from tests.fakes.jlinalg import FakeJlinalg, MeteredJlinalg, use_fake_jlinalg
 from tests.fakes.memory import use_fake_psutil
 
 pytestmark = pytest.mark.tier0
@@ -176,6 +176,7 @@ def test_a_run_that_never_solves_leaves_the_kinship_alone(
             run(genotypes, phenotypes, kinship, config)
 
     np.testing.assert_array_equal(kinship, before)
+    assert kinship.flags.writeable
 
 
 @RUNNERS
@@ -192,3 +193,66 @@ def test_every_kinship_layout_gives_the_same_statistics(run, layout):
     assert [row.p_wald for row in rows] == pytest.approx(
         [row.p_wald for row in alone], rel=1e-9
     )
+
+
+@RUNNERS
+@pytest.mark.parametrize("dropped", [0, DROPPED])
+@pytest.mark.parametrize("layout", ["C", "F"])
+def test_a_second_run_refuses_the_kinship_the_first_one_overwrote(run, dropped, layout):
+    """It would test every SNP against the scrambled matrix and report the result."""
+    genotypes, phenotypes, kinship = _inputs(dropped)
+    kinship = _laid_out(kinship, layout)
+    run(genotypes, phenotypes, kinship, CONFIG)
+
+    with pytest.raises(ValueError, match="load or compute the kinship again"):
+        run(genotypes, phenotypes, kinship, CONFIG)
+
+
+@RUNNERS
+@pytest.mark.parametrize("dropped", [0, DROPPED])
+@pytest.mark.parametrize("held", [np.asarray, np.ndarray.view], ids=["owner", "view"])
+@pytest.mark.parametrize("passed", [np.ndarray.view, np.transpose])
+def test_a_second_run_refuses_a_new_view_of_an_overwritten_kinship(
+    run, dropped, held, passed
+):
+    """The caller's array can itself be a view, as one from ``np.load`` is."""
+    genotypes, phenotypes, kinship = _inputs(dropped)
+    kinship = held(kinship)
+    run(genotypes, phenotypes, passed(kinship), CONFIG)
+
+    with pytest.raises(ValueError, match="kinship must be writeable"):
+        run(genotypes, phenotypes, passed(kinship), CONFIG)
+
+
+@RUNNERS
+def test_the_other_kinships_of_a_stack_can_still_be_used(run):
+    genotypes, phenotypes, kinship = _inputs()
+    stack = np.stack([kinship, kinship])
+
+    first = run(genotypes, phenotypes, stack[0], CONFIG).associations
+    second = run(genotypes, phenotypes, stack[1], CONFIG).associations
+
+    assert first == second
+
+
+@RUNNERS
+def test_a_kinship_whose_solve_failed_is_refused_too(monkeypatch, run):
+    genotypes, phenotypes, kinship = _inputs()
+    failing = FakeJlinalg(eigh_error=RuntimeError("no convergence"))
+    use_fake_jlinalg(monkeypatch, failing)
+    with pytest.raises(RuntimeError, match="no convergence"):
+        run(genotypes, phenotypes, kinship, CONFIG)
+
+    with pytest.raises(ValueError, match="kinship must be writeable"):
+        run(genotypes, phenotypes, kinship, CONFIG)
+
+
+@RUNNERS
+def test_a_kinship_that_was_copied_out_of_a_slice_can_be_used_again(run):
+    genotypes, phenotypes, kinship = _inputs()
+    kinship = _laid_out(kinship, "sliced")
+
+    first = run(genotypes, phenotypes, kinship, CONFIG).associations
+    second = run(genotypes, phenotypes, kinship, CONFIG).associations
+
+    assert first == second

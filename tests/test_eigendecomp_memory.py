@@ -399,6 +399,15 @@ def test_symmetry_check_stays_inside_the_solver_quote(monkeypatch, n):
     assert peak < K.nbytes
 
 
+def test_symmetry_check_reads_past_its_first_block_of_rows():
+    K = np.eye(200)
+    K[150, 100] = 0.1
+    with _captured_warnings() as messages:
+        eigendecompose_kinship(K, check_memory=False)
+
+    assert any("not symmetric" in message for message in messages)
+
+
 class TestDsyevdWorkspaceAccuracy:
     """Tests for EIGEN-05: DSYEVD workspace formula accuracy."""
 

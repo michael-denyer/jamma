@@ -297,7 +297,7 @@ jamma -lmm 1 -bfile data/my_study -k output/kinship.cXX.npy \
 - `-cat INT [INT ...]` — Covariate column indices to one-hot encode as categorical (1-based)
 - `-maf FLOAT` — MAF threshold (default: 0.01)
 - `-miss FLOAT` — Missing rate threshold (default: 0.05)
-- `--mem-budget GB` — Memory ceiling in GB for the whole process (default: none; the preflight checks against available RAM). See [Pre-flight checks](#pre-flight-checks)
+- `--mem-budget GB` — Memory in GB that the run is planned to fit, for the whole process (default: none; the preflight checks against available RAM). See [Pre-flight checks](#pre-flight-checks)
 - `--no-check-memory` — Disable pre-flight memory checks
 - `--legacy-text` — Write kinship and eigen files in GEMMA text format instead of binary `.npy`
 - `--backend auto|numpy|numpy-streaming` — Force compute backend (default: auto)
@@ -698,7 +698,8 @@ from jamma.lmm.schema import LmmConfig
 
 # NumPy runner (loads full genotype matrix). Pass the kinship directly; the
 # runner cuts K to the analysed samples and centres it in place, then overwrites
-# it with the eigendecomposition, so pass K.copy() to keep the matrix.
+# it with the eigendecomposition, so pass K.copy() to keep the matrix. K is left
+# read-only, and a second run refuses it.
 run_result = run_lmm_association_numpy(
     genotypes=data.genotypes,
     phenotypes=phenotypes,
@@ -847,9 +848,11 @@ typical Databricks / HPC environment for large-scale GWAS:
   because the Pab table recursion gets more expensive.
 - **ARM / Apple Silicon**: Runs correctly via Accelerate BLAS. Thread control
   (`blas_threads()`) is not available on Accelerate — Apple provides no public
-  API and `VECLIB_MAXIMUM_THREADS` is only read at library load time. The C
-  extension still uses every physical core for its OpenMP threads.
-  `JAMMA_BLAS_THREADS` has no effect on Accelerate.
+  API and `VECLIB_MAXIMUM_THREADS` is only read at library load time.
+  `JAMMA_BLAS_THREADS` has no effect on Accelerate. The C extension uses every
+  physical core when it is built with OpenMP. The macOS wheels on PyPI are built
+  without it, so their C extension runs on one thread. A build from source after
+  `brew install libomp` has it.
 
 ### General Tips
 
@@ -1073,10 +1076,12 @@ one budget for each. A budget above the named one can be faster: it allows wider
 genotype chunks and more chromosomes per LOCO pass.
 
 The system allocator and MKL can keep memory in the process after a run frees it, and
-the budget does not count that. On Linux it matters for small LOCO runs. With MKL, a
-2,000-sample run used 0.32 GB on a 0.25 GB budget, and a 4,000-sample run used
-0.578 GB on 0.57 GB (2026-12-23). To hold the process itself to the budget, turn that
-off in the environment:
+the budget does not count that, so a small run can go over it. On Linux with MKL, a
+2,000-sample LOCO run used 0.32 GB on a 0.25 GB budget, and a 4,000-sample one used
+0.578 GB on 0.57 GB (2026-12-23). On macOS, 2,000 samples used 0.37 GB on 0.36 GB
+with LOCO, and 0.35 GB on 0.30 GB in a standard run that saved its kinship
+(2026-12-24). To hold the process itself to the budget, turn that off in the
+environment:
 
 | System | Setting |
 | --- | --- |

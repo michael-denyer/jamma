@@ -168,6 +168,35 @@ def test_gk_loco_reserves_no_eigen_peak(
     assert len(result.kinship_paths) == len(set(ds.variants.chr))
 
 
+@pytest.mark.tier1
+def test_gk_loco_writes_a_first_chromosome_that_ksnps_leaves_out(
+    tmp_path: Path,
+) -> None:
+    """It has no SNPs to accumulate but still takes a place in the pass plan.
+
+    Without that place the plan is one pass and the run needs two, and ``-gk``
+    keeps no SNP statistics for a second one.
+    """
+    require_fixture(LOCO.bed, LOCO.bim, LOCO.fam)
+    variants = GenotypeDataset.open_plink(LOCO.bfile).variants
+    ksnps_file = tmp_path / "ksnps.txt"
+    ksnps_file.write_text("\n".join(variants.rs[variants.chr != "1"]) + "\n")
+
+    result = compute_kinship(
+        PipelineConfig(
+            bfile=LOCO.bfile,
+            loco=True,
+            ksnps_file=ksnps_file,
+            output_dir=tmp_path / "out",
+            show_progress=False,
+        ),
+        1,
+    )
+
+    assert len(result.kinship_paths) == len(set(variants.chr))
+    assert all(path.is_file() for path in result.kinship_paths)
+
+
 def _copy_plink_genotypes(dest: Path) -> Path:
     """Copy .bed and .bim from gemma_synthetic fixture to dest directory.
 

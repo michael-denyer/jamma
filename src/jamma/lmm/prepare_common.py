@@ -8,6 +8,7 @@ import from this module.
 from __future__ import annotations
 
 import gc
+from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import partial
 
@@ -82,6 +83,18 @@ def compute_valid_mask(
     return valid_mask
 
 
+def _with_owners(array: np.ndarray) -> Iterator[np.ndarray]:
+    """Yield ``array``, then each array that it is a view of the whole of.
+
+    A larger owner, such as a stack of kinships, is left out: the other
+    matrices in it are still good.
+    """
+    owner = array
+    while isinstance(owner, np.ndarray) and owner.nbytes == array.nbytes:
+        yield owner
+        owner = owner.base
+
+
 @dataclass(frozen=True, slots=True)
 class KinshipMatrix:
     """A kinship matrix that still needs eigendecomposition.
@@ -98,7 +111,7 @@ class KinshipMatrix:
                 "kinship must be a floating-point matrix, because it is centred "
                 f"in place; got dtype {self.value.dtype}"
             )
-        if not self.value.flags.writeable:
+        if not all(array.flags.writeable for array in _with_owners(self.value)):
             raise ValueError(
                 "kinship must be writeable: it is consumed in place (centred, "
                 "then overwritten by the eigendecomposition). If an earlier run "
@@ -386,7 +399,7 @@ def _eigendecompose_or_reuse(
 
     The memory check comes before the cut, so a refused run leaves the
     caller's kinship as it was and a retry can use it. A kinship that the solve
-    overwrites is left read-only, which ``KinshipMatrix`` refuses.
+    overwrites is left read-only with its owner, which ``KinshipMatrix`` refuses.
 
     Args:
         eigen_input: Kinship over every input row, consumed, or complete
@@ -431,7 +444,8 @@ def _eigendecompose_or_reuse(
         )
     finally:
         if overwrites_input:
-            eigen_input.value.flags.writeable = False
+            for array in _with_owners(eigen_input.value):
+                array.flags.writeable = False
     gc.collect()
     if show_progress:
         log_memory_snapshot(f"{label}:after_eigendecomp")

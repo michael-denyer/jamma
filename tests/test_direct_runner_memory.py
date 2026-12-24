@@ -208,6 +208,33 @@ def test_a_second_run_refuses_the_kinship_the_first_one_overwrote(run, dropped, 
 
 
 @RUNNERS
+@pytest.mark.parametrize("dropped", [0, DROPPED])
+@pytest.mark.parametrize("held", [np.asarray, np.ndarray.view], ids=["owner", "view"])
+@pytest.mark.parametrize("passed", [np.ndarray.view, np.transpose])
+def test_a_second_run_refuses_a_new_view_of_an_overwritten_kinship(
+    run, dropped, held, passed
+):
+    """The caller's array can itself be a view, as one from ``np.load`` is."""
+    genotypes, phenotypes, kinship = _inputs(dropped)
+    kinship = held(kinship)
+    run(genotypes, phenotypes, passed(kinship), CONFIG)
+
+    with pytest.raises(ValueError, match="kinship must be writeable"):
+        run(genotypes, phenotypes, passed(kinship), CONFIG)
+
+
+@RUNNERS
+def test_the_other_kinships_of_a_stack_can_still_be_used(run):
+    genotypes, phenotypes, kinship = _inputs()
+    stack = np.stack([kinship, kinship])
+
+    first = run(genotypes, phenotypes, stack[0], CONFIG).associations
+    second = run(genotypes, phenotypes, stack[1], CONFIG).associations
+
+    assert first == second
+
+
+@RUNNERS
 def test_a_kinship_whose_solve_failed_is_refused_too(monkeypatch, run):
     genotypes, phenotypes, kinship = _inputs()
     failing = FakeJlinalg(eigh_error=RuntimeError("no convergence"))

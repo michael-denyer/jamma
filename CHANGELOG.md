@@ -54,9 +54,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   test, leaves the matrix unchanged. The command line and `gwas()` are not
   affected.
 - Those two runners leave a kinship that they overwrote read-only, and a second
-  run with it raises `ValueError`. It used to test every SNP against the
-  overwritten matrix and report wrong statistics. To fill the same array with a
-  new kinship, set `kinship.flags.writeable = True` first.
+  run with it, or with a view of it such as `kinship.T`, raises `ValueError`. It
+  used to test every SNP against the overwritten matrix and report wrong
+  statistics. A matrix sliced out of a larger stack is refused only when the same
+  slice object is passed again. To fill the same array with a new kinship, set
+  `flags.writeable = True` first, on `kinship.base` if it has one and then on
+  `kinship`.
 
 ### Removed
 

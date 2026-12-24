@@ -848,9 +848,11 @@ typical Databricks / HPC environment for large-scale GWAS:
   because the Pab table recursion gets more expensive.
 - **ARM / Apple Silicon**: Runs correctly via Accelerate BLAS. Thread control
   (`blas_threads()`) is not available on Accelerate — Apple provides no public
-  API and `VECLIB_MAXIMUM_THREADS` is only read at library load time. The C
-  extension still uses every physical core for its OpenMP threads.
-  `JAMMA_BLAS_THREADS` has no effect on Accelerate.
+  API and `VECLIB_MAXIMUM_THREADS` is only read at library load time.
+  `JAMMA_BLAS_THREADS` has no effect on Accelerate. The C extension uses every
+  physical core when it is built with OpenMP. The macOS wheels on PyPI are built
+  without it, so their C extension runs on one thread. A build from source after
+  `brew install libomp` has it.
 
 ### General Tips
 

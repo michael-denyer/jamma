@@ -58,7 +58,9 @@ jamma -lmm 1 -bfile data/my_study -loco -o output
 **Threading note:** `JAMMA_BLAS_THREADS` controls BLAS libraries (MKL, OpenBLAS)
 via `threadpoolctl` and does not affect OpenMP threads. On macOS with Apple Accelerate,
 `JAMMA_BLAS_THREADS` has no effect — Accelerate provides no public thread-count API.
-The C extension still uses every physical core for its OpenMP threads.
+The C extension uses every physical core when it is built with OpenMP. The macOS
+wheels on PyPI are built without it, so their C extension runs on one thread. A
+build from source after `brew install libomp` has it.
 
 When `threadpoolctl` uses thread-local MKL limits, JAMMA sets the limit on
 the thread that calls LAPACK. This includes the progress bar's background

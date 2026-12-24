@@ -213,9 +213,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   passed the check. At 46,000 samples and 500,000 SNPs the band was 72.9 to
   74.6 GB. Both now apply one rule.
 - A `.npy` kinship or eigen file with a damaged header could stop a run with a
-  `TokenError` from Python's tokenizer. A damaged sidecar is now read again from
-  its text, a damaged LOCO eigenpair is computed again, and any other damaged
-  file raises a `ValueError` that names it.
+  `TokenError`, `SyntaxError`, `TypeError` or `OverflowError`. A damaged sidecar
+  is now read again from its text, and a damaged LOCO eigenpair is computed
+  again. For any other file, these errors become a `ValueError` that names it.
 - The warning for a kinship that is not symmetric printed `%.2e` in place of the
   largest asymmetry.
 - `scripts/smoke_test_jlinalg.py`, which checks each release wheel, passed a

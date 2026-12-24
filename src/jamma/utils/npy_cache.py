@@ -203,11 +203,12 @@ def _load_npy(npy_path: Path, mmap_mode: Literal["r", "c"] | None) -> Any:
     """``np.load`` with every damaged header reported as ``ValueError``.
 
     NumPy retokenizes a header it cannot parse, in case Python 2 wrote it, and
-    lets the tokenizer's own errors through.
+    lets the tokenizer's own errors through. A header that does parse can still
+    hold a key that is not a string or a negative length.
     """
     try:
         return np.load(npy_path, mmap_mode=mmap_mode, allow_pickle=False)
-    except (tokenize.TokenError, SyntaxError) as e:
+    except (tokenize.TokenError, SyntaxError, TypeError, OverflowError) as e:
         raise ValueError(f"Cannot parse the header of {npy_path}: {e}") from e
 
 

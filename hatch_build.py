@@ -4,8 +4,8 @@ Writes ``src/jamma/_build_meta.py`` at build time so the release date is
 available at runtime via ``jamma.__release_date__`` without manual upkeep.
 
 Builds optional native extensions when their compilers are available:
-  - ``src/jamma/lmm/_lmm_accel*.c``: per-SNP LMM pipelines (with OpenMP)
-  - ``src/jamma/jlinalg/src/*.c``: jlinalg BLAS compute layer (with OpenMP)
+  - ``src/jamma/lmm/_lmm_accel*.c``: per-SNP LMM pipelines (with threads)
+  - ``src/jamma/jlinalg/src/*.c``: jlinalg BLAS compute layer
   - ``src/jamma/io/_matrix_text.cpp``: C++17 fixed-precision text formatting
 
 Failed targets fall back to Python independently; successful targets still
@@ -157,13 +157,14 @@ class CustomBuildHook(BuildHookInterface):
         # ships and the user sees 1/N the expected parallel speed with no
         # diagnostic. ``used_openmp`` reflects the compile phase; the link phase
         # is reported separately.
-        if spec.uses_openmp and not result.used_openmp:
+        expects_openmp = spec.uses_openmp and toolchain.system != "Darwin"
+        if expects_openmp and not result.used_openmp:
             print(
                 f"WARNING: {spec.output_stem} was built WITHOUT OpenMP. "
                 "The C compute path will run single-threaded.",
                 file=sys.stderr,
             )
-        elif spec.uses_openmp and not result.used_openmp_link:
+        elif expects_openmp and not result.used_openmp_link:
             print(
                 f"WARNING: {spec.output_stem} compiled with OpenMP but linked "
                 "WITHOUT the OpenMP runtime. Threads will not spawn at runtime.",

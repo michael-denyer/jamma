@@ -8,8 +8,11 @@ outputs start zeroed and the recorder digests them after the call.
 from __future__ import annotations
 
 import struct
+import subprocess
 import sys
+import textwrap
 import zlib
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -55,9 +58,7 @@ def _outputs(
     )
 
 
-@pytest.mark.parametrize("zlib_input", [False, True])
-@pytest.mark.parametrize("n_threads", [1, 3])
-def test_decode_matches_oracle_at_every_bit_depth(zlib_input: bool, n_threads: int):
+def _assert_decode_matches_oracle(zlib_input: bool, n_threads: int) -> None:
     from jamma.lmm import accel
 
     rng = np.random.default_rng(7)
@@ -80,6 +81,70 @@ def test_decode_matches_oracle_at_every_bit_depth(zlib_input: bool, n_threads: i
         np.testing.assert_array_equal(q12[:, j], e_q12, strict=True)
         np.testing.assert_array_equal(missing[:, j], e_missing, strict=True)
         assert bit_depth[j] == e_bits
+
+
+@pytest.mark.parametrize("zlib_input", [False, True])
+@pytest.mark.parametrize("n_threads", [1, 3])
+def test_decode_matches_oracle_at_every_bit_depth(zlib_input: bool, n_threads: int):
+    _assert_decode_matches_oracle(zlib_input, n_threads)
+
+
+_DECODE = """
+from tests.lmm_accel.test_bgen_decode import _assert_decode_matches_oracle
+_assert_decode_matches_oracle(False, 4)
+"""
+_MATMUL = """
+import numpy as np
+a = np.ones((3000, 3000))
+a @ a.T
+"""
+_DISPATCH_APPLY = """
+import ctypes
+libc = ctypes.CDLL(None)
+work_type = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_size_t)
+work = work_type(lambda _context, _i: None)
+libc.dispatch_apply_f.argtypes = [
+    ctypes.c_size_t, ctypes.c_void_p, ctypes.c_void_p, work_type
+]
+libc.dispatch_apply_f(64, None, None, work)
+"""
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="only macOS threads differ")
+@pytest.mark.parametrize(
+    ("parent_work", "parent_loads_jamma"),
+    [(_DECODE, True), (_MATMUL, False), (_DISPATCH_APPLY, False)],
+    ids=["decode", "matmul", "dispatch_apply"],
+)
+def test_threaded_decode_runs_in_a_forked_child(parent_work, parent_loads_jamma):
+    """Grand Central Dispatch crashes in a child whose parent already used it.
+
+    The parent need not have loaded JAMMA: one Accelerate matmul is enough.
+    """
+    script = f"""
+import os, sys, warnings
+warnings.filterwarnings("ignore", message=".*fork.*")
+{parent_work}
+assert ("jamma" in sys.modules) is {parent_loads_jamma}
+pid = os.fork()
+if pid == 0:
+    status = 1
+    try:
+{textwrap.indent(_DECODE, " " * 8)}
+        status = 0
+    finally:
+        os._exit(status)
+print(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))
+"""
+    run = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=Path(__file__).parents[2],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+    assert run.stdout == "0\n", run.stderr
 
 
 @pytest.mark.parametrize("zlib_input", [False, True])

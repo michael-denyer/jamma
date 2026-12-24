@@ -600,7 +600,7 @@ Eigendecomp dominates the increase: O(n^3) scaling from 90k->125k is ~2.1x (DSYE
 
 ## C Extension LMM Acceleration (NumPy Backend)
 
-The NumPy backend includes an optional multi-source `_lmm_accel` C extension with OpenMP parallelism
+The NumPy backend includes an optional, multi-threaded `_lmm_accel` C extension
 that replaces the Python loop over SNPs for Wald test computation. The extension uses a
 workspace API (pre-allocated per-thread buffers). The fused kernel consumes
 `G.T @ U` in (n_snps, n_samples) order. On native MKL and Accelerate a

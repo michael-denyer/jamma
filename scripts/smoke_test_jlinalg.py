@@ -48,7 +48,7 @@ if not HAS_C_EXTENSION:
     )
     sys.exit(1)
 
-print(f"_jlinalg OK, ISA={jlinalg_isa!r}, OpenMP={bool(HAS_OPENMP)}")
+print(f"_jlinalg OK, ISA={jlinalg_isa!r}")
 print(f"BLAS dispatch: backend={blas_backend!r}, ilp64={blas_is_ilp64}")
 
 if not isinstance(jlinalg_isa, str):

@@ -111,6 +111,14 @@ def test_link_flags_darwin():
     assert LINK_FLAGS_BY_PLATFORM["Darwin"] == ("-undefined", "dynamic_lookup")
 
 
+def test_macos_vectorises_simd_loops_without_openmp():
+    """Without -fopenmp clang ignores ``#pragma omp simd`` unless told otherwise."""
+    mac = resolve_flags(LMM_ACCEL_SPEC, dev_mode=False, system="Darwin", env={})
+    linux = resolve_flags(LMM_ACCEL_SPEC, dev_mode=False, system="Linux", env={})
+    assert "-fopenmp-simd" in mac.base_extra
+    assert "-fopenmp-simd" not in linux.base_extra
+
+
 def _flags(*, base_extra: tuple[str, ...] = ()) -> ResolvedFlags:
     return ResolvedFlags(
         base_extra=base_extra, lapack_extra=(), platform_link=(), link_libs=("-lm",)
@@ -415,7 +423,7 @@ def test_toolchain_detected_once_across_run_build_of_both_specs(monkeypatch, tmp
         find_calls.append(1)
         return ("cc", [])
 
-    def _fake_detect_openmp_flags(cc_cmd, system, report):
+    def _fake_detect_openmp_flags(cc_cmd, cc_extra, system, report):
         omp_calls.append(1)
         return ([], [], cc_cmd)
 

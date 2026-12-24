@@ -106,7 +106,7 @@ flowchart TD
             BATCH["Batch Runner<br/>(genotypes in RAM)"]
             STREAM["Streaming Runner<br/>(two-pass disk I/O)"]
             CEXT{"C extension<br/>available?"}
-            OMP["OpenMP + SIMD<br/>accelerated"]
+            OMP["Threads + SIMD<br/>accelerated"]
             PYFALL["Pure Python<br/>fallback"]
         end
     end
@@ -841,7 +841,7 @@ typical Databricks / HPC environment for large-scale GWAS:
 
 - **BLAS/LAPACK**: Tuned for Intel MKL (shipped via `numpy-mkl` wheels).
   OpenBLAS works but is slower and segfaults above ~50k samples.
-- **C extension**: The OpenMP-parallelized `_lmm_accel` extension provides an
+- **C extension**: The multi-threaded `_lmm_accel` extension provides an
   8-16x speedup over pure NumPy for the LMM compute phase on mouse_hs1940. The
   margin is largest on `-lmm 4`, where the C kernel evaluates the
   log-determinant as a mantissa product, and it grows with covariate count
@@ -849,14 +849,15 @@ typical Databricks / HPC environment for large-scale GWAS:
 - **ARM / Apple Silicon**: Runs correctly via Accelerate BLAS. Thread control
   (`blas_threads()`) is not available on Accelerate — Apple provides no public
   API and `VECLIB_MAXIMUM_THREADS` is only read at library load time.
-  `JAMMA_BLAS_THREADS` has no effect on Accelerate. The C extension uses every
-  physical core when it is built with OpenMP. The macOS wheels on PyPI are built
-  without it, so their C extension runs on one thread. A build from source after
-  `brew install libomp` has it.
+  `JAMMA_BLAS_THREADS` has no effect on Accelerate. The C extension runs on
+  several cores and needs no `libomp`, whether it comes from a wheel or from a
+  source build with Apple clang. A source build with GNU GCC runs on one core.
+  Start worker processes with `spawn`, the default on macOS. In a forked child,
+  Accelerate can crash if the parent already used it.
 
 ### General Tips
 
-1. **Use the C extension** for best performance — it is auto-compiled on first use and provides OpenMP-parallelized SNP processing
+1. **Use the C extension** for best performance — it is auto-compiled on first use and processes SNPs on several cores
 2. **Streaming mode** (`numpy-streaming`) works on all platforms and supports arbitrarily large datasets with full pipeline support (LOCO, multi-phenotype)
 3. **Batch processing**: JAMMA automatically batches kinship computation
 4. **Memory**: For very large datasets, the streaming backend (`numpy-streaming`) is auto-selected when batch mode won't fit in memory

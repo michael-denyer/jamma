@@ -406,7 +406,7 @@ def run_lmm_chunk_source_numpy_group(
 
     threads = plan_thread_budget(
         n_samples=n_samples,
-        omp_threads=get_c_extension_thread_count(dispatch.is_native, accel.HAS_OPENMP),
+        omp_threads=get_c_extension_thread_count(dispatch.is_native, accel.HAS_THREADS),
         max_omp_threads=workspace.max_threads,
         use_pipeline=use_pipeline,
     )

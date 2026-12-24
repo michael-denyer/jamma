@@ -6,7 +6,7 @@ The one place that imports, ABI-validates, and (on failure) auto-recompiles
 ``available()`` and ``require()`` read ``_accel`` on every call, so a test that
 clears ``accel._accel`` (directly, or through the ``no_c_kernels`` fixture in
 ``tests/conftest.py``) drives the fallback for real rather than describing it.
-``HAS_OPENMP`` is computed once, at import, and does not follow a later change
+``HAS_THREADS`` is computed once, at import, and does not follow a later change
 to ``_accel``.
 """
 
@@ -60,7 +60,7 @@ if _accel is None and not env_flag("JAMMA_FORCE_NUMPY_FALLBACK"):
     )
     del _logger
 
-HAS_OPENMP: bool = bool(_accel is not None and _accel.HAS_OPENMP)
+HAS_THREADS: bool = bool(_accel is not None and _accel.HAS_THREADS)
 
 
 def available() -> bool:

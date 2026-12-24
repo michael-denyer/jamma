@@ -13,9 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifdef _OPENMP
-#include <omp.h>
-#endif
+#include "_lmm_parallel.h"
 
 /* =========================================================================
  * n_cvt = 1 workspace: the per-run state every n_cvt=1 test shares.
@@ -401,14 +399,8 @@ static PyObject *ncvt1_test_loop(
 
     Py_BEGIN_ALLOW_THREADS
 
-#ifdef _OPENMP
-    #pragma omp parallel for schedule(static) num_threads(actual_threads)
-#endif
-    for (int snp = 0; snp < n_snps; snp++) {
-        int tid = 0;
-#ifdef _OPENMP
-        tid = omp_get_thread_num();
-#endif
+    PARALLEL_FOR(int, snp, n_snps, actual_threads, static)
+        int tid = PARALLEL_THREAD;
         double *vwx = scratch_wx[tid];
         double *vxx = scratch_xx[tid];
         double *vxy = scratch_xy[tid];
@@ -489,7 +481,7 @@ static PyObject *ncvt1_test_loop(
             if (lrt_stat < 0.0) lrt_stat = 0.0;
             out_p_lrts[snp] = chi2_sf_c(lrt_stat);
         }
-    }
+    END_PARALLEL_FOR
 
     Py_END_ALLOW_THREADS
 
@@ -516,13 +508,10 @@ static PyObject *ncvt1_score_loop(
 
     Py_BEGIN_ALLOW_THREADS
 
-#ifdef _OPENMP
-    #pragma omp parallel for schedule(static) num_threads(actual_threads)
-#endif
-    for (int s = 0; s < n_snps; s++) {
+    PARALLEL_FOR(int, s, n_snps, actual_threads, static)
         const double *x = utg_t_data + (size_t)s * n_samples;
         out_p_scores[s] = ncvt1_score_block(ws, x, &out_betas[s], &out_ses[s]);
-    }
+    END_PARALLEL_FOR
 
     Py_END_ALLOW_THREADS
 

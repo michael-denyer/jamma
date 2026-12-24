@@ -104,14 +104,14 @@ The key insight: **GEMMA loops over SNPs sequentially; JAMMA processes SNPs in p
 
 | Aspect | GEMMA | JAMMA |
 | ------ | ----- | ----- |
-| SNP loop | Sequential C++ `for` loop | Batch parallel via C extension + OpenMP |
+| SNP loop | Sequential C++ `for` loop | Batch parallel via multi-threaded C extension |
 | Per-SNP overhead | Function call + memory allocation | Pre-allocated workspace (zero alloc per SNP) |
 | BLAS utilization | Many small matmuls | Few large batched matmuls |
 | Memory access | Row-by-row, cache-unfriendly | Contiguous, cache-optimized |
 
 **Detailed breakdown:**
 
-1. **Batch vectorization**: JAMMA's C extension processes all SNPs in a chunk as a single batched operation with OpenMP thread parallelism. GEMMA's C++ loop processes one SNP at a time — even with multithreaded BLAS for individual matrix operations, the outer loop is serial.
+1. **Batch vectorization**: JAMMA's C extension processes all SNPs in a chunk as a single multi-threaded batch. GEMMA's C++ loop processes one SNP at a time — even with multithreaded BLAS for individual matrix operations, the outer loop is serial.
 
 2. **Workspace API**: The C extension pre-allocates per-thread buffers (Pab, workspace arrays) once per chunk. GEMMA allocates and frees per-SNP buffers in its inner loop.
 

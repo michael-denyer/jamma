@@ -118,7 +118,7 @@ src/jamma/
 │   ├── compile_and_link.py # Composition root and compatibility import surface
 │   ├── find_compiler.py    # C compiler discovery for build-time and runtime recompile
 │   ├── load_proof.py       # Post-link import proof shared by both dev-mode compile shims
-│   └── openmp_detect.py    # OpenMP flag detection for C extension compilation
+│   └── openmp_detect.py    # OpenMP flag detection for Linux builds of the C extensions
 ├── core/                   # Leaf infrastructure: memory gate, progress bars,
 │   │                       # threading, telemetry; imports no other jamma package
 │   ├── constants.py        # Domain constants (e.g. GEMMA's -9 missing-phenotype code)
@@ -204,6 +204,7 @@ src/jamma/
 │   ├── _lmm_accel_general.c # Public general-workspace and chunk-compute entry points
 │   ├── _lmm_accel_bgen.c   # BGEN layout-2 probability decoder (zlib inflate, B-bit unpack)
 │   ├── _lmm_accel_internal.h # Private declarations shared with module registration
+│   ├── _lmm_parallel.h     # The parallel loop: OpenMP on Linux, its own threads on macOS
 │   ├── _lmm_support.c/.h   # Shared shell: mode-input parse, thread clamp, result dict, NumPy C-API glue
 │   ├── _lmm_stats.c/.h     # Wald/Score/LRT statistics kernels shared by both workspaces
 │   ├── _lmm_kernels_general.c/.h  # General (n_cvt>1) likelihoods, coarse grid, and refiners
@@ -236,7 +237,7 @@ src/jamma/
 
 The `eigh` function dispatches to DSYEVD (divide-and-conquer, faster, O(N²) workspace) and falls back to DSYEVR (MRRR algorithm, O(N) workspace) when DSYEVD workspace would exceed available memory. At 100k samples, DSYEVD requires ~240 GB; DSYEVR requires ~160 GB.
 
-The `_lmm_accel` C extension provides the per-SNP REML/Wald inner loop with optional OpenMP parallelism. It builds from several translation units, not one file. The `LMM_ACCEL_SOURCES` tuple in `src/jamma/_build_support/build_models.py` is the authoritative list.
+The `_lmm_accel` C extension provides the per-SNP REML/Wald inner loop. `_lmm_parallel.h` runs it in parallel on OpenMP, or on POSIX threads that each loop starts and joins in macOS builds. macOS builds link no OpenMP runtime, because a process that loads two copies of `libomp`, such as Homebrew's and PyTorch's, crashes or hangs. They do not use Grand Central Dispatch either, because it crashes in a forked child whose parent used it. The extension builds from several translation units, not one file. The `LMM_ACCEL_SOURCES` tuple in `src/jamma/_build_support/build_models.py` is the authoritative list.
 
 Two rules govern adding a `.c` file:
 
@@ -254,7 +255,7 @@ Three compiled extensions accelerate the hot paths:
 | Extension | Source | Purpose |
 |---|---|---|
 | `jamma.jlinalg._jlinalg` | `src/jamma/jlinalg/src/` | BLAS dispatch (DGEMM, DSYRK), LAPACK dispatch (DSYEVD, DSYEVR, DSYRDB + DSTEDC), single-pass per-SNP statistics |
-| `jamma.lmm._lmm_accel` | `src/jamma/lmm/_lmm_*.c` | Per-SNP REML Wald pipeline with OpenMP parallelism over SNP chunks |
+| `jamma.lmm._lmm_accel` | `src/jamma/lmm/_lmm_*.c` | Per-SNP REML Wald pipeline, parallel over the SNPs of a chunk |
 | `jamma.io._matrix_text` | `src/jamma/io/_matrix_text.cpp` | C++17 `%.10g` text formatting for kinship and eigen matrix exports |
 
 All three extensions gracefully degrade to NumPy or pure-Python fallbacks if compilation fails or if the ABI version mismatches (each extension checks its own `ABI_VERSION` at import). Batch-or-streaming selection does not depend on `_lmm_accel`: `plan_association()` picks streaming whenever the batch quote does not fit in memory, and honours an explicit `--backend numpy-streaming` request with or without the extension. The extension decides only the dispatch path each chunk runs.

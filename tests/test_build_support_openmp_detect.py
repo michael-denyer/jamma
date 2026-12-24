@@ -2,8 +2,7 @@
 
 Covers the defensive paths whose whole point is surfacing — not crashing
 on — real build-environment failures:
-  - ``brew --prefix libomp`` timeout (Darwin)
-  - ``brew`` absent from PATH (Darwin)
+  - no OpenMP runtime on macOS, where the loops start their own threads
   - numpy ImportError during the libiomp5 probe (Linux)
   - libiomp5 search order: JAMMA_LIBIOMP5, numpy libs, the intel-openmp
     distribution, sys.prefix/lib (Linux)
@@ -23,69 +22,74 @@ import types
 
 import pytest
 
+from jamma._build_support.build_execution import Toolchain, detect_toolchain
 from jamma._build_support.build_models import BuildReport
 from jamma._build_support.openmp_detect import (
     _clang_probe_commands,
-    _detect_darwin_openmp_flags,
     _find_libiomp5,
     _intel_openmp_include_dir,
     _libiomp5_candidate,
     _openmp_flags_for_libiomp5,
+    detect_openmp_flags,
 )
+from tests.support import requires_c
 
 pytestmark = pytest.mark.tier0
 
 
-def test_darwin_brew_timeout_returns_empty_and_logs():
-    """A wedged ``brew`` must not hang the build — the 10s timeout trips and
-    the detector returns empty flags with a log explaining why."""
-    logs: list[str] = []
+@pytest.mark.parametrize(
+    ("macros", "warned"), [("#define __BLOCKS__ 1\n", False), ("", True)]
+)
+def test_macos_build_uses_no_openmp_and_warns_without_blocks(
+    monkeypatch, macros, warned
+):
+    """A Homebrew libomp must not reach the link line: PyTorch ships another copy.
 
-    def _fake_run(*_args, **_kwargs):
-        raise subprocess.TimeoutExpired(cmd="brew", timeout=10)
+    GNU GCC has no blocks, so its build is single-threaded and has to say so.
+    """
 
-    import jamma._build_support.openmp_detect as mod
+    def _only_the_compiler(cmd, **_kwargs):
+        assert cmd[0] == "some-cc", f"the macOS build ran {cmd}"
+        return subprocess.CompletedProcess(cmd, 0, stdout=macros, stderr="")
 
-    original = mod.subprocess.run
-    mod.subprocess.run = _fake_run  # ty: ignore[invalid-assignment]
-    try:
-        cflags, lflags = _detect_darwin_openmp_flags(
-            BuildReport(detail=logs.append, warn=logs.append)
-        )
-    finally:
-        mod.subprocess.run = original
+    monkeypatch.setattr(subprocess, "run", _only_the_compiler)
+    warnings: list[str] = []
+    report = BuildReport(detail=lambda _: None, warn=warnings.append)
 
-    assert cflags == []
-    assert lflags == []
-    assert any("timed out" in msg.lower() for msg in logs), (
-        f"timeout must be explained in the log; got {logs!r}"
-    )
+    assert detect_openmp_flags("some-cc", [], "Darwin", report) == ([], [], "some-cc")
+    assert ["single-threaded" in w for w in warnings] == [True] * warned
 
 
-def test_darwin_brew_not_found_returns_empty_and_logs():
-    """On a box without Homebrew, ``brew`` raises FileNotFoundError —
-    detector must degrade gracefully, not propagate."""
-    logs: list[str] = []
+@pytest.mark.skipif(sys.platform != "darwin", reason="xcrun is macOS only")
+def test_macos_build_probes_the_whole_cc_command(monkeypatch):
+    """``xcrun`` alone has no blocks, but ``xcrun clang`` is Apple clang."""
+    monkeypatch.setenv("CC", "xcrun clang")
+    warnings: list[str] = []
 
-    def _fake_run(*_args, **_kwargs):
-        raise FileNotFoundError("brew: command not found")
+    toolchain = detect_toolchain(BuildReport(lambda _: None, warnings.append))
 
-    import jamma._build_support.openmp_detect as mod
+    assert isinstance(toolchain, Toolchain)
+    assert (toolchain.cc_cmd, toolchain.cc_extra) == ("xcrun", ("clang",))
+    assert warnings == []
 
-    original = mod.subprocess.run
-    mod.subprocess.run = _fake_run  # ty: ignore[invalid-assignment]
-    try:
-        cflags, lflags = _detect_darwin_openmp_flags(
-            BuildReport(detail=logs.append, warn=logs.append)
-        )
-    finally:
-        mod.subprocess.run = original
 
-    assert cflags == []
-    assert lflags == []
-    assert any("brew not found" in msg.lower() for msg in logs), (
-        f"missing-brew reason must be logged; got {logs!r}"
-    )
+@requires_c
+@pytest.mark.skipif(sys.platform != "darwin", reason="the macOS thread runtime")
+def test_macos_extension_has_threads_and_links_no_openmp_runtime():
+    """The wheels once shipped single-threaded because no libomp was found."""
+    from jamma.lmm import accel
+
+    assert accel.HAS_THREADS
+    links = subprocess.run(
+        ["otool", "-L", str(accel.require().__file__)],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=60,
+    ).stdout
+    assert "libSystem" in links
+    assert "libomp" not in links
+    assert "libiomp" not in links
 
 
 def test_libiomp5_candidate_prefers_runtime_over_debug_helper(tmp_path):

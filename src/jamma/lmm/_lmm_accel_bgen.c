@@ -26,9 +26,7 @@
 #include <stdlib.h>
 #include <zlib.h>
 
-#ifdef _OPENMP
-#include <omp.h>
-#endif
+#include "_lmm_parallel.h"
 
 typedef enum {
     BGEN_OK = 0,
@@ -331,9 +329,7 @@ PyObject *decode_bgen_probabilities_c(PyObject *self, PyObject *args,
 
     int threads = n_threads < 1 ? 1 : n_threads;
     if ((Py_ssize_t)threads > k) threads = k > 0 ? (int)k : 1;
-#ifndef _OPENMP
-    threads = 1;
-#endif
+    if (!LMM_HAS_THREADS) threads = 1;
     if (zlib_input) {
         scratch = (uint8_t **)calloc((size_t)threads, sizeof(uint8_t *));
         if (scratch == NULL) {
@@ -357,8 +353,7 @@ PyObject *decode_bgen_probabilities_c(PyObject *self, PyObject *args,
     uint8_t *bits_base = (uint8_t *)PyArray_DATA(bit_depth);
 
     Py_BEGIN_ALLOW_THREADS
-    #pragma omp parallel for schedule(dynamic, 1) num_threads(threads)
-    for (Py_ssize_t j = 0; j < k; j++) {
+    PARALLEL_FOR(Py_ssize_t, j, k, threads, dynamic)
         const uint8_t *raw = (const uint8_t *)views[j].buf;
         size_t len = (size_t)views[j].len;
         if (zlib_input) {
@@ -366,11 +361,7 @@ PyObject *decode_bgen_probabilities_c(PyObject *self, PyObject *args,
                 status[j] = BGEN_SIZE;
                 continue;
             }
-#ifdef _OPENMP
-            uint8_t *dst = scratch[omp_get_thread_num()];
-#else
-            uint8_t *dst = scratch[0];
-#endif
+            uint8_t *dst = scratch[PARALLEL_THREAD];
             uLongf dst_len = (uLongf)inflated[j];
             if (uncompress(dst, &dst_len, raw, (uLong)len) != Z_OK ||
                 dst_len != (uLongf)inflated[j]) {
@@ -384,7 +375,7 @@ PyObject *decode_bgen_probabilities_c(PyObject *self, PyObject *args,
         status[j] = decode_variant(raw, len, n, dos_base + col, q11_base + col,
                                    q12_base + col, miss_base + col,
                                    bits_base + j, keep, sums_base + 4 * j);
-    }
+    END_PARALLEL_FOR
     Py_END_ALLOW_THREADS
 
     /* The first failing variant in batch order, so the report is the same at

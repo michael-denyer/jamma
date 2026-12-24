@@ -203,7 +203,7 @@ The weekly `Sanitizers (ASAN + UBSAN)` workflow rebuilds the C extensions
 with `-fsanitize=address,undefined` and runs two serial passes under ASAN. The
 broad suite forces the NumPy fallback to avoid vendor-BLAS interceptor noise.
 A focused pass starts fresh Python processes with that import-time gate unset,
-asserts that the LMM and jlinalg extensions loaded with OpenMP, and exercises
+asserts that the LMM and jlinalg extensions loaded with threads, and exercises
 native math, workspace lifetime/planning, grouped-phenotype reuse, and LOCO
 eigendecomposition. CI uploads separate broad-suite and native-pass logs.
 Linux is the supported repro target — macOS works for UBSAN-only, but

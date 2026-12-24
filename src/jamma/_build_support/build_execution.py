@@ -94,7 +94,9 @@ def detect_toolchain(
 
     omp_compile, omp_link = [], []
     if uses_openmp:
-        omp_compile, omp_link, cc_cmd = detect_openmp_flags(cc_cmd, system, report)
+        omp_compile, omp_link, cc_cmd = detect_openmp_flags(
+            cc_cmd, cc_extra, system, report
+        )
 
     return Toolchain(
         cc_cmd=cc_cmd,

@@ -11,6 +11,7 @@ Or from a Databricks/Jupyter notebook cell:
 
 Requires: gcc (or cc), Python development headers, numpy >= 2.0.
 OpenMP support is optional — falls back to single-threaded if unavailable.
+macOS builds start their own threads and need no OpenMP.
 
 Env vars:
     JAMMA_SENTINEL_UB: when truthy (anything other than "" or "0"),

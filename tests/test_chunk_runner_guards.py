@@ -82,7 +82,7 @@ def test_association_logs_the_workspace_thread_cap_used_by_real_kernels(monkeypa
         )
     finally:
         logger.remove(sink)
-    expected = 2 if accel.HAS_OPENMP else 1
+    expected = 2 if accel.HAS_THREADS else 1
     line = next(msg for msg in messages if msg.startswith("Association threads:"))
     assert line.endswith(f" | C-ext={expected}\n")
     assert sum(len(betas) for betas in written) == n_snps

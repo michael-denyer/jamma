@@ -1,6 +1,7 @@
 /* _lmm_accel module registration and NumPy C-API ownership. */
 
 #include "_lmm_accel_internal.h"
+#include "_lmm_parallel.h"
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -166,9 +167,7 @@ static PyObject *create_workspace_c(PyObject *self, PyObject *args,
                      MAX_WORKSPACE_THREADS, in.n_threads);
         return NULL;
     }
-#ifndef _OPENMP
-    in.n_threads = 1;
-#endif
+    if (!LMM_HAS_THREADS) in.n_threads = 1;
 
     PyObject *capsule = NULL;
     if (take_workspace_arrays(&in, eig_obj, uab_obj, utw_obj, uty_obj,
@@ -305,7 +304,7 @@ static PyMethodDef methods[] = {
         "\n"
         "Unphased, diploid, biallelic, bit depth 1..16. Exact integer INFO\n"
         "sums need the quantised values in 16 bits, so B > 16 is rejected.\n"
-        "Runs OpenMP-parallel across variants with the GIL released.\n"
+        "Runs in parallel across variants with the GIL released.\n"
         "\n"
         "Args:\n"
         "    buffers:   sequence of k bytes-like, one variant's probability\n"
@@ -352,7 +351,7 @@ static PyMethodDef methods[] = {
 static struct PyModuleDef module = {
     PyModuleDef_HEAD_INIT,
     "_lmm_accel",
-    "C extension: per-SNP REML/MLE pipelines (Wald, Score, LRT, fused mode-4) with OpenMP parallelism (n_cvt=1 + general n_cvt).",
+    "C extension: per-SNP REML/MLE pipelines (Wald, Score, LRT, fused mode-4), parallel over SNPs (n_cvt=1 + general n_cvt).",
     -1,
     methods
 };
@@ -366,12 +365,10 @@ PyMODINIT_FUNC PyInit__lmm_accel(void)
     /* ABI version — Python side checks this to detect stale .so files */
     if (PyModule_AddIntConstant(m, "ABI_VERSION", ABI_VERSION) < 0) { Py_DECREF(m); return NULL; }
 
-    /* Expose whether this .so was compiled with OpenMP support */
-#ifdef _OPENMP
-    if (PyModule_AddIntConstant(m, "HAS_OPENMP", 1) < 0) { Py_DECREF(m); return NULL; }
-#else
-    if (PyModule_AddIntConstant(m, "HAS_OPENMP", 0) < 0) { Py_DECREF(m); return NULL; }
-#endif
+    if (PyModule_AddIntConstant(m, "HAS_THREADS", LMM_HAS_THREADS) < 0) {
+        Py_DECREF(m);
+        return NULL;
+    }
 
     return m;
 }

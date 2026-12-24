@@ -192,7 +192,7 @@ class TestFusedParity:
     def test_wald_parity_multithreaded(self, fused_data):
         """Fused Wald is bitwise deterministic across thread counts.
 
-        The OpenMP parallel-for partitions SNPs across threads, so a race or
+        The parallel loop partitions SNPs across threads, so a race or
         thread-local state corruption shows up as a difference here. This stays
         a bitwise comparison because both sides are the same kernel.
         """

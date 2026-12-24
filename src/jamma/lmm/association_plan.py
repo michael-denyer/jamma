@@ -518,7 +518,7 @@ def plan_association(
     # The machine is read here, once, so the planner and the pricing stay pure.
     available_gb = memory.available_ram_gb()
     max_workspace_threads = get_c_extension_thread_count(
-        c_ext_available, accel.HAS_OPENMP
+        c_ext_available, accel.HAS_THREADS
     )
     workspace = WorkspaceSpec.build(
         dispatch,

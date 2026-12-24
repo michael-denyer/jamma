@@ -13,9 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifdef _OPENMP
-#include <omp.h>
-#endif
+#include "_lmm_parallel.h"
 
 /* =========================================================================
  * GENERAL n_cvt support — table-driven Pab recursion for arbitrary covariates
@@ -600,14 +598,8 @@ int general_compute_chunk(PyObject *capsule, PyObject *utg_t_obj,
 
     Py_BEGIN_ALLOW_THREADS
 
-#ifdef _OPENMP
-    #pragma omp parallel for schedule(static) num_threads(actual_threads)
-#endif
-    for (int snp = 0; snp < n_snps; snp++) {
-        int tid = 0;
-#ifdef _OPENMP
-        tid = omp_get_thread_num();
-#endif
+    PARALLEL_FOR(int, snp, n_snps, actual_threads, static)
+        int tid = PARALLEL_THREAD;
         const double *x = utg_t_data + (size_t)snp * n_samples;
         double *scratch = ws->scratch_flat +
             (size_t)tid * (size_t)n_var * (size_t)n_samples;
@@ -650,7 +642,7 @@ int general_compute_chunk(PyObject *capsule, PyObject *utg_t_obj,
                 ws, scratch, my_row0, my_pab, my_dpab,
                 &out_logls[snp], &out_p_lrts[snp]);
         }
-    }
+    END_PARALLEL_FOR
 
     Py_END_ALLOW_THREADS
     ws->in_use = 0;

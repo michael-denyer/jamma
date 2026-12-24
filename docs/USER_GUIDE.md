@@ -698,7 +698,8 @@ from jamma.lmm.schema import LmmConfig
 
 # NumPy runner (loads full genotype matrix). Pass the kinship directly; the
 # runner cuts K to the analysed samples and centres it in place, then overwrites
-# it with the eigendecomposition, so pass K.copy() to keep the matrix.
+# it with the eigendecomposition, so pass K.copy() to keep the matrix. K is left
+# read-only, and a second run refuses it.
 run_result = run_lmm_association_numpy(
     genotypes=data.genotypes,
     phenotypes=phenotypes,
@@ -1070,10 +1071,12 @@ one budget for each. A budget above the named one can be faster: it allows wider
 genotype chunks and more chromosomes per LOCO pass.
 
 The system allocator and MKL can keep memory in the process after a run frees it, and
-the budget does not count that. On Linux it matters for small LOCO runs. With MKL, a
-2,000-sample run used 0.32 GB on a 0.25 GB budget, and a 4,000-sample run used
-0.578 GB on 0.57 GB (2026-12-23). To hold the process itself to the budget, turn that
-off in the environment:
+the budget does not count that, so a small run can go over it. On Linux with MKL, a
+2,000-sample LOCO run used 0.32 GB on a 0.25 GB budget, and a 4,000-sample one used
+0.578 GB on 0.57 GB (2026-12-23). On macOS, 2,000 samples used 0.37 GB on 0.36 GB
+with LOCO, and 0.35 GB on 0.30 GB in a standard run that saved its kinship
+(2026-12-24). To hold the process itself to the budget, turn that off in the
+environment:
 
 | System | Setting |
 | --- | --- |

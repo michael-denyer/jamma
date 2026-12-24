@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Association with a covariate beside the intercept runs faster on several
+  threads, with bit-identical results. Threads used to write to the same cache
+  line for every sample, which slowed runs by an amount that changed from one run
+  to the next.
+
 ## [8.4.2] - 2026-12-24
 
 ### Added

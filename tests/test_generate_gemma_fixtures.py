@@ -131,7 +131,7 @@ def test_local_run_maps_back_to_the_rows_that_produced_it(
         for row in cells.cells_from_manifest(_MANIFEST)
         if fnmatch.fnmatchcase(row.split("|", 1)[0], _ONLY)
     ]
-    assert len(rows) == 7, f"{_ONLY!r} no longer selects seven rows: {rows}"
+    assert len(rows) == 8, f"{_ONLY!r} no longer selects eight rows: {rows}"
     assert len(local_run.command) == len(rows), local_run.command
 
     regenerated = tmp_path / "MANIFEST.toml"

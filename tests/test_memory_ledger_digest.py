@@ -114,6 +114,11 @@ run started, and the error names one that is enough. The 70 ``require`` rows
 refused on their budget moved, in the message alone. No row changed verdict,
 because no peak in the table lies within a margin below a budget. The other
 4966 rows, every row without a budget among them, are identical.
+
+``8c46060e``: the covariate r2 filter reads the SNPs that passed the other
+filters, 1,000 at a time. All 1536 ``price`` rows with more than one covariate
+column moved ``selection_gb`` by that block and its analysed-row copy, and 24 of
+them moved ``total_peak_gb`` with it. The other 3500 rows are identical.
 """
 
 from __future__ import annotations
@@ -142,7 +147,7 @@ from jamma.lmm.workspace import WorkspaceSpec
 
 pytestmark = pytest.mark.tier0
 
-EXPECTED_DIGEST = "54773c2d109bb8d7fc2b96341d910e4b0ee890c504cbec3f63760b767844d578"
+EXPECTED_DIGEST = "8c46060e37aff1ea6a0c4ec1a83a0d543689a369e549f2a3048238832927b7ff"
 EXPECTED_ROWS = 5036
 
 N_SAMPLES = (30, 1_410, 5_000, 10_001, 50_000, 200_000)

@@ -120,7 +120,7 @@ class LmmRunSpec:
 
     @property
     def snp_filters(self) -> SnpFilterSpec:
-        """The MAF, missingness, SNP-list, INFO and HWE filters this run applies."""
+        """The MAF, missingness, SNP-list, INFO, HWE and r2 filters of this run."""
         return SnpFilterSpec(
             maf_threshold=self.config.maf_threshold,
             miss_threshold=self.config.miss_threshold,
@@ -129,6 +129,7 @@ class LmmRunSpec:
             hwe_threshold=self.hwe_threshold,
             restrict_label="SNP list filter",
             info_threshold=self.info_threshold,
+            r2_threshold=self.config.r2_threshold,
         )
 
     @property
@@ -162,6 +163,7 @@ def prepare_genotypes(
     samples: SampleBasis,
     filters: SnpFilterSpec,
     *,
+    covariates: np.ndarray | None = None,
     stats: SnpStats | None = None,
     stats_block_size: int = DEFAULT_STATS_CHUNK,
     progress: str | None = None,
@@ -171,7 +173,9 @@ def prepare_genotypes(
     Args:
         dataset: The genotypes; ``samples`` indexes its rows.
         samples: The analysed rows.
-        filters: MAF, missingness, SNP-list, INFO and HWE filters.
+        filters: MAF, missingness, SNP-list, INFO, HWE and r2 filters.
+        covariates: Covariate matrix over the analysed rows, for the r2
+            filter. None or an intercept alone skips that filter.
         stats: Statistics already measured over ``samples`` in the kinship
             pass. Otherwise read statistics, limiting BED reads to the
             requested columns when a SNP list is present.
@@ -224,6 +228,7 @@ def prepare_genotypes(
         filters=filters,
         sample_basis=samples,
         chunk_source=_iter_chunks,
+        covariates=covariates,
     )
 
 
@@ -355,11 +360,13 @@ def run_single(
         logger.info(f"  Total SNPs: {n_snps:,}")
         logger.info(f"  Lambda range: [{config.l_min:.2e}, {config.l_max:.2e}]")
 
+    W, _n_cvt = _build_covariate_matrix(samples.covariates, samples.n_samples)
     t_stats_start = time.perf_counter()
     genotypes = prepare_genotypes(
         dataset,
         SampleBasis.from_mask(samples.valid_mask),
         spec.snp_filters,
+        covariates=W,
         stats=stats,
         stats_block_size=spec.execution.stats_block_size,
         progress=spec.stats_progress,
@@ -378,7 +385,6 @@ def run_single(
     t_stats_end = time.perf_counter()
 
     t_eigen_start = time.perf_counter()
-    W, _n_cvt = _build_covariate_matrix(samples.covariates, samples.n_samples)
     eigenvalues, U = _eigendecompose_or_reuse(
         eigen_input,
         genotypes.sample_basis,

@@ -142,7 +142,7 @@ included in the repository; installing the package alone does not provide it.
 | Leave-one-chromosome-out analysis (LOCO) | `-loco` |
 | Covariates, including categorical columns | `-c`, `-cat` |
 | Multiple phenotypes with eigendecomposition reuse | `-n "1 2 3"` |
-| SNP subsets and quality filters | `-snps`, `-ksnps`, `-maf`, `-miss`, `-hwe`, `-info` |
+| SNP subsets and quality filters | `-snps`, `-ksnps`, `-maf`, `-miss`, `-hwe`, `-info`, `-r2` |
 | Saved eigendecomposition and LOCO caches | `-eigen`, `-d`, `-u`, `--eigen-dir`, `--cache-eigen`, `--no-cache-eigen` |
 
 For example, run all tests with covariates, or compute a separate kinship for

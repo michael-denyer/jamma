@@ -172,3 +172,13 @@ NUMPY_GEMMA_TOLERANCES = ToleranceConfig(
     logl_rtol=1e-6,
     atol=1e-12,
 )
+
+R2_COVARIATES = FIXTURES / "gemma_r2" / "covariates.txt"
+"""An intercept and the mouse_hs1940 genotypes of rs3674785."""
+
+R2_SNPS = FIXTURES / "gemma_r2" / "snps.txt"
+R2_ASSOC: Mapping[str, Path] = {
+    run: FIXTURES / "gemma_r2" / f"gemma_r2_{run}.assoc.txt"
+    for run in ("default", "050")
+}
+"""GEMMA ``-lmm 1 -c -snps`` at its default ``-r2`` and at ``-r2 0.5``."""

@@ -130,7 +130,7 @@ src/jamma/
 ├── genotype/               # GenotypeDataset and QC over streamed PLINK or BGEN blocks
 │   ├── dataset.py          # GenotypeDataset: format-neutral samples x variants, streamed in blocks
 │   ├── info.py             # info_from_sums() / info_from_quantised(): GCTA --info (IMPUTE2 INFO) from BGEN probability sums
-│   ├── snp_filter.py       # Per-SNP statistics, MAF/missing/monomorphism/HWE filter masks
+│   ├── snp_filter.py       # Per-SNP statistics, MAF/missing/monomorphism/HWE filter masks, covariate r2
 │   ├── snp_stats.py        # Streamed SNP statistics (with INFO), SnpFilterSpec incl. the INFO threshold
 │   └── variants.py         # SnpMeta: per-variant chr/rs/pos/alleles
 ├── io/                     # PLINK and BGEN genotype readers, covariate/weight loaders

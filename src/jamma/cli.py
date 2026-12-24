@@ -18,7 +18,13 @@ import jamma
 from jamma.gemma_log import write_gemma_log
 from jamma.io.bgen import BgenDependencyError
 from jamma.lmm.association_plan import VALID_BACKENDS
-from jamma.lmm.schema import DEFAULT_L_MAX, DEFAULT_L_MIN, DEFAULT_MAF, DEFAULT_MISS
+from jamma.lmm.schema import (
+    DEFAULT_L_MAX,
+    DEFAULT_L_MIN,
+    DEFAULT_MAF,
+    DEFAULT_MISS,
+    DEFAULT_R2,
+)
 from jamma.pipeline import PipelineConfig, PipelineRunner
 from jamma.pipeline_kinship import compute_kinship
 from jamma.utils import setup_logging
@@ -30,6 +36,7 @@ _LMM_ONLY_OPTIONS: dict[str, str] = {
     "eigen_dir": "eigen_dir",
     "cache_eigen": "cache_eigen",
     "hwe": "hwe_threshold",
+    "r2": "r2",
     "lmin": "l_min",
     "lmax": "l_max",
     "snps": "snps_file",
@@ -149,6 +156,15 @@ def print_version(ctx: click.Context, param: click.Parameter, value: bool) -> No
     "-maf", type=float, default=DEFAULT_MAF, help="MAF threshold for SNP filtering"
 )
 @click.option("-miss", type=float, default=DEFAULT_MISS, help="Missing rate threshold")
+@click.option(
+    "-r2",
+    type=float,
+    default=DEFAULT_R2,
+    help=(
+        "Leave out SNPs that the covariates explain beyond this share "
+        "(default: 0.9999; 1 turns the filter off)"
+    ),
+)
 @click.option(
     "-info",
     type=float,
@@ -296,6 +312,7 @@ def main(
     outdir,
     maf,
     miss,
+    r2,
     info,
     loco,
     eigen,
@@ -349,6 +366,7 @@ def main(
         "lmm_mode": 1 if lmm is None else lmm,
         "maf": maf,
         "miss": miss,
+        "r2": r2,
         "output_dir": outdir,
         "output_prefix": o,
         "check_memory": check_memory,

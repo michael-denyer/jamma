@@ -32,6 +32,7 @@ from jamma.lmm.schema import (
     DEFAULT_MISS,
     DEFAULT_N_GRID,
     DEFAULT_N_REFINE,
+    DEFAULT_R2,
     ChunkRunStats,
     LmmConfig,
     parse_lmm_mode,
@@ -161,6 +162,10 @@ class PipelineConfig:
         lmm_mode: LMM test type: 1=Wald, 2=LRT, 3=Score, 4=All.
         maf: Minor allele frequency threshold.
         miss: Missing rate threshold.
+        r2: Largest share of a SNP's sum of squares that the covariates may
+            explain before association testing leaves the SNP out. Only a
+            covariate beside the intercept turns it on; 1.0 turns it off.
+            Kinship SNPs are not affected. Matches GEMMA's -r2 flag.
         output_dir: Directory for output files.
         output_prefix: Prefix for output filenames.
         save_kinship: If True, save computed kinship matrix to disk.
@@ -255,6 +260,7 @@ class PipelineConfig:
     phenotype_file: Path | None = None
     info_threshold: float = 0.0
     cache_eigen: bool | None = None
+    r2: float = DEFAULT_R2
 
     def __post_init__(self) -> None:
         if self.cat_columns is not None:
@@ -493,6 +499,7 @@ class PipelineConfig:
         return LmmConfig(
             maf_threshold=self.maf,
             miss_threshold=self.miss,
+            r2_threshold=self.r2,
             l_min=self.l_min,
             l_max=self.l_max,
             n_grid=self.n_grid,

@@ -53,7 +53,7 @@ def run_phenotype_loop(
     selection. ``dataset`` is the pipeline's already-opened genotypes, so
     the streaming source never re-reads the .bim per phenotype. The ``-snps``
     restriction reaches the body as ``snps_indices`` in both modes, where it
-    joins the MAF, missingness and HWE filters.
+    joins the MAF, missingness, HWE and covariate r2 filters.
 
     Returns:
         One ``PhenotypeResult`` per configured column, in column order, and
@@ -73,23 +73,24 @@ def run_phenotype_loop(
         info_threshold=config.info_threshold,
         labels=_LABELS[plan.mode],
     )
+    covariates = samples.covariates
+    filtered_covariates = (
+        covariates[samples.valid_mask, :] if covariates is not None else None
+    )
+    W, _n_cvt = _build_covariate_matrix(
+        filtered_covariates, samples.basis.analyzed_sample_count
+    )
     genotypes = prepare_genotypes(
         _genotype_dataset(plan.mode, plan.runner_name, dataset),
         samples.basis,
         spec.snp_filters,
+        covariates=W,
         stats=stats,
         stats_block_size=analysis.execution.stats_block_size,
         progress=spec.stats_progress,
     )
     if genotypes.n_filtered == 0:
         logger.warning("All SNPs were filtered out. No association tests will run.")
-    covariates = samples.covariates
-    filtered_covariates = (
-        covariates[samples.valid_mask, :] if covariates is not None else None
-    )
-    W, _n_cvt = _build_covariate_matrix(
-        filtered_covariates, genotypes.analyzed_sample_count
-    )
     basis = rotate_basis(eigenvalues, eigenvectors, W)
 
     prefix = config.output_prefix

@@ -11,7 +11,7 @@ from jamma.core import memory
 from jamma.core.memory import array_gb, block_working_set_gb
 from jamma.core.threading import get_c_extension_thread_count, is_blas_controllable
 from jamma.genotype.dataset import GenotypeEncoding
-from jamma.genotype.snp_stats import HWE_BLOCK
+from jamma.genotype.snp_stats import COVARIATE_BLOCK, HWE_BLOCK
 from jamma.kinship.memory import estimate_kinship_memory
 from jamma.lmm import accel
 from jamma.lmm.chunk_sizing import (
@@ -255,12 +255,19 @@ class ExecutableAssociationPlan:
 
         Four outputs, validated partition, selected positions, allele frequencies
         and a vector for masks also cover earlier restriction and QC scratch.
-        HWE boxes three counts and a result per locus in bounded blocks.
+        HWE boxes three counts and a result per locus in bounded blocks. The
+        covariate r2 filter reads the surviving dosages in bounded blocks.
         """
         population = self._population()
         scratch = array_gb(8, population)
         if self.include_hwe:
             scratch += array_gb(24, min(population, HWE_BLOCK))
+        if self.n_cvt > 1:
+            width = min(population, COVARIATE_BLOCK)
+            scratch += array_gb(self.n_input_samples, width)
+            scratch += self.genotype_encoding.block_overhead_gb(
+                self.n_input_samples, self.n_samples, width
+            )
         return self._held_gb() + self._statistics_vectors_gb() + scratch
 
     def _held_gb(self) -> float:

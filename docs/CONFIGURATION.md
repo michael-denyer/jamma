@@ -86,7 +86,8 @@ or `-lmm` is required.
 
 `-gk` reads only the options its kinship computation uses. It accepts the
 `-lmm`-only options (`-k`, `-d`, `-u`, `--eigen-dir`, `--cache-eigen`,
-`--no-cache-eigen`, `-hwe`, `-lmin`, `-lmax`, `-snps`, `-widv`, `--backend`).
+`--no-cache-eigen`, `-hwe`, `-r2`, `-lmin`, `-lmax`, `-snps`, `-widv`,
+`--backend`).
 It skips validation and file access for those options and logs one warning
 listing the ones given on the command line. `-gk` never emits telemetry,
 so it accepts `--no-telemetry` silently.
@@ -114,6 +115,7 @@ so it accepts `--no-telemetry` silently.
 | `-miss` | float | `0.05` | Missing rate threshold. Applies to `-gk` and `-lmm` alike. |
 | `-hwe` | float | `0.0` | HWE p-value threshold (0 = no filtering). Rejected with `-loco` and with `-bgen`. |
 | `-info` | float | `0.0` | Minimum imputation INFO (GCTA `--info` over the analysed samples; 0 = no filtering). Applies to `-gk` and `-lmm` alike. Rejected with `-bfile`. |
+| `-r2` | float | `0.9999` | Leaves out association SNPs that the covariates explain beyond this share, as in GEMMA. No effect with only an intercept; `1` turns it off. |
 | `-snps` | path | — | SNP list file for association testing |
 | `-ksnps` | path | — | SNP list file for kinship computation |
 

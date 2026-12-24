@@ -141,6 +141,25 @@ def compute_snp_filter_mask(
     return snp_mask, allele_freqs, mafs
 
 
+def covariate_r2(genotypes: np.ndarray, basis: np.ndarray) -> np.ndarray:
+    """Share of each SNP's sum of squares that the covariates explain.
+
+    GEMMA's ``-r2`` statistic, ``x'W(W'W)^-1W'x / x'x``. ``x`` is not centred,
+    so an intercept in ``W`` explains part of every SNP.
+
+    Args:
+        genotypes: Dosages (n_samples, n_snps) without missing values.
+        basis: Orthonormal basis of the covariate columns ``W``.
+
+    Returns:
+        One share per SNP, 0.0 for a SNP whose dosages are all zero.
+    """
+    projected = basis.T @ genotypes
+    explained = np.einsum("ij,ij->j", projected, projected)
+    total = np.einsum("ij,ij->j", genotypes, genotypes)
+    return np.divide(explained, total, out=np.zeros_like(total), where=total > 0)
+
+
 def compute_hwe_pvalues(
     n_aa: np.ndarray, n_ab: np.ndarray, n_bb: np.ndarray
 ) -> np.ndarray:

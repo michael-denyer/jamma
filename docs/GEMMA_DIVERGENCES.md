@@ -106,11 +106,14 @@ if Px_yy == 0.0:
 | Condition | GEMMA | JAMMA |
 |-----------|-------|-------|
 | P_xx = 0 (constant SNP) | beta=NaN, se=inf, p=NaN; REML logl NaN (`log(0) - log(0)`) | beta=NaN, se=NaN, p=NaN; REML logl NaN, `l_remle` = l_min |
+| P_xx near 0, either sign (SNP explained by the covariates) | Not tested: `-r2` leaves the SNP out | Not tested: `-r2` leaves the SNP out; see §15 |
 | Px_yy = 1e-12 | tau=1e12, se≈0 | tau=1e12, se≈0 |
 
 ### Rationale
 
 - Constant SNPs (P_xx = 0) have no genetic variance to test
+- SNPs that the covariates explain have none left after projection, only
+  rounding error, so the SNP filter has to remove them before the test
 - Consistent NaN is more useful than mixed inf/NaN
 - Only an exact zero is replaced; an absolute floor would make results
   depend on the phenotype scale, which the LMM must not
@@ -224,7 +227,8 @@ Supports arbitrary covariates (n_cvt >= 1) since v1.2.
 
 All LMM modes (Wald, LRT, Score, all-tests) work with covariates. A constant
 column is treated as the intercept; when the covariate file has no constant
-column, a column of 1s is appended, matching GEMMA's `CheckCvt`.
+column, a column of 1s is appended, matching GEMMA's `CheckCvt`. A SNP that the
+covariates explain is not tested; see §15.
 
 ---
 
@@ -641,12 +645,58 @@ rounding.
 
 ---
 
+## 15. Covariate r2 Filter (`-r2`)
+
+### GEMMA (gemma_io.cpp:1021-1029)
+
+GEMMA leaves out a SNP `x` that the covariates `W` explain, when `W` has more
+than one column:
+
+```text
+x'W (W'W)^-1 W'x / x'x > r2_level
+```
+
+`x` holds the dosages of the analysed samples, with a missing one set to the SNP
+mean. `-r2` sets the level, 0.9999 by default. The check follows the MAF,
+missingness and HWE filters, for `-lmm` and for `-gk` with `-c`.
+
+### JAMMA (genotype/snp_filter.py, lmm/genotype_source.py)
+
+JAMMA applies the same rule with the same default to association SNPs, for PLINK
+and BGEN input, on the batch, streaming and LOCO paths. `-r2` on the command
+line, `gwas(r2=)` and `LmmConfig.r2_threshold` set the level.
+
+A SNP that is a combination of the covariates has no variance left to test.
+Rounding leaves `P_xx` near zero with either sign, so without the filter such a
+SNP gets NaN, or a finite `beta` with a standard error in the millions.
+
+`x` is not centred, so the intercept explains part of every SNP, and more of it
+the more common the counted allele is. A level far below the default therefore
+leaves out common SNPs that have nothing to do with the covariates.
+
+The filter reads the SNPs that passed the other filters once more. Runs with only
+an intercept, and runs with `-r2 1`, skip it.
+
+### Divergence Impact
+
+- `-gk -c` leaves out these SNPs in GEMMA. JAMMA keeps them in the kinship
+  matrix, for `-gk` and for a kinship matrix computed during `-lmm` or `-loco`.
+- `-r2 1` turns the filter off in JAMMA. GEMMA still leaves out a SNP whose
+  ratio rounds to more than 1.
+- JAMMA rejects a level below 0. GEMMA accepts it and leaves out every SNP.
+
+`tests/test_covariate_r2.py` compares the tested SNPs and their statistics with
+GEMMA 0.98.5 at the default level and at 0.5.
+
+---
+
 ## Summary Table
 
 | Feature | GEMMA Behavior | JAMMA Behavior | Impact |
 |---------|---------------|----------------|--------|
 | safe_sqrt(-5.0) | sqrt(5.0) | NaN | Edge case only |
 | P_xx = 0 | inf/NaN mix | NaN | Degenerate SNPs |
+| Covariate r2 filter (`-r2`) | Association SNPs, and kinship SNPs under `-gk -c` | Association SNPs only | Same tested SNPs; see §15 |
 | Px_yy exact-zero guard | v0.98.5: none in the statistics; master: absolute floor `>= 0 && < 1e-8` | replace an exact 0 with 1e-8 | Division by zero; see §2 |
 | P_yy exact-zero replacement in `LogRL_f`/`LogL_f` | v0.98.5: replace an exact 0 with 1e-8; master: absolute floor `>= 0 && < 1e-8` | replace an exact 0 with 1e-8 (matches v0.98.5) | Phenotypes whose residual sum of squares falls below 1e-8; see §2 |
 | logdet(H) | Sum of log(abs(v)) | NumPy: sum of log(abs(v)); C: mantissa product with exact exponent | 2.1e-14 relative; see §3 |
@@ -677,7 +727,6 @@ represent niche use cases.
 |---------------|------|-----------|
 | BSLMM (Bayesian sparse LMM) | `-bslmm 1/2/3` | Entirely different model class (MCMC-based). Rarely used in modern GWAS — polygenic risk score methods (LDpred2, PRS-CS) have largely replaced BSLMM for prediction. Would require a separate codebase. |
 | Linear model (no random effects) | `-lm 1/2/3/4` | Trivially available via statsmodels or scipy. No kinship matrix needed — not an LMM. |
-| R² LD filtering | `-r2` | LD pruning is standard upstream QC done with PLINK (`--indep-pairwise`). Not an association testing concern. |
 | Debug/legacy flags | `-debug`, `-legacy`, `-strict`, `-issue` | Internal GEMMA development flags, not user-facing functionality. |
 | BSLMM MCMC parameters | `-w`, `-s`, `-seed`, `-rpace`, `-wpace`, `-hmin/max`, `-rmin/max`, `-pmin/max`, `-smin/max` | Only relevant if BSLMM were implemented. |
 | Pace output | `-pace` | JAMMA uses progress bars with ETA instead. |

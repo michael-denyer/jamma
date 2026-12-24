@@ -7,8 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `-r2`, `gwas(r2=)` and `LmmConfig.r2_threshold` set how much of a SNP the
+  covariates may explain before JAMMA leaves it out of the association test. The
+  default is 0.9999, as in GEMMA, and 1 turns the filter off.
+
 ### Changed
 
+- Association runs with a covariate beside the intercept leave out SNPs that the
+  covariates explain (r2 above 0.9999), so their output can have fewer rows. On
+  `mouse_hs1940`, with one SNP as the covariate, JAMMA now tests the same SNPs as
+  GEMMA 0.98.5. Runs without such a SNP keep their output, and so do runs without
+  covariates. Kinship matrices still include these SNPs.
+- The new filter reads the genotypes once more, in runs with a covariate beside
+  the intercept. The memory estimate includes that read.
 - `_lmm_accel` exports `HAS_THREADS` instead of `HAS_OPENMP`, because a macOS
   build has threads without OpenMP. The wheel smoke test fails when it is false.
 - macOS wheels use up to one thread per physical core for association and BGEN
@@ -29,6 +42,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A SNP that is a combination of the covariates no longer gets a finite `beta`
+  with a standard error in the millions, or a NaN row, at the default `-r2`.
 - The macOS wheels run association and BGEN decoding on several cores.
   Earlier wheels ran them on one thread and without vectorised sums, because the
   release runner had no `libomp`. macOS builds now start their own threads and

@@ -9,12 +9,25 @@ from pathlib import Path
 import numpy as np
 import pytest
 from bed_reader import to_bed
+from loguru import logger
 
 from tests.fixture_paths import SYNTHETIC
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
 import check_c_extension_freshness as freshness
+
+
+@pytest.fixture(autouse=True)
+def reset_log_handler():
+    """Drop the handler that a CLI test leaves on click's in-memory output.
+
+    Every later test would log to that buffer. When it is reallocated during a
+    ``tracemalloc`` run, its whole size counts as memory that the run used.
+    """
+    yield
+    logger.remove()
+    logger.add(sys.stderr)
 
 
 @pytest.fixture

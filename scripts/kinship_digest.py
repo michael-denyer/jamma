@@ -93,6 +93,7 @@ FIXTURES = {
 LOCO_FIXTURES = {"gemma_loco"}
 FILTERS = {"unfiltered": 0.0, "maf0.05": 0.05}
 CHUNK_SIZES = {"": 10_000, "-chunk64": 64}
+_GK_EIGEN_MATRICES = {"cXX", "eigenD", "eigenU"}
 
 
 def _valid_indices(n_samples: int) -> np.ndarray:
@@ -211,9 +212,15 @@ def _gk_eigen_keys(fixture: str, bfile: Path) -> dict[str, str]:
             no_telemetry=True,
         )
         compute_kinship(config, 1)
+        digests = digest_matrix_files(config.output_dir)
+        if digests.keys() != _GK_EIGEN_MATRICES:
+            raise RuntimeError(
+                f"-gk 1 -eigen on {fixture} wrote {sorted(digests)}, "
+                f"expected {sorted(_GK_EIGEN_MATRICES)}"
+            )
         return {
             f"{fixture}/gk-eigen/dropped/{matrix}": digest
-            for matrix, digest in digest_matrix_files(config.output_dir).items()
+            for matrix, digest in digests.items()
         }
 
 

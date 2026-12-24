@@ -5,10 +5,11 @@ text legacy, .npy sidecar cache" contract that kinship and eigen files share.
 """
 
 import os
+import tokenize
 import zipfile
 from collections.abc import Callable
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import numpy as np
 from loguru import logger
@@ -198,6 +199,18 @@ def write_npy_cache(array: np.ndarray, npy_path: Path, *, source_mtime_ns: int) 
         logger.warning(f"Could not write .npy cache {npy_path}: {e}")
 
 
+def _load_npy(npy_path: Path, mmap_mode: Literal["r", "c"] | None) -> Any:
+    """``np.load`` with every damaged header reported as ``ValueError``.
+
+    NumPy retokenizes a header it cannot parse, in case Python 2 wrote it, and
+    lets the tokenizer's own errors through.
+    """
+    try:
+        return np.load(npy_path, mmap_mode=mmap_mode, allow_pickle=False)
+    except (tokenize.TokenError, SyntaxError) as e:
+        raise ValueError(f"Cannot parse the header of {npy_path}: {e}") from e
+
+
 def load_npy_cache(
     npy_path: Path, *, mmap_mode: Literal["r", "c"] | None = None
 ) -> np.ndarray | None:
@@ -209,7 +222,7 @@ def load_npy_cache(
     binary-only write can leave the ``.npy`` as the sole copy.
     """
     try:
-        loaded = np.load(npy_path, mmap_mode=mmap_mode, allow_pickle=False)
+        loaded = _load_npy(npy_path, mmap_mode)
         if not isinstance(loaded, np.ndarray):
             close = getattr(loaded, "close", None)
             if callable(close):
@@ -255,7 +268,7 @@ def read_array_artifact(
         require_path_within_root(path, allowed_root, what=what)
     if path.suffix == ".npy":
         logger.info(f"Reading {what} from {path}")
-        return check(np.load(path, mmap_mode=mmap_mode, allow_pickle=False), path)
+        return check(_load_npy(path, mmap_mode), path)
 
     read_path, npy_path = _array_cache_paths(path)
     if allowed_root is not None:

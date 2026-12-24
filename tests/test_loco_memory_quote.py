@@ -181,8 +181,12 @@ def test_quote_covers_a_later_pass_whose_first_chromosome_filters_away(
         assert run.peak_bytes <= run.quote_bytes + SLACK
 
 
+@requires_c
 def test_a_budget_just_under_the_quote_refuses_a_lone_solve(monkeypatch, dataset):
-    """No DSYEVR here, so a smaller driver cannot rescue the run."""
+    """No DSYEVR here, so a smaller driver cannot rescue the run.
+
+    Without the C kernel the chunks set the quote, and a narrower one would.
+    """
     use_fake_jlinalg(monkeypatch, MeteredJlinalg())
     _, alone = _both_batch_sizes(monkeypatch, dataset, LocoConfig())
     budget_gb = memory.budget_needed_gb((alone.quote_bytes - SLACK) / 1e9)

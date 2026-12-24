@@ -40,7 +40,7 @@ def sanitizer_runtime_loaded() -> bool:
 
 skip_under_sanitizer = pytest.mark.skipif(
     sanitizer_runtime_loaded(),
-    reason="AddressSanitizer runtime loaded: the subprocess outruns its timeout",
+    reason="AddressSanitizer runtime loaded: subprocesses run slower and larger",
 )
 
 

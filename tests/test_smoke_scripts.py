@@ -89,6 +89,30 @@ def test_jlinalg_smoke_fails_when_the_package_falls_back_to_numpy():
     assert "fell back to NumPy" in proc.stderr
 
 
+_ROUTINE_RETURNS_NAN = """
+import runpy
+import sys
+
+import numpy as np
+
+import jamma.jlinalg
+
+script, backend, routine = sys.argv[1:]
+real = getattr(jamma.jlinalg, routine)
+setattr(jamma.jlinalg, routine, lambda *args: np.full_like(real(*args), np.nan))
+sys.argv = [script, backend]
+runpy.run_path(script, run_name="__main__")
+"""
+
+
+@pytest.mark.parametrize("routine", ["dgemm", "dsyrk"])
+def test_jlinalg_smoke_fails_when_a_routine_returns_nan(routine):
+    proc = _python("-c", _ROUTINE_RETURNS_NAN, JLINALG_SMOKE, blas_backend, routine)
+
+    assert proc.returncode == 1, proc.stdout
+    assert f"FAIL: {routine}" in proc.stderr
+
+
 _EIGH_RAISES = """
 import runpy
 import sys

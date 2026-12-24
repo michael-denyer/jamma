@@ -91,7 +91,7 @@ rng = np.random.default_rng(42)
 def check_close(name, got, expected, atol=1e-10):
     """Check max absolute error and exit on failure."""
     max_err = np.max(np.abs(got - expected))
-    if max_err > atol:
+    if not max_err <= atol:
         print(
             f"FAIL: {name} numerical mismatch: max_err={max_err:.2e}",
             file=sys.stderr,

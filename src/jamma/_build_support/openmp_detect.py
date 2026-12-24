@@ -124,7 +124,12 @@ def detect_openmp_flags(
         compatibility (see ``_detect_linux_openmp_flags``).
     """
     if system == "Darwin":
-        report.detail("macOS: the C extension threads with Grand Central Dispatch.")
+        if not _supports_blocks(cc_cmd):
+            report.warn(
+                f"{cc_cmd} does not support blocks, which Grand Central Dispatch "
+                "needs. The C extension will be single-threaded. Build with Apple "
+                "clang to get threads."
+            )
         return ([], [], cc_cmd)
     if openmp_disabled_by_env():
         report.detail(
@@ -133,6 +138,17 @@ def detect_openmp_flags(
         )
         return ([], [], cc_cmd)
     return _detect_linux_openmp_flags(cc_cmd, report)
+
+
+def _supports_blocks(cc_cmd: str) -> bool:
+    """Whether the compiler has the C blocks extension. GNU GCC does not."""
+    probe = subprocess.run(
+        [cc_cmd, "-dM", "-E", "-x", "c", "/dev/null"],
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    return "__BLOCKS__" in probe.stdout
 
 
 def _detect_linux_openmp_flags(

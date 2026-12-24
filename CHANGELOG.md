@@ -12,10 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `_lmm_accel` exports `HAS_THREADS` instead of `HAS_OPENMP`, because a macOS
   build has threads without OpenMP. The wheel smoke test fails when it is false.
 - macOS builds ignore Homebrew's `libomp` and `JAMMA_NO_OPENMP`.
+- Likelihood-ratio p-values from a macOS wheel can differ from earlier wheels in
+  the last printed digit, because vectorised sums add in a different order. They
+  now match a build with OpenMP.
 
 ### Fixed
 
-- The macOS wheels run association and BGEN decoding on every physical core.
+- The macOS wheels run association and BGEN decoding on several cores.
   Earlier wheels ran them on one thread and without vectorised sums, because the
   release runner had no `libomp`. macOS builds now use Grand Central Dispatch,
   which is part of the system.

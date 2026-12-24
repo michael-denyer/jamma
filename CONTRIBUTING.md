@@ -5,7 +5,7 @@
 - CPython 3.11–3.14. CI tests all four versions on Linux, and release wheels cover all four.
 - [uv](https://docs.astral.sh/uv/) (package manager)
 - [prek](https://prek.j178.dev) (pre-commit hooks; v0.3.8+)
-- A C compiler: Apple clang on macOS, or gcc or clang with OpenMP support on Linux
+- A C compiler: Apple clang on macOS; gcc or clang with OpenMP support on Linux
 - A local [GEMMA 0.98.5](https://github.com/genetics-statistics/GEMMA) binary (optional, only needed for GEMMA-parity tests that compare against fresh GEMMA output)
 
 ## Development Setup

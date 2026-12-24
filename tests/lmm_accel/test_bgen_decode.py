@@ -7,6 +7,7 @@ outputs start zeroed and the recorder digests them after the call.
 
 from __future__ import annotations
 
+import os
 import struct
 import sys
 import zlib
@@ -80,6 +81,30 @@ def test_decode_matches_oracle_at_every_bit_depth(zlib_input: bool, n_threads: i
         np.testing.assert_array_equal(q12[:, j], e_q12, strict=True)
         np.testing.assert_array_equal(missing[:, j], e_missing, strict=True)
         assert bit_depth[j] == e_bits
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="only GCD must survive a fork")
+@pytest.mark.filterwarnings("ignore:.*fork.*:DeprecationWarning")
+def test_decode_runs_in_a_child_forked_after_a_threaded_decode():
+    """Grand Central Dispatch crashes in a forked child, so the child avoids it."""
+    from jamma.lmm import accel
+
+    decode = accel.require().decode_bgen_probabilities_c
+    raw = [_variant(np.random.default_rng(7), 8) for _ in range(64)]
+    parent, child = _outputs(len(raw)), _outputs(len(raw))
+    assert decode(raw, None, N, *parent, 4) is None
+
+    pid = os.fork()
+    if pid == 0:
+        status = 1
+        try:
+            failure = decode(raw, None, N, *child, 4)
+            same = np.array_equal(parent[0], child[0], equal_nan=True)
+            status = 0 if failure is None and same else 1
+        finally:
+            os._exit(status)
+
+    assert os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]) == 0
 
 
 @pytest.mark.parametrize("zlib_input", [False, True])

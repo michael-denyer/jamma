@@ -314,7 +314,7 @@ flowchart TD
         NP["Batch Runner<br/>(genotypes in RAM)"]
         NPS["Streaming Runner<br/>(two-pass disk I/O)"]
         CEXT{"C extension?"}
-        C["C Extension<br/>OpenMP + SIMD"]
+        C["C Extension<br/>threads + SIMD"]
         PY["NumPy<br/>fallback"]
         MEM -->|fits| NP
         MEM -->|large| NPS

@@ -17,6 +17,28 @@
 
 #include <dispatch/dispatch.h>
 #include <stdatomic.h>
+#include <unistd.h>
+
+/** The process that loaded the extension. */
+static pid_t lmm_loading_process;
+
+__attribute__((constructor)) static void lmm_record_process(void)
+{
+    lmm_loading_process = getpid();
+}
+
+/**
+ * Calls body(0) to body(n_workers - 1) on that many threads, or only body(0) in
+ * a forked child, where Grand Central Dispatch crashes. One worker is enough,
+ * because the workers share one queue of iterations.
+ */
+static inline void lmm_run_workers(int n_workers, void (^body)(size_t))
+{
+    if (getpid() == lmm_loading_process)
+        dispatch_apply((size_t)n_workers, DISPATCH_APPLY_AUTO, body);
+    else
+        body(0);
+}
 
 #define LMM_THREAD_RUNTIME 1
 #define PARALLEL_THREAD ((int)lmm_worker)
@@ -24,7 +46,7 @@
     {                                                                                  \
         const long long lmm_end = (n);                                                 \
         __block atomic_llong lmm_next = 0;                                             \
-        dispatch_apply((size_t)(n_threads), DISPATCH_APPLY_AUTO, ^(size_t lmm_worker) { \
+        lmm_run_workers((n_threads), ^(size_t lmm_worker) {                            \
             (void)lmm_worker;                                                          \
             for (;;) {                                                                 \
                 const long long lmm_i =                                                \

@@ -439,7 +439,7 @@ class GenotypeDataset:
             bgen: The ``.bgen`` file.
             sample: Its ``.sample`` file.
             bgi: Its bgenix ``.bgi`` index.
-            decode_threads: OpenMP threads for decoding, or None for every
+            decode_threads: Threads for decoding, or None for every
                 physical core.
 
         Returns:

@@ -112,12 +112,11 @@ def test_link_flags_darwin():
 
 
 def test_macos_vectorises_simd_loops_without_openmp():
-    """Without -fopenmp clang drops ``#pragma omp simd``, which halves the kernel."""
-    flags = "-fopenmp-simd"
+    """Without -fopenmp clang ignores ``#pragma omp simd`` unless told otherwise."""
     mac = resolve_flags(LMM_ACCEL_SPEC, dev_mode=False, system="Darwin", env={})
     linux = resolve_flags(LMM_ACCEL_SPEC, dev_mode=False, system="Linux", env={})
-    assert flags in mac.base_extra
-    assert flags not in linux.base_extra
+    assert "-fopenmp-simd" in mac.base_extra
+    assert "-fopenmp-simd" not in linux.base_extra
 
 
 def _flags(*, base_extra: tuple[str, ...] = ()) -> ResolvedFlags:

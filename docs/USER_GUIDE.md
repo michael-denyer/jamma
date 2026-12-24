@@ -106,7 +106,7 @@ flowchart TD
             BATCH["Batch Runner<br/>(genotypes in RAM)"]
             STREAM["Streaming Runner<br/>(two-pass disk I/O)"]
             CEXT{"C extension<br/>available?"}
-            OMP["OpenMP + SIMD<br/>accelerated"]
+            OMP["Threads + SIMD<br/>accelerated"]
             PYFALL["Pure Python<br/>fallback"]
         end
     end
@@ -849,13 +849,14 @@ typical Databricks / HPC environment for large-scale GWAS:
 - **ARM / Apple Silicon**: Runs correctly via Accelerate BLAS. Thread control
   (`blas_threads()`) is not available on Accelerate — Apple provides no public
   API and `VECLIB_MAXIMUM_THREADS` is only read at library load time.
-  `JAMMA_BLAS_THREADS` has no effect on Accelerate. The C extension uses every
-  physical core through Grand Central Dispatch and needs no `libomp`, whether it
-  comes from a wheel or a source build.
+  `JAMMA_BLAS_THREADS` has no effect on Accelerate. The C extension runs on
+  several cores through Grand Central Dispatch and needs no `libomp`, whether it
+  comes from a wheel or a source build. In a forked child process it runs on one
+  thread, so start workers with `spawn`, the default on macOS.
 
 ### General Tips
 
-1. **Use the C extension** for best performance — it is auto-compiled on first use and processes SNPs on every physical core
+1. **Use the C extension** for best performance — it is auto-compiled on first use and processes SNPs on several cores
 2. **Streaming mode** (`numpy-streaming`) works on all platforms and supports arbitrarily large datasets with full pipeline support (LOCO, multi-phenotype)
 3. **Batch processing**: JAMMA automatically batches kinship computation
 4. **Memory**: For very large datasets, the streaming backend (`numpy-streaming`) is auto-selected when batch mode won't fit in memory

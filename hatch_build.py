@@ -4,8 +4,8 @@ Writes ``src/jamma/_build_meta.py`` at build time so the release date is
 available at runtime via ``jamma.__release_date__`` without manual upkeep.
 
 Builds optional native extensions when their compilers are available:
-  - ``src/jamma/lmm/_lmm_accel*.c``: per-SNP LMM pipelines (with OpenMP)
-  - ``src/jamma/jlinalg/src/*.c``: jlinalg BLAS compute layer (with OpenMP)
+  - ``src/jamma/lmm/_lmm_accel*.c``: per-SNP LMM pipelines (with threads)
+  - ``src/jamma/jlinalg/src/*.c``: jlinalg BLAS compute layer
   - ``src/jamma/io/_matrix_text.cpp``: C++17 fixed-precision text formatting
 
 Failed targets fall back to Python independently; successful targets still

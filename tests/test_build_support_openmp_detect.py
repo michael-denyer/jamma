@@ -36,16 +36,27 @@ from tests.support import requires_c
 pytestmark = pytest.mark.tier0
 
 
-def test_macos_build_never_looks_for_an_openmp_runtime(monkeypatch):
-    """A Homebrew libomp must not reach the link line: PyTorch ships another copy."""
+@pytest.mark.parametrize(
+    ("macros", "warned"), [("#define __BLOCKS__ 1\n", False), ("", True)]
+)
+def test_macos_build_uses_no_openmp_and_warns_without_blocks(
+    monkeypatch, macros, warned
+):
+    """A Homebrew libomp must not reach the link line: PyTorch ships another copy.
 
-    def _no_subprocess(*args, **_kwargs):
-        raise AssertionError(f"the macOS build must not probe the host: {args}")
+    GNU GCC has no blocks, so its build is single-threaded and has to say so.
+    """
 
-    monkeypatch.setattr(subprocess, "run", _no_subprocess)
-    report = BuildReport(detail=lambda _m: None, warn=lambda _m: None)
+    def _only_the_compiler(cmd, **_kwargs):
+        assert cmd[0] == "some-cc", f"the macOS build ran {cmd}"
+        return subprocess.CompletedProcess(cmd, 0, stdout=macros, stderr="")
 
-    assert detect_openmp_flags("clang", "Darwin", report) == ([], [], "clang")
+    monkeypatch.setattr(subprocess, "run", _only_the_compiler)
+    warnings: list[str] = []
+    report = BuildReport(detail=lambda _: None, warn=warnings.append)
+
+    assert detect_openmp_flags("some-cc", "Darwin", report) == ([], [], "some-cc")
+    assert ["single-threaded" in w for w in warnings] == [True] * warned
 
 
 @requires_c

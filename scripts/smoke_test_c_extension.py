@@ -64,9 +64,12 @@ ws = create_workspace_c(
     lmm_mode=1,
 )
 result = compute_lmm_chunk_c(ws, utg_t, n_threads)
-serial = compute_lmm_chunk_c(ws, utg_t, 1)
+
+many_snps = rng.standard_normal((2000, n))
+serial = compute_lmm_chunk_c(ws, many_snps, 1)
+threaded = compute_lmm_chunk_c(ws, many_snps, n_threads)
 for key, values in serial.items():
-    if not np.array_equal(result[key], values, equal_nan=True):
+    if not np.array_equal(threaded[key], values, equal_nan=True):
         print(f"FAIL: {key} differs between 1 and {n_threads} threads")
         sys.exit(1)
 

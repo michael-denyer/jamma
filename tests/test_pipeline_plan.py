@@ -217,9 +217,15 @@ def test_pipeline_and_direct_api_plan_one_loco_run(
     monkeypatch.setattr(loco, "run_loco", record)
     snps = tmp_path / "snps.txt"
     snps.write_text("rs0202\nrs0350\n")
+    covariates = np.column_stack([np.ones(100), np.arange(100.0) % 7])
+    covariates[3, 1] = np.nan
+    covariate_file = tmp_path / "covariates.txt"
+    np.savetxt(covariate_file, covariates, fmt="%g")
+    covariate_file.write_text(covariate_file.read_text().replace("nan", "NA"))
     PipelineRunner(
         PipelineConfig(
             bfile=LOCO.bfile,
+            covariate_file=covariate_file,
             loco=True,
             output_dir=tmp_path,
             snps_file=snps,
@@ -232,6 +238,7 @@ def test_pipeline_and_direct_api_plan_one_loco_run(
     run_lmm_loco(
         GenotypeDataset.open_plink(LOCO.bfile),
         read_fam_phenotypes(LOCO.fam),
+        covariates,
         config=LmmConfig(mem_budget=0.002),
         loco=LocoConfig(
             snps_indices=np.array([202, 350]),
@@ -244,3 +251,10 @@ def test_pipeline_and_direct_api_plan_one_loco_run(
     from_pipeline, from_api = planned
     assert from_pipeline.execution == from_api.execution
     assert from_pipeline.execution.conservative_chunks.chunk_size < 500
+    for field in ("phenotypes", "covariates", "valid_mask"):
+        np.testing.assert_array_equal(
+            getattr(from_pipeline.samples, field), getattr(from_api.samples, field)
+        )
+    np.testing.assert_array_equal(
+        from_pipeline.samples.covariates, np.delete(covariates, 3, axis=0)
+    )

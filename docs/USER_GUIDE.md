@@ -858,7 +858,8 @@ typical Databricks / HPC environment for large-scale GWAS:
 - **ARM / Apple Silicon**: Runs correctly via Accelerate BLAS. Thread control
   (`blas_threads()`) is not available on Accelerate — Apple provides no public
   API and `VECLIB_MAXIMUM_THREADS` is only read at library load time.
-  `JAMMA_BLAS_THREADS` has no effect on Accelerate. The C extension runs on
+  `JAMMA_BLAS_THREADS` has no effect on Accelerate, only on the threads that
+  prepare a kinship matrix. The C extension runs on
   several cores and needs no `libomp`, whether it comes from a wheel or from a
   source build with Apple clang. A source build with GNU GCC runs on one core.
   Start worker processes with `spawn`, the default on macOS. In a forked child,
@@ -939,7 +940,7 @@ Kinship-only mode (`-gk`) does not emit telemetry regardless of these settings.
 | Variable | Default | Description |
 | -------- | ------- | ----------- |
 | `JAMMA_BACKEND` | auto-detect | Force backend: `auto`, `numpy`, or `numpy-streaming`. Auto-detect prefers C+NumPy, then NumPy fallback. |
-| `JAMMA_BLAS_THREADS` | `physical_cores` | Thread count for NumPy BLAS operations (eigendecomp, matmul). Controls MKL/OpenBLAS via `threadpoolctl`, not OpenMP. **Linux only** — has no effect on macOS Accelerate. |
+| `JAMMA_BLAS_THREADS` | `physical_cores` | Thread count for NumPy BLAS operations (eigendecomp, matmul), through `threadpoolctl` for MKL and OpenBLAS, not OpenMP. Accelerate on macOS ignores it. On every platform it also sets how many threads fill, mirror, form and centre a kinship matrix. |
 | `VECLIB_MAXIMUM_THREADS` | *(unset)* | Apple's Accelerate thread cap. Has no effect on the eigensolver: on Accelerate, DSYEVD runs on one core at n=5000 with `VECLIB_MAXIMUM_THREADS=18` exported before Python starts, and `JAMMA_BLAS_THREADS` cannot change that either. The `Eigendecomp:` and `Association threads:` log lines mark its BLAS limit `uncontrolled`. |
 | `JAMMA_LOCO_WORKERS` | `1` | How many chromosomes `-loco` eigendecomposes at once. One worker solves in the kinship stream's own buffer, or in a copy when the run saves the kinship and drops samples. With two or more, each worker holds its own copy of one K_loco (`n^2 x 8` bytes over the analysed samples) plus the eigen driver's workspace, on top of the kinship stream's retained set. A memory gate clamps the count to what fits, also capped by the chromosome count and the physical cores, and logs the result as `LOCO workers: 4 (requested 6; 19 chromosomes; 18 cores; memory allows 4)`. Solves overlap association under one BLAS scope that the consumer thread owns, so the phases never race over the process-wide limit. Results agree with sequential execution to floating-point rounding. |
 | `JAMMA_NO_TELEMETRY` | *(unset)* | Set to any non-empty value (not `0`) to disable benchmark telemetry. See [Telemetry](#telemetry). |
@@ -952,9 +953,9 @@ export JAMMA_LOCO_WORKERS=2
 jamma -lmm 1 -bfile data/my_study -loco -o output
 ```
 
-**Note:** `JAMMA_BLAS_THREADS` scopes thread control to BLAS libraries (MKL, OpenBLAS)
-and does not affect OpenMP (`libgomp`/`libomp`). It has no
-effect on macOS Accelerate (which provides no thread-count API). If you have C
+**Note:** `JAMMA_BLAS_THREADS` controls BLAS libraries (MKL, OpenBLAS) and the
+threads that prepare a kinship matrix. It does not affect OpenMP
+(`libgomp`/`libomp`) or macOS Accelerate, which provides no thread-count API. If you have C
 extensions compiled with `-fopenmp`, use `OMP_NUM_THREADS` separately. The
 `Pipeline:` banner identifies the selected backend. Counts are logged after
 planning: for example, `Association threads: rotation=6 | C-ext=12` for a

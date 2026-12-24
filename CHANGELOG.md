@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- JAMMA fills, mirrors, forms and centres kinship matrices on several threads
+  instead of one, with bit-identical results. `JAMMA_BLAS_THREADS` sets the thread
+  count for these steps on every platform, including macOS.
 - Association with a covariate beside the intercept runs faster on several
   threads, with bit-identical results. Threads used to write to the same cache
   line for every sample, which slowed runs by an amount that changed from one run

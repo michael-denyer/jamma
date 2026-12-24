@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 
 from jamma import jlinalg
+from jamma.core.thread_pool import map_blocks, row_blocks
 
 
 def new_accumulator(n_samples: int) -> np.ndarray:
@@ -15,9 +16,11 @@ def new_accumulator(n_samples: int) -> np.ndarray:
     follows gets a 4 KB page where a first write would have got a 2 MB one.
     ``np.zeros`` hands back never-written memory, so an accumulator from it
     ends up on 4 KB pages for the whole run. Writing the zeros here costs one
-    pass over the matrix and leaves the values unchanged.
+    threaded pass over the matrix and leaves the values unchanged.
     """
-    return np.full((n_samples, n_samples), 0.0)
+    K = np.empty((n_samples, n_samples))
+    map_blocks(lambda rows: K[rows].fill(0.0), row_blocks(n_samples))
+    return K
 
 
 def accumulate_kinship(K: np.ndarray, X_centered: np.ndarray) -> None:

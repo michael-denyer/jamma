@@ -1,12 +1,16 @@
 """Thread-pool scopes that finish borrowed work before propagating interrupts."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
 from threading import Condition
 from typing import Any, ParamSpec, TypeVar
 
+from jamma.core.threading import get_blas_thread_count
+
 _P = ParamSpec("_P")
 _T = TypeVar("_T")
+
+_ROW_BLOCK_VALUES = 1 << 20
 
 
 class JoiningThreadPoolExecutor(ThreadPoolExecutor):
@@ -97,3 +101,29 @@ class JoiningThreadPoolExecutor(ThreadPoolExecutor):
                 interruption = exc
         if interruption is not None:
             raise interruption
+
+
+def split_evenly(n: int, size: int) -> list[slice]:
+    """Cut ``range(n)`` into slices of at least ``size``, or one if it is shorter."""
+    parts = max(1, n // size)
+    return [slice(n * i // parts, n * (i + 1) // parts) for i in range(parts)]
+
+
+def row_blocks(n: int) -> list[slice]:
+    """Cut the rows of an n-by-n float64 matrix into blocks of about 8 MB."""
+    return split_evenly(n, max(1, _ROW_BLOCK_VALUES // max(1, n)))
+
+
+def map_blocks(work: Callable[[slice], _T], blocks: Sequence[slice]) -> list[_T]:
+    """Call ``work`` on each block over the BLAS thread count, results in order.
+
+    ``work`` has to spend its time in NumPy calls that release the GIL, and no
+    two blocks may write the same values. A single block runs on the caller's
+    thread. An error or Ctrl-C drops the blocks that have not started, and
+    propagates once the running ones have stopped using the arrays.
+    """
+    workers = min(get_blas_thread_count(), len(blocks))
+    if workers <= 1:
+        return [work(block) for block in blocks]
+    with JoiningThreadPoolExecutor(workers) as pool:
+        return list(pool.map(work, blocks))

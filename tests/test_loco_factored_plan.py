@@ -28,9 +28,11 @@ from jamma.lmm.loco_eigen import (
     factored_rotation_pays,
     loco_retained_set_for,
     plan_loco_eigen_driver,
+    plan_loco_solves,
 )
 from jamma.lmm.loco_workers import plan_loco_workers
 from tests.fakes.jlinalg import FakeJlinalg, use_fake_jlinalg
+from tests.support import requires_c
 
 pytestmark = pytest.mark.tier0
 
@@ -224,6 +226,35 @@ class TestLocoPlan:
         plan = plan_loco_eigen_driver(execution, available_gb, allow_factored=True)
         assert plan == plan_loco_eigen_driver(execution, available_gb)
         assert not plan.factored
+
+    @requires_c
+    def test_more_free_ram_never_turns_an_admitted_run_into_a_refused_one(
+        self, monkeypatch
+    ):
+        """The stream's gate takes the margin on the whole peak, so the plan must.
+
+        A margin on the solve alone picked DSYEVD in a band of free RAM where
+        the gate refused it and would have admitted DSYEVR.
+        """
+        use_fake_jlinalg(monkeypatch, FakeJlinalg(blas_has_dsyevr=1))
+        execution = _loco_execution(monkeypatch, 46_000)
+        retained = loco_retained_set_for(execution)
+        drivers, admitted = [], []
+        for free_gb in np.linspace(3, 6, 400) * retained.matrix_gb:
+            plan, workers = plan_loco_solves(
+                execution, free_gb, requested=1, n_chr=22, cores=8
+            )
+            drivers.append(plan.driver)
+            admitted.append(
+                memory.admits(
+                    retained.while_consuming_gb + workers.consumer_gb,
+                    available_gb=free_gb,
+                )
+            )
+
+        assert drivers[admitted.index(True)] is EigenDriver.DSYEVR
+        assert drivers[-1] is EigenDriver.DSYEVD_INPLACE
+        assert admitted == sorted(admitted)
 
     def test_just_above_the_inplace_threshold_the_plan_is_the_unasked_one(
         self, monkeypatch

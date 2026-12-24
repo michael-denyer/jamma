@@ -7,7 +7,7 @@ import numpy as np
 import numpy.typing as npt
 
 ABI_VERSION: int
-HAS_OPENMP: int
+HAS_THREADS: int
 
 def workspace_sizes_c(
     n_samples: int, n_cvt: int, n_grid: int, lmm_mode: int, n_threads: int

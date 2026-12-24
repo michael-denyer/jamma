@@ -147,23 +147,23 @@ def get_loco_worker_count() -> int:
 
 def get_c_extension_thread_count(
     c_accel_available: bool,
-    c_has_openmp: bool,
+    c_has_threads: bool,
 ) -> int:
     """Return the thread count for `_lmm_accel` compute kernels.
 
     The LMM C extension only runs in parallel when it was compiled with
-    OpenMP support. When the extension is missing or single-threaded, callers
-    must pass ``1`` so logs and pipeline heuristics do not pretend a serial
-    kernel is running with many worker threads.
+    OpenMP or, on macOS, Grand Central Dispatch. When the extension is missing
+    or single-threaded, callers must pass ``1`` so logs and pipeline heuristics
+    do not pretend a serial kernel is running with many worker threads.
 
     Args:
         c_accel_available: Whether `_lmm_accel` imported successfully.
-        c_has_openmp: Whether `_lmm_accel` was compiled with OpenMP.
+        c_has_threads: Whether `_lmm_accel` was compiled with a threading runtime.
 
     Returns:
         Thread count to pass to `_lmm_accel`.
     """
-    if not c_accel_available or not c_has_openmp:
+    if not c_accel_available or not c_has_threads:
         return 1
 
     return get_physical_core_count()

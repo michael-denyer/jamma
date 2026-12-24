@@ -4,6 +4,7 @@ Verifies:
 1. The compiled C extension imports successfully (ABI match)
 2. The fused Wald kernel produces finite outputs on synthetic data
 3. Degenerate SNPs (P_XX <= 0) produce NaN beta/se/pwald via is_valid flag
+4. The extension was built with threads, and two threads give one thread's output
 
 Drives create_workspace_c and compute_lmm_chunk_c, which is what
 DispatchPath.FUSED resolves to for n_cvt=1. It used to drive
@@ -17,7 +18,7 @@ import numpy as np
 
 try:
     from jamma.lmm._lmm_accel import (
-        HAS_OPENMP,
+        HAS_THREADS,
         compute_lmm_chunk_c,
         create_workspace_c,
     )
@@ -25,12 +26,15 @@ except ImportError as exc:
     print(f"FAIL: C extension import failed (ABI mismatch?): {exc}", file=sys.stderr)
     sys.exit(1)
 
-print(f"C extension OK, OpenMP={bool(HAS_OPENMP)}")
+print(f"C extension OK, threads={bool(HAS_THREADS)}")
+if not HAS_THREADS:
+    print("FAIL: _lmm_accel was built without threads", file=sys.stderr)
+    sys.exit(1)
 
 rng = np.random.default_rng(42)
 n = 50
 n_snps = 4
-n_threads = 1
+n_threads = 2
 
 eigenvalues = np.sort(rng.uniform(0.1, 2.0, n))
 
@@ -60,6 +64,11 @@ ws = create_workspace_c(
     lmm_mode=1,
 )
 result = compute_lmm_chunk_c(ws, utg_t, n_threads)
+serial = compute_lmm_chunk_c(ws, utg_t, 1)
+for key, values in serial.items():
+    if not np.array_equal(result[key], values, equal_nan=True):
+        print(f"FAIL: {key} differs between 1 and {n_threads} threads")
+        sys.exit(1)
 
 if not np.isfinite(result["lambdas"][:3]).all():
     print(f"FAIL: Non-finite lambdas for normal SNPs: {result['lambdas'][:3]}")

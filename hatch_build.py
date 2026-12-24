@@ -157,13 +157,14 @@ class CustomBuildHook(BuildHookInterface):
         # ships and the user sees 1/N the expected parallel speed with no
         # diagnostic. ``used_openmp`` reflects the compile phase; the link phase
         # is reported separately.
-        if spec.uses_openmp and not result.used_openmp:
+        expects_openmp = spec.uses_openmp and toolchain.system != "Darwin"
+        if expects_openmp and not result.used_openmp:
             print(
                 f"WARNING: {spec.output_stem} was built WITHOUT OpenMP. "
                 "The C compute path will run single-threaded.",
                 file=sys.stderr,
             )
-        elif spec.uses_openmp and not result.used_openmp_link:
+        elif expects_openmp and not result.used_openmp_link:
             print(
                 f"WARNING: {spec.output_stem} compiled with OpenMP but linked "
                 "WITHOUT the OpenMP runtime. Threads will not spawn at runtime.",

@@ -379,7 +379,7 @@ def test_streaming_chunk_converges_on_user_budget_below_ram(monkeypatch) -> None
 @requires_c
 def test_workspace_thread_capacity_is_explicit(monkeypatch) -> None:
     monkeypatch.setattr(association_plan.accel, "available", lambda: True)
-    monkeypatch.setattr(association_plan.accel, "HAS_OPENMP", True)
+    monkeypatch.setattr(association_plan.accel, "HAS_THREADS", True)
     monkeypatch.setattr(association_plan.memory, "available_ram_gb", lambda: 64.0)
     monkeypatch.setattr(association_plan, "is_blas_controllable", lambda: True)
     monkeypatch.setattr(

@@ -111,6 +111,15 @@ def test_link_flags_darwin():
     assert LINK_FLAGS_BY_PLATFORM["Darwin"] == ("-undefined", "dynamic_lookup")
 
 
+def test_macos_vectorises_simd_loops_without_openmp():
+    """Without -fopenmp clang drops ``#pragma omp simd``, which halves the kernel."""
+    flags = "-fopenmp-simd"
+    mac = resolve_flags(LMM_ACCEL_SPEC, dev_mode=False, system="Darwin", env={})
+    linux = resolve_flags(LMM_ACCEL_SPEC, dev_mode=False, system="Linux", env={})
+    assert flags in mac.base_extra
+    assert flags not in linux.base_extra
+
+
 def _flags(*, base_extra: tuple[str, ...] = ()) -> ResolvedFlags:
     return ResolvedFlags(
         base_extra=base_extra, lapack_extra=(), platform_link=(), link_libs=("-lm",)

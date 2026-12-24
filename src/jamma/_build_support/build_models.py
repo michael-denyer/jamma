@@ -59,6 +59,8 @@ LINK_FLAGS_BY_PLATFORM: dict[str, tuple[str, ...]] = {
     "Darwin": ("-undefined", "dynamic_lookup"),
 }
 
+SIMD_FLAGS_BY_PLATFORM: dict[str, tuple[str, ...]] = {"Darwin": ("-fopenmp-simd",)}
+
 # Libraries every extension links, placed after the OpenMP runtime.
 LINK_LIBS: tuple[str, ...] = ("-lm",)
 
@@ -119,7 +121,7 @@ LMM_ACCEL_SPEC = BuildSpec(
     sys_module_key="jamma.lmm._lmm_accel",
     fallback_label="LMM",
     required_attrs=(
-        "HAS_OPENMP",
+        "HAS_THREADS",
         "create_workspace_c",
         "compute_lmm_chunk_c",
         "workspace_sizes_c",
@@ -265,6 +267,10 @@ def resolve_flags(
     ``dev_extra_cflags`` (``-march=native`` for the accelerator), then the
     sentinel macro when ``JAMMA_SENTINEL_UB`` is set.
 
+    macOS builds have no ``-fopenmp``, and without it clang ignores
+    ``#pragma omp simd``. ``SIMD_FLAGS_BY_PLATFORM`` turns those loops back into
+    vector code and links no runtime.
+
     ``JAMMA_SANITIZE`` (comma-separated ``-fsanitize`` values such as
     ``"address,undefined"``) instruments every source, LAPACK included, and
     the link. Its trailing ``-O1`` wins over BASE_CFLAGS' ``-O3`` and
@@ -278,6 +284,8 @@ def resolve_flags(
         base_extra = env.get(
             "CXXFLAGS" if spec.language == "c++" else "CFLAGS", ""
         ).split()
+    if spec.uses_openmp:
+        base_extra = [*SIMD_FLAGS_BY_PLATFORM.get(system, ()), *base_extra]
     san_cflags: tuple[str, ...] = ()
     san_link: tuple[str, ...] = ()
     if _env_on(env, "JAMMA_SANITIZE"):

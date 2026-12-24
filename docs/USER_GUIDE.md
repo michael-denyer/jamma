@@ -841,7 +841,7 @@ typical Databricks / HPC environment for large-scale GWAS:
 
 - **BLAS/LAPACK**: Tuned for Intel MKL (shipped via `numpy-mkl` wheels).
   OpenBLAS works but is slower and segfaults above ~50k samples.
-- **C extension**: The OpenMP-parallelized `_lmm_accel` extension provides an
+- **C extension**: The multi-threaded `_lmm_accel` extension provides an
   8-16x speedup over pure NumPy for the LMM compute phase on mouse_hs1940. The
   margin is largest on `-lmm 4`, where the C kernel evaluates the
   log-determinant as a mantissa product, and it grows with covariate count
@@ -850,13 +850,12 @@ typical Databricks / HPC environment for large-scale GWAS:
   (`blas_threads()`) is not available on Accelerate — Apple provides no public
   API and `VECLIB_MAXIMUM_THREADS` is only read at library load time.
   `JAMMA_BLAS_THREADS` has no effect on Accelerate. The C extension uses every
-  physical core when it is built with OpenMP. The macOS wheels on PyPI are built
-  without it, so their C extension runs on one thread. A build from source after
-  `brew install libomp` has it.
+  physical core through Grand Central Dispatch and needs no `libomp`, whether it
+  comes from a wheel or a source build.
 
 ### General Tips
 
-1. **Use the C extension** for best performance — it is auto-compiled on first use and provides OpenMP-parallelized SNP processing
+1. **Use the C extension** for best performance — it is auto-compiled on first use and processes SNPs on every physical core
 2. **Streaming mode** (`numpy-streaming`) works on all platforms and supports arbitrarily large datasets with full pipeline support (LOCO, multi-phenotype)
 3. **Batch processing**: JAMMA automatically batches kinship computation
 4. **Memory**: For very large datasets, the streaming backend (`numpy-streaming`) is auto-selected when batch mode won't fit in memory

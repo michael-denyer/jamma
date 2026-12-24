@@ -145,12 +145,12 @@ jobs:
           from jamma.lmm import accel
 
           assert accel.available(), "instrumented LMM accelerator must load"
-          assert accel.HAS_OPENMP, "instrumented LMM accelerator must use OpenMP"
+          assert accel.HAS_THREADS, "instrumented LMM accelerator must use threads"
           assert jlinalg.HAS_C_EXTENSION, "instrumented jlinalg extension must load"
           assert jlinalg.HAS_OPENMP, "instrumented jlinalg extension must use OpenMP"
           print(
               "native sanitizer probe:",
-              f"lmm_openmp={accel.HAS_OPENMP}",
+              f"lmm_threads={accel.HAS_THREADS}",
               f"jlinalg_openmp={jlinalg.HAS_OPENMP}",
               f"jlinalg_backend={jlinalg.blas_backend}",
           )

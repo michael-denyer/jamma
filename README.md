@@ -268,7 +268,7 @@ run-to-run ranges and the large-scale (125k) results.
 The pipeline loads PLINK or BGEN data, computes or reads kinship, decomposes the kinship
 matrix, and tests SNPs in batches. The `jlinalg` layer dispatches linear algebra
 to vendor ILP64 BLAS/LAPACK, with a NumPy fallback. The association C extension
-provides OpenMP-parallel kernels. Batch and streaming execution both run with or
+provides multi-threaded kernels. Batch and streaming execution both run with or
 without that extension; BGEN input needs it, since the decoder is C.
 
 <details>

@@ -85,7 +85,12 @@ def test_sanitizer_follows_dev_flags_and_sentinel():
         system="Darwin",
         env={"JAMMA_SENTINEL_UB": "1", "JAMMA_SANITIZE": "address,undefined"},
     )
-    assert flags.base_extra == ("-march=native", "-DJAMMA_SENTINEL_UB", *_SAN_CFLAGS)
+    assert flags.base_extra == (
+        "-fopenmp-simd",
+        "-march=native",
+        "-DJAMMA_SENTINEL_UB",
+        *_SAN_CFLAGS,
+    )
     assert flags.platform_link == ("-undefined", "dynamic_lookup")
 
 

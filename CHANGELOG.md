@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `_lmm_accel` exports `HAS_THREADS` instead of `HAS_OPENMP`, because a macOS
+  build has threads without OpenMP. The wheel smoke test fails when it is false.
+- macOS builds ignore Homebrew's `libomp` and `JAMMA_NO_OPENMP`.
+
+### Fixed
+
+- The macOS wheels run association and BGEN decoding on every physical core.
+  Earlier wheels ran them on one thread and without vectorised sums, because the
+  release runner had no `libomp`. macOS builds now use Grand Central Dispatch,
+  which is part of the system.
+- A macOS build from source no longer crashes or hangs in a process that also
+  uses PyTorch. It linked Homebrew's `libomp`, and PyTorch loads its own copy.
+
 ## [8.4.0] - 2026-12-24
 
 ### Added

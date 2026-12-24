@@ -467,7 +467,7 @@ class BgenReader:
         sample: The ``.sample`` file, hashed into the fingerprint.
         header: Its parsed header.
         index: Its parsed ``.bgi`` table, with every rsid filled.
-        n_threads: OpenMP threads for decoding.
+        n_threads: Threads for decoding.
     """
 
     def __init__(

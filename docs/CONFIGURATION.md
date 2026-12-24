@@ -40,9 +40,9 @@ in without pulling in the full numpy/loguru stack they are built to avoid.
 | `JLINALG_NO_VENDOR_DSYRDB` | *(unset)* | Same truthy rule. Leaves vendor DSYRDB unwired, so `blas_has_eigh_factored` reports `0` and LOCO rotates with the eigenvector matrix as it does on every other backend. DSYEVD/DSYEVR stay wired. Use it to compare the two LOCO routes on one MKL host. |
 | `JLINALG_DISPATCH_DEBUG` | *(unset)* | Set to `1` to print jlinalg BLAS dispatch diagnostics (backend detection, ILP64 status, library path) from the `jlinalg` C layer. Debug aid only. |
 | `JAMMA_FORCE_NUMPY_FALLBACK` | *(unset)* | Set to any non-empty value (not `0`) to force the **entire jlinalg layer** onto its NumPy fallback path even when vendor BLAS is loaded. Wider scope than `JLINALG_NO_VENDOR_LAPACK`: also affects `dgemm`, `dsyrk`, and holds the `_lmm_accel` extension out, so `-bgen` input fails while it is set. Used by the weekly sanitizer workflow and by full numerical-divergence debugging. |
-| `JAMMA_NO_OPENMP` | *(unset)* | Set to any non-empty value (not `0`) to disable OpenMP when compiling the C extension. The extension will be single-threaded. |
+| `JAMMA_NO_OPENMP` | *(unset)* | Set to any non-empty value (not `0`) to disable OpenMP when compiling the C extension. The extension will be single-threaded. No effect on macOS, where builds do not use OpenMP. |
 | `JAMMA_LIBIOMP5` | *(unset)* | **Build-time only, Linux.** Absolute path to the `libiomp5.so` the C extension links against, overriding discovery. The build fails if the path is not a file. See [Linking Intel OpenMP](#linking-intel-openmp-linux). |
-| `OMP_NUM_THREADS` | Physical core count for native SNP statistics | Sets the initial jlinalg SNP statistics thread count at import. Blocks of up to 256 SNPs and the NumPy statistics fallback run serially. Association kernels have their own OpenMP budget. |
+| `OMP_NUM_THREADS` | Physical core count for native SNP statistics | Sets the initial jlinalg SNP statistics thread count at import. Blocks of up to 256 SNPs and the NumPy statistics fallback run serially. Association kernels have their own thread budget. |
 | `JAMMA_SANITIZE` | *(unset)* | **Build-time only.** Comma-separated sanitizer list (e.g. `address,undefined`) injected into compile and link flags by `_build_support/build_models.py`. Used by `.github/workflows/sanitizers.yml`. See `docs/TESTING.md` §1.10 for local repro. |
 | `JAMMA_SENTINEL_UB` | *(unset)* | **Build-time only.** When set to `1`, the shared build model injects `-DJAMMA_SENTINEL_UB`, which compiles a known heap-OOB into the `_lmm_accel` module-registration unit. Used by the sanitizer workflow's `asan-sentinel-meta-test` job to verify ASAN is actually catching bugs (distinguishes a clean run from an unwired sanitizer). |
 | `JAMMA_FINGERPRINT_OUT` | *(unset)* | **Test-harness only.** Where the test suite writes the C accelerator's bit-exactness fingerprint. `scripts/run-fingerprint.sh` sets it, and `.github/workflows/fingerprint.yml` runs that script on both sides of a PR touching the accelerator. |
@@ -58,9 +58,8 @@ jamma -lmm 1 -bfile data/my_study -loco -o output
 **Threading note:** `JAMMA_BLAS_THREADS` controls BLAS libraries (MKL, OpenBLAS)
 via `threadpoolctl` and does not affect OpenMP threads. On macOS with Apple Accelerate,
 `JAMMA_BLAS_THREADS` has no effect — Accelerate provides no public thread-count API.
-The C extension uses every physical core when it is built with OpenMP. The macOS
-wheels on PyPI are built without it, so their C extension runs on one thread. A
-build from source after `brew install libomp` has it.
+The C extension uses every physical core. It runs on OpenMP on Linux and on
+Grand Central Dispatch on macOS, so a Mac needs no `libomp`.
 
 When `threadpoolctl` uses thread-local MKL limits, JAMMA sets the limit on
 the thread that calls LAPACK. This includes the progress bar's background

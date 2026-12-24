@@ -118,67 +118,21 @@ def detect_openmp_flags(
 
     Returns:
         ``(compile_flags, link_flags, cc_override)`` for OpenMP, or
-        ``([], [], cc_cmd)`` if unavailable.  ``cc_override`` may differ
+        ``([], [], cc_cmd)`` if unavailable or on macOS, where
+        ``_lmm_parallel.h`` uses GCD.  ``cc_override`` may differ
         from *cc_cmd* when the detector switches to clang for libiomp5
         compatibility (see ``_detect_linux_openmp_flags``).
     """
+    if system == "Darwin":
+        report.detail("macOS: the C extension threads with Grand Central Dispatch.")
+        return ([], [], cc_cmd)
     if openmp_disabled_by_env():
         report.detail(
             "OpenMP disabled (JAMMA_NO_OPENMP set). "
             "C extensions will be single-threaded."
         )
         return ([], [], cc_cmd)
-    if system == "Darwin":
-        cflags, lflags = _detect_darwin_openmp_flags(report)
-        return (cflags, lflags, cc_cmd)
     return _detect_linux_openmp_flags(cc_cmd, report)
-
-
-def _detect_darwin_openmp_flags(
-    report: BuildReport,
-) -> tuple[list[str], list[str]]:
-    """Detect OpenMP via Homebrew libomp on macOS."""
-    try:
-        result = subprocess.run(
-            ["brew", "--prefix", "libomp"],
-            capture_output=True,
-            text=True,
-            timeout=10,
-        )
-        if result.returncode != 0:
-            stderr = result.stderr.strip()
-            report.detail(
-                "OpenMP not available (brew --prefix libomp failed, "
-                f"exit code {result.returncode}): {stderr or '<no stderr>'}. "
-                "Extension will be single-threaded. "
-                "Install for parallelism: brew install libomp"
-            )
-            return ([], [])
-        prefix = result.stdout.strip()
-        lib_dir = Path(prefix) / "lib"
-        if lib_dir.is_dir():
-            report.detail(f"OpenMP: Homebrew libomp at {prefix}")
-            return (
-                [f"-I{prefix}/include", "-Xpreprocessor", "-fopenmp"],
-                [f"-L{prefix}/lib", "-lomp"],
-            )
-        report.detail(
-            f"OpenMP: Homebrew prefix {prefix} exists but lib/ not found. "
-            "Extension will be single-threaded. "
-            "Install for parallelism: brew install libomp"
-        )
-    except FileNotFoundError:
-        report.detail(
-            "OpenMP not available (brew not found on PATH). "
-            "Extension will be single-threaded. "
-            "Install for parallelism: brew install libomp"
-        )
-    except subprocess.TimeoutExpired:
-        report.detail(
-            "OpenMP not available (brew --prefix libomp timed out after 10s — "
-            "stuck brew install?). Extension will be single-threaded."
-        )
-    return ([], [])
 
 
 def _detect_linux_openmp_flags(

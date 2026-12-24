@@ -179,10 +179,10 @@ class LmmConfig:
         check_memory: Check available memory before workflow.
         show_progress: Show progress bars and GEMMA-style logging.
         lmm_mode: Test type: 1=Wald, 2=LRT, 3=Score, 4=All.
-        mem_budget: User-set memory ceiling in GB, or None for no ceiling. It
-            must cover the estimated peak and its safety margin, and in a whole
-            run (the CLI, ``gwas``, ``run_lmm_loco``) also what the process held
-            at the start.
+        mem_budget: Memory in GB that the run is planned to fit, or None for no
+            limit. It must cover the estimated peak and its safety margin, and
+            in a whole run (the CLI, ``gwas``, ``run_lmm_loco``) also what the
+            process held at the start.
             Reaches LOCO's and -gk's chunk sizers the same way the pipeline's
             preflight already reaches the batch/streaming path.
     """

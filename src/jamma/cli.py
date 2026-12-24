@@ -239,7 +239,7 @@ def print_version(ctx: click.Context, param: click.Parameter, value: bool) -> No
     "--mem-budget",
     type=float,
     default=None,
-    help="Hard memory budget in GB for the whole process",
+    help="Memory in GB that the run is planned to fit, for the whole process",
 )
 @click.option(
     "--version",

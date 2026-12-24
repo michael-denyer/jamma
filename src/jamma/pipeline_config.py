@@ -166,8 +166,8 @@ class PipelineConfig:
         save_kinship: If True, save computed kinship matrix to disk.
         check_memory: If True, check available memory before computation.
         show_progress: If True, show progress bars and log messages.
-        mem_budget: Hard memory budget in GB for the whole process, or None
-            for no budget.
+        mem_budget: Memory in GB that the run is planned to fit, for the whole
+            process, or None for no budget.
         loco: If True, use leave-one-chromosome-out analysis. Computes
             per-chromosome kinship internally; mutually exclusive with
             kinship_file in this version.

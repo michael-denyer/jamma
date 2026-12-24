@@ -161,11 +161,15 @@ the deployment.
    `version` in `docs/biotools.json`. `tests/test_release_metadata.py` fails while
    either file names another version.
 4. Commit on a branch and merge it through a pull request (the `master` ruleset
-   rejects direct pushes), then confirm CI is green on `master`:
+   rejects direct pushes), then wait for `ci.yml` and `test-macos.yml` to pass on
+   the merge commit. `build-wheels.yml` publishes nothing without both:
 
    ```bash
-   gh run list --branch master --limit 3
+   git fetch origin && gh run list --event push --commit "$(git rev-parse origin/master)"
    ```
+
+   If GitHub cancelled the macOS job because no runner was free, run
+   `gh run rerun <run-id>`.
 
 5. Create a GitHub release from `master`:
 

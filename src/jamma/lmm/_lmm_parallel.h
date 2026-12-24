@@ -15,38 +15,54 @@
 
 #elif defined(__APPLE__) && defined(__BLOCKS__)
 
-#include <dispatch/dispatch.h>
+#include <pthread.h>
 #include <stdatomic.h>
-#include <unistd.h>
+#include <stddef.h>
 
-/** The process that loaded the extension. */
-static pid_t lmm_loading_process;
+enum { LMM_MAX_WORKERS = 256 };
 
-__attribute__((constructor)) static void lmm_record_process(void)
+/** The threads running one loop. Each takes the next worker number. */
+typedef struct {
+    void (^body)(int);
+    atomic_int next_worker;
+} lmm_team_t;
+
+static void *lmm_join_team(void *arg)
 {
-    lmm_loading_process = getpid();
+    lmm_team_t *team = (lmm_team_t *)arg;
+    team->body(atomic_fetch_add(&team->next_worker, 1));
+    return NULL;
 }
 
 /**
- * Calls body(0) to body(n_workers - 1) on that many threads, or only body(0) in
- * a forked child, where Grand Central Dispatch crashes. One worker is enough,
- * because the workers share one queue of iterations.
+ * Calls body(0), body(1), ... on the calling thread and up to n_workers - 1 new
+ * threads. Fewer start if n_workers is above LMM_MAX_WORKERS or the system
+ * refuses one. The loop still finishes, because the workers share one queue of
+ * iterations.
+ *
+ * New threads work in a forked child. Grand Central Dispatch crashes there if
+ * the parent used it, and Accelerate uses it for the parent's BLAS calls.
  */
-static inline void lmm_run_workers(int n_workers, void (^body)(size_t))
+static inline void lmm_run_workers(int n_workers, void (^body)(int))
 {
-    if (getpid() == lmm_loading_process)
-        dispatch_apply((size_t)n_workers, DISPATCH_APPLY_AUTO, body);
-    else
-        body(0);
+    lmm_team_t team = {.body = body, .next_worker = 0};
+    pthread_t threads[LMM_MAX_WORKERS - 1];
+    int started = 0;
+    while (started < n_workers - 1 && started < LMM_MAX_WORKERS - 1 &&
+           pthread_create(&threads[started], NULL, lmm_join_team, &team) == 0) {
+        started++;
+    }
+    lmm_join_team(&team);
+    for (int t = 0; t < started; t++) pthread_join(threads[t], NULL);
 }
 
 #define LMM_THREAD_RUNTIME 1
-#define PARALLEL_THREAD ((int)lmm_worker)
+#define PARALLEL_THREAD lmm_worker
 #define PARALLEL_FOR(type, i, n, n_threads, kind)                                      \
     {                                                                                  \
         const long long lmm_end = (n);                                                 \
         __block atomic_llong lmm_next = 0;                                             \
-        lmm_run_workers((n_threads), ^(size_t lmm_worker) {                            \
+        lmm_run_workers((n_threads), ^(int lmm_worker) {                               \
             (void)lmm_worker;                                                          \
             for (;;) {                                                                 \
                 const long long lmm_i =                                                \
@@ -80,9 +96,9 @@ static inline void lmm_run_workers(int n_workers, void (^body)(size_t))
  * it can index per-thread scratch. `continue` works; `return`, `break` and
  * `goto` out of the body do not.
  *
- * The last argument is an OpenMP schedule kind. macOS builds use Grand Central
- * Dispatch, which hands out one iteration at a time whatever the kind. They must
- * not use OpenMP: docs/ARCHITECTURE.md says why.
+ * The last argument is an OpenMP schedule kind. macOS builds start their own
+ * threads and hand out one iteration at a time whatever the kind. They must not
+ * use OpenMP: docs/ARCHITECTURE.md says why.
  */
 enum { LMM_HAS_THREADS = LMM_THREAD_RUNTIME };
 

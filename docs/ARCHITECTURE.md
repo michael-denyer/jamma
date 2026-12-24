@@ -204,7 +204,7 @@ src/jamma/
 │   ├── _lmm_accel_general.c # Public general-workspace and chunk-compute entry points
 │   ├── _lmm_accel_bgen.c   # BGEN layout-2 probability decoder (zlib inflate, B-bit unpack)
 │   ├── _lmm_accel_internal.h # Private declarations shared with module registration
-│   ├── _lmm_parallel.h     # The parallel loop: OpenMP on Linux, Grand Central Dispatch on macOS
+│   ├── _lmm_parallel.h     # The parallel loop: OpenMP on Linux, its own threads on macOS
 │   ├── _lmm_support.c/.h   # Shared shell: mode-input parse, thread clamp, result dict, NumPy C-API glue
 │   ├── _lmm_stats.c/.h     # Wald/Score/LRT statistics kernels shared by both workspaces
 │   ├── _lmm_kernels_general.c/.h  # General (n_cvt>1) likelihoods, coarse grid, and refiners
@@ -237,7 +237,7 @@ src/jamma/
 
 The `eigh` function dispatches to DSYEVD (divide-and-conquer, faster, O(N²) workspace) and falls back to DSYEVR (MRRR algorithm, O(N) workspace) when DSYEVD workspace would exceed available memory. At 100k samples, DSYEVD requires ~240 GB; DSYEVR requires ~160 GB.
 
-The `_lmm_accel` C extension provides the per-SNP REML/Wald inner loop. `_lmm_parallel.h` runs it in parallel on OpenMP, or on Grand Central Dispatch in macOS builds. macOS builds link no OpenMP runtime, because a process that loads two copies of `libomp`, such as Homebrew's and PyTorch's, crashes or hangs. The extension builds from several translation units, not one file. The `LMM_ACCEL_SOURCES` tuple in `src/jamma/_build_support/build_models.py` is the authoritative list.
+The `_lmm_accel` C extension provides the per-SNP REML/Wald inner loop. `_lmm_parallel.h` runs it in parallel on OpenMP, or on POSIX threads that each loop starts and joins in macOS builds. macOS builds link no OpenMP runtime, because a process that loads two copies of `libomp`, such as Homebrew's and PyTorch's, crashes or hangs. They do not use Grand Central Dispatch either, because it crashes in a forked child whose parent used it. The extension builds from several translation units, not one file. The `LMM_ACCEL_SOURCES` tuple in `src/jamma/_build_support/build_models.py` is the authoritative list.
 
 Two rules govern adding a `.c` file:
 

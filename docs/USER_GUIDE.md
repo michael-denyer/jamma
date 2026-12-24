@@ -850,9 +850,10 @@ typical Databricks / HPC environment for large-scale GWAS:
   (`blas_threads()`) is not available on Accelerate — Apple provides no public
   API and `VECLIB_MAXIMUM_THREADS` is only read at library load time.
   `JAMMA_BLAS_THREADS` has no effect on Accelerate. The C extension runs on
-  several cores through Grand Central Dispatch and needs no `libomp`, whether it
-  comes from a wheel or a source build. In a forked child process it runs on one
-  thread, so start workers with `spawn`, the default on macOS.
+  several cores and needs no `libomp`, whether it comes from a wheel or from a
+  source build with Apple clang. A source build with GNU GCC runs on one core.
+  Start worker processes with `spawn`, the default on macOS. In a forked child,
+  Accelerate can crash if the parent already used it.
 
 ### General Tips
 

@@ -152,7 +152,7 @@ def get_c_extension_thread_count(
     """Return the thread count for `_lmm_accel` compute kernels.
 
     The LMM C extension only runs in parallel when it was compiled with
-    OpenMP or, on macOS, Grand Central Dispatch. When the extension is missing
+    OpenMP or, on macOS, by a compiler that supports blocks. When it is missing
     or single-threaded, callers must pass ``1`` so logs and pipeline heuristics
     do not pretend a serial kernel is running with many worker threads.
 

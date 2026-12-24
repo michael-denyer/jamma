@@ -11,17 +11,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `_lmm_accel` exports `HAS_THREADS` instead of `HAS_OPENMP`, because a macOS
   build has threads without OpenMP. The wheel smoke test fails when it is false.
-- macOS builds ignore Homebrew's `libomp` and `JAMMA_NO_OPENMP`.
-- Likelihood-ratio p-values from a macOS wheel can differ from earlier wheels in
-  the last printed digit, because vectorised sums add in a different order. They
-  now match a build with OpenMP.
+- macOS wheels use up to one thread per physical core for association and BGEN
+  decoding, where earlier wheels used one thread. JAMMA has no setting to lower
+  that.
+- macOS builds ignore Homebrew's `libomp`, `JAMMA_NO_OPENMP` and
+  `OMP_THREAD_LIMIT`.
+- A macOS build with GNU GCC now runs the C extension on one thread and prints a
+  warning. GCC has no blocks extension, which the threaded loops need. Such a
+  build had threads when Homebrew's `libomp` was installed. Build with Apple
+  clang instead.
+- Results from a macOS wheel can differ slightly from earlier wheels, because
+  vectorised sums add in a different order. They now match a build with OpenMP.
+  In output files, a few likelihood-ratio p-values change by one or two in the
+  last printed digit. Values from the Python API also change for the Wald and Score
+  tests. On 500 synthetic SNPs the largest relative change was 2.3e-13 for the
+  Wald beta and 1.2e-9 for `p_score`.
 
 ### Fixed
 
 - The macOS wheels run association and BGEN decoding on several cores.
   Earlier wheels ran them on one thread and without vectorised sums, because the
-  release runner had no `libomp`. macOS builds now use Grand Central Dispatch,
-  which is part of the system.
+  release runner had no `libomp`. macOS builds now start their own threads and
+  need no extra library.
 - A macOS build from source no longer crashes or hangs in a process that also
   uses PyTorch. It linked Homebrew's `libomp`, and PyTorch loads its own copy.
 

@@ -104,7 +104,7 @@ flowchart TD
             direction TB
             MEM{"Memory<br/>budget?"}
             BATCH["Batch Runner<br/>(genotypes in RAM)"]
-            STREAM["Streaming Runner<br/>(two-pass disk I/O)"]
+            STREAM["Streaming Runner<br/>(genotypes read from disk)"]
             CEXT{"C extension<br/>available?"}
             OMP["Threads + SIMD<br/>accelerated"]
             PYFALL["Pure Python<br/>fallback"]

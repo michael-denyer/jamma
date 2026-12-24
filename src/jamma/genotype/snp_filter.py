@@ -148,16 +148,17 @@ def covariate_r2(genotypes: np.ndarray, basis: np.ndarray) -> np.ndarray:
     so an intercept in ``W`` explains part of every SNP.
 
     Args:
-        genotypes: Dosages (n_samples, n_snps) without missing values.
+        genotypes: Dosages (n_samples, n_snps) of polymorphic SNPs, without
+            missing values.
         basis: Orthonormal basis of the covariate columns ``W``.
 
     Returns:
-        One share per SNP, 0.0 for a SNP whose dosages are all zero.
+        One share per SNP.
     """
     projected = basis.T @ genotypes
     explained = np.einsum("ij,ij->j", projected, projected)
     total = np.einsum("ij,ij->j", genotypes, genotypes)
-    return np.divide(explained, total, out=np.zeros_like(total), where=total > 0)
+    return explained / total
 
 
 def compute_hwe_pvalues(

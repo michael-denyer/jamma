@@ -375,8 +375,8 @@ def run_single(
     if genotypes.n_filtered == 0:
         logger.warning(
             f"All {n_snps} SNPs filtered out (MAF>{config.maf_threshold}, "
-            f"miss<{config.miss_threshold}). No association tests to run. "
-            f"Consider relaxing --maf or --miss thresholds."
+            f"miss<{config.miss_threshold}, covariate r2<={config.r2_threshold}). "
+            f"No association tests to run. Consider relaxing these thresholds."
         )
         if isinstance(destination, Path):
             with IncrementalAssocWriter(destination, MODE_SPECS[config.lmm_mode]):

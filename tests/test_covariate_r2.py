@@ -20,7 +20,7 @@ from jamma.genotype.dataset import GenotypeDataset
 from jamma.gwas import gwas
 from jamma.kinship.io import read_kinship_matrix
 from jamma.lmm.schema import LmmConfig
-from jamma.validation import ToleranceConfig, compare_assoc_results
+from jamma.validation import compare_assoc_results
 from jamma.validation.compare import load_gemma_assoc
 from tests.fixture_paths import (
     BGEN_PARITY,
@@ -31,8 +31,6 @@ from tests.fixture_paths import (
 )
 from tests.reference.bgen import decode_file
 from tests.support import require_fixture, requires_c
-
-COVARIATE_SNP = "rs3674785"
 
 
 def _mouse(tmp_path: Path, name: str, **options: Any) -> Path:
@@ -73,9 +71,7 @@ def test_association_matches_gemma(
 
     expected = load_gemma_assoc(R2_ASSOC[run])
     assert _tested(path) == [row.rs for row in expected]
-    comparison = compare_assoc_results(
-        load_gemma_assoc(path), expected, ToleranceConfig()
-    )
+    comparison = compare_assoc_results(load_gemma_assoc(path), expected)
     assert comparison.passed, str(comparison)
 
 
@@ -179,7 +175,7 @@ def test_r2_of_one_turns_the_filter_off(tmp_path: Path):
         covariate_file=R2_COVARIATES,
         r2=1.0,
     )
-    assert COVARIATE_SNP in _tested(path)
+    assert "rs3674785" in _tested(path)
 
 
 @pytest.mark.tier1

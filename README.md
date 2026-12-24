@@ -312,7 +312,7 @@ flowchart TD
     subgraph ASSOC["ASSOCIATION TESTING"]
         MEM{"Memory<br/>budget?"}
         NP["Batch Runner<br/>(genotypes in RAM)"]
-        NPS["Streaming Runner<br/>(two-pass disk I/O)"]
+        NPS["Streaming Runner<br/>(genotypes read from disk)"]
         CEXT{"C extension?"}
         C["C Extension<br/>threads + SIMD"]
         PY["NumPy<br/>fallback"]

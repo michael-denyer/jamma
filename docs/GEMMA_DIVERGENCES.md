@@ -683,7 +683,6 @@ an intercept, and runs with `-r2 1`, skip it.
   matrix, for `-gk` and for a kinship matrix computed during `-lmm` or `-loco`.
 - `-r2 1` turns the filter off in JAMMA. GEMMA still leaves out a SNP whose
   ratio rounds to more than 1.
-- JAMMA rejects a level below 0. GEMMA accepts it and leaves out every SNP.
 
 `tests/test_covariate_r2.py` compares the tested SNPs and their statistics with
 GEMMA 0.98.5 at the default level and at 0.5.

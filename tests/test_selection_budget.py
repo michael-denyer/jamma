@@ -215,19 +215,18 @@ def test_quote_covers_reading_genotypes_for_the_covariate_r2_filter():
     rng = np.random.default_rng(1)
     genotypes = rng.integers(0, 3, (n_input, m)).astype(np.float32)
     genotypes[rng.random(genotypes.shape) < 0.01] = np.nan
-    names = np.arange(m).astype(str)
     dataset = GenotypeDataset.from_matrix(
         genotypes,
         SnpMeta(
             chr=np.full(m, "1"),
-            rs=names,
+            rs=np.arange(m).astype(str),
             pos=np.arange(m),
             a1=np.full(m, "A"),
             a0=np.full(m, "G"),
         ),
     )
-    valid = np.arange(n_input) < n
-    stats = dataset.stats(np.flatnonzero(valid))
+    samples = SampleBasis(np.arange(n), n_input)
+    stats = dataset.stats(samples.positions)
     plan = plan_association(
         n,
         m,
@@ -242,7 +241,7 @@ def test_quote_covers_reading_genotypes_for_the_covariate_r2_filter():
     try:
         prepared = prepare_genotypes(
             dataset,
-            SampleBasis.from_mask(valid),
+            samples,
             SnpFilterSpec(0.01, 0.05, r2_threshold=0.9999),
             covariates=covariates,
             stats=stats,

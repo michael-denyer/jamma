@@ -37,7 +37,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Sequence
 
     from .build_models import BuildReport
 
@@ -105,6 +105,7 @@ def openmp_disabled_by_env() -> bool:
 
 def detect_openmp_flags(
     cc_cmd: str,
+    cc_extra: Sequence[str],
     system: str,
     report: BuildReport,
 ) -> tuple[list[str], list[str], str]:
@@ -112,6 +113,8 @@ def detect_openmp_flags(
 
     Args:
         cc_cmd: C compiler command name (e.g. "gcc", "cc").
+        cc_extra: The rest of the compiler command (e.g. "clang" for
+            ``CC="xcrun clang"``).
         system: Platform name from ``platform.system()`` ("Linux" or "Darwin").
         report: Output channel; probe progress goes to ``detail`` and unsafe
             OpenMP setups to ``warn``.
@@ -119,15 +122,16 @@ def detect_openmp_flags(
     Returns:
         ``(compile_flags, link_flags, cc_override)`` for OpenMP, or
         ``([], [], cc_cmd)`` if unavailable or on macOS, where
-        ``_lmm_parallel.h`` uses GCD.  ``cc_override`` may differ
+        ``_lmm_parallel.h`` uses pthreads.  ``cc_override`` may differ
         from *cc_cmd* when the detector switches to clang for libiomp5
         compatibility (see ``_detect_linux_openmp_flags``).
     """
     if system == "Darwin":
-        if not _supports_blocks(cc_cmd):
+        cc = [cc_cmd, *cc_extra]
+        if not _supports_blocks(cc):
             report.warn(
-                f"{cc_cmd} does not support blocks, which Grand Central Dispatch "
-                "needs. The C extension will be single-threaded. Build with Apple "
+                f"{' '.join(cc)} does not support blocks, which the threaded loops "
+                "need. The C extension will be single-threaded. Build with Apple "
                 "clang to get threads."
             )
         return ([], [], cc_cmd)
@@ -140,10 +144,10 @@ def detect_openmp_flags(
     return _detect_linux_openmp_flags(cc_cmd, report)
 
 
-def _supports_blocks(cc_cmd: str) -> bool:
+def _supports_blocks(cc: Sequence[str]) -> bool:
     """Whether the compiler has the C blocks extension. GNU GCC does not."""
     probe = subprocess.run(
-        [cc_cmd, "-dM", "-E", "-x", "c", "/dev/null"],
+        [*cc, "-dM", "-E", "-x", "c", "/dev/null"],
         capture_output=True,
         text=True,
         timeout=10,

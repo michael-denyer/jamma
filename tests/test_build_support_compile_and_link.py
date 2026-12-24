@@ -423,7 +423,7 @@ def test_toolchain_detected_once_across_run_build_of_both_specs(monkeypatch, tmp
         find_calls.append(1)
         return ("cc", [])
 
-    def _fake_detect_openmp_flags(cc_cmd, system, report):
+    def _fake_detect_openmp_flags(cc_cmd, cc_extra, system, report):
         omp_calls.append(1)
         return ([], [], cc_cmd)
 

@@ -2,7 +2,7 @@
 
 Covers the defensive paths whose whole point is surfacing — not crashing
 on — real build-environment failures:
-  - no OpenMP runtime on macOS, where the loops run on Grand Central Dispatch
+  - no OpenMP runtime on macOS, where the loops start their own threads
   - numpy ImportError during the libiomp5 probe (Linux)
   - libiomp5 search order: JAMMA_LIBIOMP5, numpy libs, the intel-openmp
     distribution, sys.prefix/lib (Linux)
@@ -22,6 +22,7 @@ import types
 
 import pytest
 
+from jamma._build_support.build_execution import Toolchain, detect_toolchain
 from jamma._build_support.build_models import BuildReport
 from jamma._build_support.openmp_detect import (
     _clang_probe_commands,
@@ -55,12 +56,25 @@ def test_macos_build_uses_no_openmp_and_warns_without_blocks(
     warnings: list[str] = []
     report = BuildReport(detail=lambda _: None, warn=warnings.append)
 
-    assert detect_openmp_flags("some-cc", "Darwin", report) == ([], [], "some-cc")
+    assert detect_openmp_flags("some-cc", [], "Darwin", report) == ([], [], "some-cc")
     assert ["single-threaded" in w for w in warnings] == [True] * warned
 
 
+@pytest.mark.skipif(sys.platform != "darwin", reason="xcrun is macOS only")
+def test_macos_build_probes_the_whole_cc_command(monkeypatch):
+    """``xcrun`` alone has no blocks, but ``xcrun clang`` is Apple clang."""
+    monkeypatch.setenv("CC", "xcrun clang")
+    warnings: list[str] = []
+
+    toolchain = detect_toolchain(BuildReport(lambda _: None, warnings.append))
+
+    assert isinstance(toolchain, Toolchain)
+    assert (toolchain.cc_cmd, toolchain.cc_extra) == ("xcrun", ("clang",))
+    assert warnings == []
+
+
 @requires_c
-@pytest.mark.skipif(sys.platform != "darwin", reason="GCD threads are macOS only")
+@pytest.mark.skipif(sys.platform != "darwin", reason="the macOS thread runtime")
 def test_macos_extension_has_threads_and_links_no_openmp_runtime():
     """The wheels once shipped single-threaded because no libomp was found."""
     from jamma.lmm import accel

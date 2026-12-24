@@ -153,8 +153,8 @@ class ExecutableAssociationPlan:
         ``eigen=None`` means no decomposition runs: the eigenpairs are
         provided, or the caller is sizing the association phase alone.
         A LOCO cache hit reads statistics before opening the first eigenpair.
-        A factored eigen plan leaves association holding the eigenvectors as
-        two matrices, and the association figure says so.
+        A factored eigen plan leaves SNP selection and association holding the
+        eigenvectors as two matrices, and both figures say so.
         """
         chunks = self.conservative_chunks
         scoped = self
@@ -174,6 +174,7 @@ class ExecutableAssociationPlan:
         selection_gb = scoped._selection_phase_gb()
         association_gb = self._association_phase_gb() + array_gb(4, self._population())
         if isinstance(eigen, EigenDriverPlan) and eigen.factored:
+            selection_gb += array_gb(self.n_samples, self.n_samples)
             association_gb += self._factored_rotation_gb()
         if self.summary.mode == "loco":
             association_gb += scoped._statistics_vectors_gb()

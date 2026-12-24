@@ -130,13 +130,16 @@ def test_factors_pay_only_from_the_sample_floor(n_samples, pays):
     assert factored_rotation_pays({"1": np.arange(10)}, n_samples) is pays
 
 
-def _loco_execution(monkeypatch, n_samples: int) -> ExecutableAssociationPlan:
+def _loco_execution(
+    monkeypatch, n_samples: int, *, n_cvt: int = 1
+) -> ExecutableAssociationPlan:
     monkeypatch.setattr(memory, "available_ram_gb", lambda: 512.0)
     return replace(
         plan_association(
             n_samples,
             60_000,
             backend="loco",
+            n_cvt=n_cvt,
             max_chunk_size=LocoConfig().col_chunk_size,
             genotype_encoding=GenotypeEncoding.HARD_CALLS,
         ),
@@ -157,6 +160,14 @@ class TestAssociationQuote:
         )
         assert factored.eigen_gb == pytest.approx(matrix.eigen_gb, rel=1e-3)
         assert factored.total_peak_gb >= factored.association_gb
+
+    def test_selection_holds_both_factors(self, monkeypatch):
+        execution = _loco_execution(monkeypatch, _N, n_cvt=2)
+        matrix = execution.price(eigen=_plan(allow_factored=False))
+        factored = execution.price(eigen=_plan())
+        assert factored.selection_gb - matrix.selection_gb == pytest.approx(
+            array_gb(_N, _N)
+        )
 
     def test_worker_plan_reserves_the_second_matrix(self, monkeypatch):
         execution = _loco_execution(monkeypatch, _N)
@@ -225,6 +236,35 @@ class TestLocoPlan:
 
         plan = plan_loco_eigen_driver(execution, available_gb, allow_factored=True)
         assert plan == plan_loco_eigen_driver(execution, available_gb)
+        assert not plan.factored
+
+    @requires_c
+    def test_matrix_plan_when_the_covariate_filter_read_does_not_fit(self, monkeypatch):
+        """A chunk of one SNP leaves the filter's read as the larger phase.
+
+        At 20,000 samples the stream's chunk buffers would hide that read.
+        """
+        use_fake_jlinalg(monkeypatch, FakeJlinalg(blas_has_eigh_factored=1))
+        execution = _loco_execution(monkeypatch, 100_000, n_cvt=2)
+        execution = replace(
+            execution,
+            conservative_chunks=execution.conservative_chunks.cap_width(60_000, 1),
+        )
+        retained = loco_retained_set_for(execution)
+        asked = plan_loco_eigen_driver(execution, 512.0, allow_factored=True)
+        assert asked.factored
+        quote = execution.price(eigen=asked)
+        filter_gb, association_gb = (
+            retained.while_consuming_gb
+            + retained.lone_consumer_gb(asked.required_gb, phase_gb)
+            for phase_gb in (quote.selection_gb, quote.association_gb)
+        )
+        assert filter_gb > association_gb
+        available_gb = (
+            sum(gb + memory.margin_gb(gb) for gb in (filter_gb, association_gb)) / 2
+        )
+
+        plan = plan_loco_eigen_driver(execution, available_gb, allow_factored=True)
         assert not plan.factored
 
     @requires_c

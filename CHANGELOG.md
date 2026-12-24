@@ -22,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   covariates. Kinship matrices still include these SNPs.
 - The new filter reads the genotypes once more, in runs with a covariate beside
   the intercept. The memory estimate includes that read.
+- `run_lmm_association_numpy` and `run_lmm_association_numpy_streaming` raise an
+  error for a rank-deficient covariate matrix even when no SNP passes the
+  filters. They used to return an empty result.
 - `_lmm_accel` exports `HAS_THREADS` instead of `HAS_OPENMP`, because a macOS
   build has threads without OpenMP. The wheel smoke test fails when it is false.
 - macOS wheels use up to one thread per physical core for association and BGEN

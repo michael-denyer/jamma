@@ -118,7 +118,8 @@ because no peak in the table lies within a margin below a budget. The other
 ``8c46060e``: the covariate r2 filter reads the SNPs that passed the other
 filters, 1,000 at a time. All 1536 ``price`` rows with more than one covariate
 column moved ``selection_gb`` by that block and its analysed-row copy, and 24 of
-them moved ``total_peak_gb`` with it. The other 3500 rows are identical.
+them, all LOCO at 1,410 samples, moved ``total_peak_gb`` by up to 11.2 MB. The
+other 3500 rows are identical.
 """
 
 from __future__ import annotations

@@ -203,10 +203,11 @@ def plan_loco_eigen_driver(
 
     if allow_factored:
         chosen = plan(True)
+        quote = execution.price(eigen=chosen)
         if chosen.factored and memory.admits(
             retained.while_consuming_gb
             + retained.lone_consumer_gb(
-                chosen.required_gb, execution.price(eigen=chosen).association_gb
+                chosen.required_gb, max(quote.selection_gb, quote.association_gb)
             ),
             available_gb=available_gb,
             budget_gb=budget_gb,

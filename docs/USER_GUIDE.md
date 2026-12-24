@@ -1063,8 +1063,9 @@ session, data
 that is already loaded at the first call to `gwas()` or `run_lmm_loco()` counts too.
 Later calls count the lowest figure read so far, because the system still counts
 memory that an earlier run freed. Data loaded after the first call is not counted.
-Neither are the SNP names, positions and alleles. They take 0.2 to 0.4 GB per
-million SNPs, by the length of the longest name, and twice that while they are read.
+Neither are the SNP names, positions and alleles. They take about 0.2 GB per million
+SNPs if no name has more than eight characters, more if one is longer, and twice that
+while they are read.
 
 The error names a budget that is enough for the step it refused. `-gk -eigen` checks
 the eigendecomposition, then the kinship, before it computes either, so it can name

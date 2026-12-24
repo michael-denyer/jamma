@@ -22,11 +22,14 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from jamma.core import memory
-from jamma.genotype.dataset import GenotypeEncoding
+from jamma.genotype.dataset import GenotypeDataset, GenotypeEncoding
+from jamma.io import read_fam_phenotypes
 from jamma.kinship.loco import LocoRetainedSet, plan_loco_passes
+from jamma.lmm import association_plan, loco_eigen
 from jamma.lmm.association_plan import KinshipShape, plan_association
 from jamma.lmm.chunk_sizing import chunk_budget_bytes
 from jamma.lmm.eigen_plan import EigenDriver
+from jamma.lmm.loco import run_lmm_loco
 from jamma.lmm.loco_eigen import (
     fit_loco_chunk,
     loco_retained_set_for,
@@ -37,7 +40,7 @@ from tests.fakes.jlinalg import FakeJlinalg, use_fake_jlinalg
 from tests.fakes.memory import FakeMemoryInfo, FakeProcess, use_fake_psutil
 from tests.fixture_paths import LOCO, SYNTHETIC
 from tests.math_validation.reference import write_plink
-from tests.support import require_fixture
+from tests.support import require_fixture, requires_c, skip_under_sanitizer
 
 pytestmark = pytest.mark.tier0
 
@@ -103,7 +106,10 @@ def test_a_run_goes_over_no_budget_that_admits_it(tmp_path, command):
     """50 MB covers these estimates, and not the process that runs them."""
     require_fixture(LOCO.bed, SYNTHETIC.bed, SYNTHETIC.kinship)
     run = _cli(tmp_path, 0.05, *command)
-    assert not run.admitted or run.peak_gb <= 0.05
+    if run.admitted:
+        assert run.peak_gb <= 0.05
+    else:
+        assert "exceeds budget (0.05GB)" in run.output
 
 
 @pytest.fixture(scope="module")
@@ -124,6 +130,7 @@ def cohort(tmp_path_factory) -> Path:
     return bfile
 
 
+@skip_under_sanitizer
 @pytest.mark.parametrize(
     "command",
     [("-lmm", "4", "-loco"), ("-lmm", "4", "-k", "{}.cXX.npy"), ("-gk", "1", "-eigen")],
@@ -200,8 +207,8 @@ def _loco_plan(
     [
         (300, 300, 1),
         (1000, 200_000, 1),
-        (1000, 200_000, 20),
-        (4000, 500_000, 10),
+        pytest.param(1000, 200_000, 20, marks=requires_c),
+        pytest.param(4000, 500_000, 10, marks=requires_c),
         (100_000, 100_000, 1),
     ],
 )
@@ -222,6 +229,43 @@ def test_loco_plans_fit_every_budget_from_the_one_they_name(
         assert memory.admits(required_gb, available_gb=1e9, budget_gb=budget_gb)
         batches.add(batch)
     assert len(batches) > 1
+
+
+@requires_c
+def test_a_loco_run_on_a_narrowed_chunk_gives_the_unbudgeted_results(monkeypatch):
+    """Forty covariates, so that one chunk outweighs the kinship stream."""
+    require_fixture(LOCO.bed, LOCO.bim, LOCO.fam)
+    use_fake_psutil(monkeypatch, available=64e9)
+    monkeypatch.setattr(association_plan, "get_c_extension_thread_count", lambda *_: 2)
+    rng = np.random.default_rng(20261224)
+    covariates = np.column_stack([np.ones(100), rng.normal(size=(100, 39))])
+    widths = []
+
+    def recording(execution, *args, **kwargs):
+        fitted = fit_loco_chunk(execution, *args, **kwargs)
+        widths.extend(p.conservative_chunks.chunk_size for p in (execution, fitted))
+        return fitted
+
+    monkeypatch.setattr(loco_eigen, "fit_loco_chunk", recording)
+
+    def run(budget_gb: float | None) -> np.ndarray:
+        result = run_lmm_loco(
+            GenotypeDataset.open_plink(LOCO.bfile),
+            read_fam_phenotypes(LOCO.fam),
+            covariates,
+            config=LmmConfig(mem_budget=budget_gb, show_progress=False),
+        )
+        return np.array([(r.beta, r.se, r.p_wald) for r in result.associations])
+
+    unbudgeted = run(None)
+    widths.clear()
+    narrowest_gb = _loco_plan(100, 1e-6, n_snps=500, n_cvt=40)[2]
+    budgeted = run(memory.budget_needed_gb(narrowest_gb) * 1.005)
+
+    planned, fitted = widths
+    assert 1 <= fitted < planned
+    assert len(budgeted) == 500
+    np.testing.assert_allclose(budgeted, unbudgeted, rtol=1e-8, atol=1e-14)
 
 
 def test_loco_takes_the_smaller_solver_when_only_it_fits(monkeypatch, process):

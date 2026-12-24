@@ -73,7 +73,7 @@ def _check_symmetry_sampled(
 
     if max_asym > atol:
         logger.warning(
-            "Kinship matrix is not symmetric (sampled max asymmetry: %.2e). "
+            "Kinship matrix is not symmetric (sampled max asymmetry: {:.2e}). "
             "jlinalg.eigh will use lower triangle only.",
             max_asym,
         )
@@ -96,7 +96,7 @@ def _warn_if_asymmetric(K: np.ndarray) -> None:
         for rows in blocks
     ):
         logger.warning(
-            "Kinship matrix is not symmetric (max asymmetry: %.2e). "
+            "Kinship matrix is not symmetric (max asymmetry: {:.2e}). "
             "jlinalg.eigh will use lower triangle only.",
             np.max([np.max(np.abs(K[rows] - K[:, rows].T)) for rows in blocks]),
         )

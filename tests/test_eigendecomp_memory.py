@@ -20,6 +20,7 @@ from jamma.lmm.eigen_plan import (
     dsyevr_peak_gb,
     plan_eigen_driver,
 )
+from tests.assoc_writer_helpers import _captured_warnings
 from tests.fakes.jlinalg import FakeJlinalg, use_fake_jlinalg
 from tests.fakes.memory import use_fake_psutil
 
@@ -357,40 +358,26 @@ class TestSymmetryThreshold:
 
         use_fake_psutil(monkeypatch, available=1e12, total=1e12, rss=1e9, vms=2e9)
 
-        import warnings
-
-        with warnings.catch_warnings(record=True) as w:
-            warnings.simplefilter("always")
+        with _captured_warnings() as messages:
             eigendecompose_kinship(K.copy(), check_memory=False)
-        sym_warnings = [x for x in w if "not symmetric" in str(x.message)]
-        assert len(sym_warnings) == 0
+        assert not [m for m in messages if "not symmetric" in m]
 
-    def test_warns_above_threshold(self, monkeypatch):
-        """Matrix with max asymmetry 5e-11 triggers symmetry warning."""
-        from loguru import logger
-
+    @pytest.mark.parametrize("sampled_from", [51, 50], ids=["full", "sampled"])
+    def test_warns_above_threshold(self, monkeypatch, sampled_from):
+        """The warning gives the asymmetry, 5e-11 here, from either check."""
         n = 50
         rng = np.random.default_rng(42)
         A = rng.standard_normal((n, n))
         K = (A @ A.T) / n
-        K[0, 1] += 5e-11
+        K[0, 1] = K[1, 0] + 5e-11
 
-        captured_messages: list[str] = []
-        handler_id = logger.add(
-            lambda msg: captured_messages.append(msg),
-            level="WARNING",
-            format="{message}",
-        )
-        try:
-            use_fake_psutil(monkeypatch, available=1e12, total=1e12, rss=1e9, vms=2e9)
+        use_fake_psutil(monkeypatch, available=1e12, total=1e12, rss=1e9, vms=2e9)
+        monkeypatch.setattr("jamma.lmm.eigen._SAMPLED_SYMMETRY_THRESHOLD", sampled_from)
 
+        with _captured_warnings() as messages:
             eigendecompose_kinship(K.copy(), check_memory=False)
-        finally:
-            logger.remove(handler_id)
-
-        assert any("not symmetric" in m for m in captured_messages), (
-            f"Expected 'not symmetric' warning from loguru, got: {captured_messages!r}"
-        )
+        (warning,) = [m for m in messages if "not symmetric" in m]
+        assert "max asymmetry: 5.00e-11" in warning
 
 
 @pytest.mark.parametrize("n", [1500, 5000])

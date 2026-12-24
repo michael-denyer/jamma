@@ -123,7 +123,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   freed, but the planner added the whole stream to the solver's peak. At
   100,000 samples and SNPs it asked for 516 GB of free RAM before it would use
   a DSYEVD-class solver, for a solve that holds 320 GB, so a 528 GB machine
-  could fall back to DSYEVR. It now asks for 350 GB. Runs with
+  could fall back to DSYEVR. It now asks for 330 GB, or 350 GB for MKL's
+  two-factor solver. Runs with
   room to spare hold more chromosomes per pass, so they read the genotypes
   fewer times and use more of the RAM that is free. Runs with
   `JAMMA_LOCO_WORKERS` above 1, and runs that save the kinship and drop
@@ -197,6 +198,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the warning for saved kinship, now add one copy of a kinship matrix. Eigen
   files need no change: each eigenvector copy is deleted before its `.npy`
   sidecar, of the same size, is written.
+- A `-loco` run was refused for memory in a narrow band of free RAM, where a
+  machine with less free RAM ran it. The eigen planner took its safety margin on
+  the solve alone, and the check that follows takes it on the solve and the
+  kinship matrices beside it, so the planner chose DSYEVD where only DSYEVR
+  passed the check. At 46,000 samples and 500,000 SNPs the band was 72.9 to
+  74.6 GB. Both now apply one rule.
+- A `.npy` kinship or eigen file with a damaged header could stop a run with a
+  `TokenError` from Python's tokenizer. A damaged sidecar is now read again from
+  its text, a damaged LOCO eigenpair is computed again, and any other damaged
+  file raises a `ValueError` that names it.
+- The warning for a kinship that is not symmetric printed `%.2e` in place of the
+  largest asymmetry.
+- `scripts/smoke_test_jlinalg.py`, which checks each release wheel, passed a
+  `dgemm` or `dsyrk` that returned NaN. `scripts/kinship_digest.py` left out of
+  its report a matrix that `-gk 1 -eigen` had failed to write, and `--diff` skips
+  a key that one side lacks. Both now fail.
 
 ## [8.3.4] - 2026-12-17
 

@@ -80,12 +80,17 @@ def test_association_matches_gemma(
 def test_loco_tests_the_snps_gemma_tests(
     tmp_path: Path, options: dict[str, float], run: str
 ):
-    """The computed run writes eigenpairs that the second run reads back."""
+    """The first run writes eigenpairs, and the second reads them back.
+
+    The cache is keyed by output prefix, so both runs share one. A run that
+    recomputes writes files under new names.
+    """
     require_fixture(R2_ASSOC[run])
+    eigen_files = []
     for name in ("computed", "cached"):
         path = _mouse(
-            tmp_path,
-            name,
+            tmp_path / name,
+            "run",
             loco=True,
             cache_eigen=True,
             eigen_dir=tmp_path / "eigen",
@@ -93,6 +98,8 @@ def test_loco_tests_the_snps_gemma_tests(
             **options,
         )
         assert _tested(path) == _tested(R2_ASSOC[run]), name
+        eigen_files.append(sorted((tmp_path / "eigen").iterdir()))
+    assert eigen_files[0] == eigen_files[1]
 
 
 @pytest.mark.tier1

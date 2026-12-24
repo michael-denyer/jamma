@@ -53,6 +53,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   second phenotype. A run that is refused for memory, or that has no SNP left to
   test, leaves the matrix unchanged. The command line and `gwas()` are not
   affected.
+- Those two runners leave a kinship that they overwrote read-only, and a second
+  run with it raises `ValueError`. It used to test every SNP against the
+  overwritten matrix and report wrong statistics. To fill the same array with a
+  new kinship, set `kinship.flags.writeable = True` first.
 
 ### Removed
 

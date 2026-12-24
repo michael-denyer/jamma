@@ -21,7 +21,7 @@ from jamma.lmm import (
     run_lmm_association_numpy,
     run_lmm_association_numpy_streaming,
 )
-from tests.fakes.jlinalg import MeteredJlinalg, use_fake_jlinalg
+from tests.fakes.jlinalg import FakeJlinalg, MeteredJlinalg, use_fake_jlinalg
 from tests.fakes.memory import use_fake_psutil
 
 pytestmark = pytest.mark.tier0
@@ -192,3 +192,41 @@ def test_every_kinship_layout_gives_the_same_statistics(run, layout):
     assert [row.p_wald for row in rows] == pytest.approx(
         [row.p_wald for row in alone], rel=1e-9
     )
+
+
+@RUNNERS
+@pytest.mark.parametrize("dropped", [0, DROPPED])
+@pytest.mark.parametrize("layout", ["C", "F"])
+def test_a_second_run_refuses_the_kinship_the_first_one_overwrote(run, dropped, layout):
+    """It would test every SNP against the scrambled matrix and report the result."""
+    genotypes, phenotypes, kinship = _inputs(dropped)
+    kinship = _laid_out(kinship, layout)
+    run(genotypes, phenotypes, kinship, CONFIG)
+
+    with pytest.raises(ValueError, match=r"earlier run .* kinship\.copy\(\)"):
+        run(genotypes, phenotypes, kinship, CONFIG)
+
+
+@RUNNERS
+def test_a_kinship_whose_solve_failed_is_refused_too(monkeypatch, run):
+    genotypes, phenotypes, kinship = _inputs()
+    failing = FakeJlinalg(eigh_error=RuntimeError("no convergence"))
+    use_fake_jlinalg(monkeypatch, failing)
+    with pytest.raises(RuntimeError, match="no convergence"):
+        run(genotypes, phenotypes, kinship, CONFIG)
+
+    with pytest.raises(ValueError, match="kinship must be writeable"):
+        run(genotypes, phenotypes, kinship, CONFIG)
+
+
+@RUNNERS
+def test_a_kinship_that_was_copied_out_of_a_slice_can_be_used_again(run):
+    genotypes, phenotypes, kinship = _inputs()
+    kinship = _laid_out(kinship, "sliced")
+
+    first, second = (
+        [row.p_wald for row in run(genotypes, phenotypes, kinship, CONFIG).associations]
+        for _ in range(2)
+    )
+
+    assert first == second

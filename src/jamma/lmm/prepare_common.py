@@ -101,8 +101,9 @@ class KinshipMatrix:
         if not self.value.flags.writeable:
             raise ValueError(
                 "kinship must be writeable: it is consumed in place (centred, "
-                "then overwritten by the eigendecomposition). Pass kinship.copy() "
-                "to keep the original matrix."
+                "then overwritten by the eigendecomposition). If an earlier run "
+                "used this matrix, it no longer holds a kinship. Pass "
+                "kinship.copy() to keep the original matrix."
             )
 
 
@@ -384,7 +385,8 @@ def _eigendecompose_or_reuse(
     """Return eigendecomposition, computing it if not provided.
 
     The memory check comes before the cut, so a refused run leaves the
-    caller's kinship as it was and a retry can use it.
+    caller's kinship as it was and a retry can use it. Past that check the
+    caller's array is left read-only, which ``KinshipMatrix`` refuses.
 
     Args:
         eigen_input: Kinship over every input row, consumed, or complete
@@ -408,7 +410,8 @@ def _eigendecompose_or_reuse(
     if show_progress:
         log_memory_snapshot(f"{label}:before_eigendecomp")
     kinship = lay_out_for_cut(eigen_input.value, samples)
-    if not np.may_share_memory(kinship, eigen_input.value):
+    overwrites_input = np.may_share_memory(kinship, eigen_input.value)
+    if not overwrites_input:
         held_gb += storage_gb(eigen_input.value)[1]
     plan = admit_solve(
         kinship,
@@ -417,14 +420,18 @@ def _eigendecompose_or_reuse(
         mem_budget=mem_budget,
         held_gb=held_gb,
     )
-    eigenvalues_np, U = AnalysedKinship.consuming(kinship, samples).decompose(
-        partial(
-            eigendecompose_kinship,
-            check_memory=False,
-            eigen_plan=plan,
-            show_progress=show_progress,
+    try:
+        eigenvalues_np, U = AnalysedKinship.consuming(kinship, samples).decompose(
+            partial(
+                eigendecompose_kinship,
+                check_memory=False,
+                eigen_plan=plan,
+                show_progress=show_progress,
+            )
         )
-    )
+    finally:
+        if overwrites_input:
+            eigen_input.value.flags.writeable = False
     gc.collect()
     if show_progress:
         log_memory_snapshot(f"{label}:after_eigendecomp")

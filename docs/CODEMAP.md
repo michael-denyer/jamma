@@ -281,10 +281,10 @@ Pure-NumPy LMM implementation. Works on all platforms (Intel Mac, Windows, Linux
 | 4Nb | `SampleBasis` | Immutable mapping from analyzed rows to source-local rows | [genotype_source.py:25](../src/jamma/lmm/genotype_source.py#L25) |
 | 4Nb | `PreparedGenotypes` | Bound SNP selection, statistics, metadata, and chunk factory | [genotype_source.py:75](../src/jamma/lmm/genotype_source.py#L75) |
 | 4Nb | `run_lmm_association_numpy()` | Public batch entry: plans, gates memory, then the shared body over `GenotypeDataset.from_matrix` | [runner_numpy.py:430](../src/jamma/lmm/runner_numpy.py#L430) |
-| 4Nb | `AnalysedPhenotype` | One phenotype and its covariates restricted to the analysed samples, with the valid mask | [prepare_common.py:143](../src/jamma/lmm/prepare_common.py#L143) |
-| 4Nb | `check_eigen_input()` | Check that a kinship covers every input row, or that eigenpairs match the analysed samples | [prepare_common.py:212](../src/jamma/lmm/prepare_common.py#L212) |
-| 4Nb | `RotatedBasis` | Eigenbasis and rotated covariates every phenotype in a group shares | [prepare_common.py:339](../src/jamma/lmm/prepare_common.py#L339) |
-| 4Nb | `fit_null()` | Rotate one phenotype, solve its null model, and estimate PVE into a `NullFit` | [prepare_common.py:513](../src/jamma/lmm/prepare_common.py#L513) |
+| 4Nb | `AnalysedPhenotype` | One phenotype and its covariates restricted to the analysed samples, with the valid mask | [prepare_common.py:144](../src/jamma/lmm/prepare_common.py#L144) |
+| 4Nb | `check_eigen_input()` | Check that a kinship covers every input row, or that eigenpairs match the analysed samples | [prepare_common.py:213](../src/jamma/lmm/prepare_common.py#L213) |
+| 4Nb | `RotatedBasis` | Eigenbasis and rotated covariates every phenotype in a group shares | [prepare_common.py:340](../src/jamma/lmm/prepare_common.py#L340) |
+| 4Nb | `fit_null()` | Rotate one phenotype, solve its null model, and estimate PVE into a `NullFit` | [prepare_common.py:520](../src/jamma/lmm/prepare_common.py#L520) |
 | 4Nb | `run_lmm_chunk_source_numpy_group()` | Shared NumPy chunk-loop orchestrator for batch, streaming, LOCO, and phenotype groups; rotates each chunk once for every phenotype | [chunk_runner_numpy.py:353](../src/jamma/lmm/chunk_runner_numpy.py#L353) |
 | 4Nb | `_ChunkEngine` | Chunk buffers, live thread split, and loop counters | [chunk_runner_numpy.py:253](../src/jamma/lmm/chunk_runner_numpy.py#L253) |
 | 4Nb | `rotate()`, `rotate_genotypes()` | `U.T @ X` and `G.T @ U` for eigenvectors held as one matrix or as two factors | [eigenvectors.py:56](../src/jamma/lmm/eigenvectors.py#L56) |

@@ -20,6 +20,7 @@ from jamma.lmm.eigen_plan import (
     dsyevr_peak_gb,
     plan_eigen_driver,
 )
+from tests.assoc_writer_helpers import _captured_warnings
 from tests.fakes.jlinalg import FakeJlinalg, use_fake_jlinalg
 from tests.fakes.memory import use_fake_psutil
 
@@ -410,6 +411,15 @@ def test_symmetry_check_stays_inside_the_solver_quote(monkeypatch, n):
     finally:
         tracemalloc.stop()
     assert peak < K.nbytes
+
+
+def test_symmetry_check_reads_past_its_first_block_of_rows():
+    K = np.eye(200)
+    K[150, 100] = 0.1
+    with _captured_warnings() as messages:
+        eigendecompose_kinship(K, check_memory=False)
+
+    assert any("not symmetric" in message for message in messages)
 
 
 class TestDsyevdWorkspaceAccuracy:

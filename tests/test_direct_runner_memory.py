@@ -224,9 +224,7 @@ def test_a_kinship_that_was_copied_out_of_a_slice_can_be_used_again(run):
     genotypes, phenotypes, kinship = _inputs()
     kinship = _laid_out(kinship, "sliced")
 
-    first, second = (
-        [row.p_wald for row in run(genotypes, phenotypes, kinship, CONFIG).associations]
-        for _ in range(2)
-    )
+    first = run(genotypes, phenotypes, kinship, CONFIG).associations
+    second = run(genotypes, phenotypes, kinship, CONFIG).associations
 
     assert first == second

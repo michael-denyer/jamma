@@ -385,8 +385,8 @@ def _eigendecompose_or_reuse(
     """Return eigendecomposition, computing it if not provided.
 
     The memory check comes before the cut, so a refused run leaves the
-    caller's kinship as it was and a retry can use it. Past that check the
-    caller's array is left read-only, which ``KinshipMatrix`` refuses.
+    caller's kinship as it was and a retry can use it. A kinship that the solve
+    overwrites is left read-only, which ``KinshipMatrix`` refuses.
 
     Args:
         eigen_input: Kinship over every input row, consumed, or complete

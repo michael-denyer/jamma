@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -167,6 +168,26 @@ def test_every_streaming_key_has_a_small_chunk_twin(digest_module):
     streaming = {key for key in digests if key.endswith("/streaming")}
     assert len(streaming) == 8
     assert {f"{key}-chunk64" for key in streaming} <= set(digests)
+
+
+@pytest.mark.parametrize("lost", ["cXX", "eigenD", "eigenU"])
+def test_a_gk_eigen_run_that_writes_no_matrix_file_stops_the_digest(
+    digest_module, monkeypatch, lost
+):
+    """``--diff`` skips a key that one side lacks, so the loss must stop here."""
+    require_fixture(SYNTHETIC.bed, SYNTHETIC.bim, SYNTHETIC.fam)
+    compute = digest_module.compute_kinship
+
+    def without_one_file(config, mode):
+        compute(config, mode)
+        (path,) = config.output_dir.glob(f"*{lost}*.npy")
+        path.unlink()
+
+    monkeypatch.setattr(digest_module, "compute_kinship", without_one_file)
+
+    wrote = sorted({"cXX", "eigenD", "eigenU"} - {lost})
+    with pytest.raises(RuntimeError, match=re.escape(f"wrote {wrote}")):
+        digest_module.compute_all_digests()
 
 
 def test_digest_array_shape_prefix_prevents_reshape_collision(digest_module):

@@ -40,7 +40,7 @@ from tests.fakes.jlinalg import FakeJlinalg, use_fake_jlinalg
 from tests.fakes.memory import FakeMemoryInfo, FakeProcess, use_fake_psutil
 from tests.fixture_paths import LOCO, SYNTHETIC
 from tests.math_validation.reference import write_plink
-from tests.support import require_fixture, requires_c
+from tests.support import require_fixture, requires_c, skip_under_sanitizer
 
 pytestmark = pytest.mark.tier0
 
@@ -130,6 +130,7 @@ def cohort(tmp_path_factory) -> Path:
     return bfile
 
 
+@skip_under_sanitizer
 @pytest.mark.parametrize(
     "command",
     [("-lmm", "4", "-loco"), ("-lmm", "4", "-k", "{}.cXX.npy"), ("-gk", "1", "-eigen")],

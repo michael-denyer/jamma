@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `run_lmm_association_numpy` and `run_lmm_association_numpy_streaming` raise an
   error for a rank-deficient covariate matrix even when no SNP passes the
   filters. They used to return an empty result.
+- JAMMA fills, mirrors, forms and centres kinship matrices on several threads
+  instead of one, with bit-identical results. `JAMMA_BLAS_THREADS` sets the thread
+  count for these steps on every platform, including macOS.
 
 ### Fixed
 

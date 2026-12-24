@@ -29,7 +29,7 @@ in without pulling in the full numpy/loguru stack they are built to avoid.
 | Variable | Default | Description |
 |---|---|---|
 | `JAMMA_BACKEND` | `auto` | Force the compute backend: `auto`, `numpy`, or `numpy-streaming`. Auto-detect selects the C+NumPy runner, falling back to streaming when memory is insufficient. |
-| `JAMMA_BLAS_THREADS` | Physical core count | Thread count for NumPy BLAS operations (eigendecomposition, matmul). Controls MKL/OpenBLAS via `threadpoolctl`. **Linux/Windows only** — has no effect on macOS Accelerate. |
+| `JAMMA_BLAS_THREADS` | Physical core count | Thread count for NumPy BLAS operations (eigendecomposition, matmul), through `threadpoolctl` for MKL and OpenBLAS. Accelerate on macOS ignores it. On every platform it also sets how many threads fill, mirror, form and centre a kinship matrix. |
 | `JAMMA_LOCO_WORKERS` | `1` | Parallel chromosome workers for LOCO analysis. Each worker holds a full K_loco matrix (`n_samples² × 8` bytes), so increase with caution. |
 | `JAMMA_NO_TELEMETRY` | *(unset)* | Set to any non-empty value (not `0`) to disable local benchmark telemetry. Merged with the CLI's `--no-telemetry` / the Python API's `no_telemetry` argument onto `PipelineConfig.no_telemetry` in `pipeline.py`; `cli.py` no longer writes this variable into `os.environ` to reach `telemetry.py`, and `append_benchmark_record` takes the resolved value as an explicit argument rather than reading the variable itself. |
 | `DO_NOT_TRACK` | *(unset)* | Universal convention: set to `1` to disable JAMMA telemetry. |
@@ -57,7 +57,10 @@ jamma -lmm 1 -bfile data/my_study -loco -o output
 
 **Threading note:** `JAMMA_BLAS_THREADS` controls BLAS libraries (MKL, OpenBLAS)
 via `threadpoolctl` and does not affect OpenMP threads. On macOS with Apple Accelerate,
-`JAMMA_BLAS_THREADS` has no effect — Accelerate provides no public thread-count API.
+`JAMMA_BLAS_THREADS` does not limit BLAS — Accelerate provides no public thread-count API.
+It does set the threads that fill, mirror, form and centre a kinship matrix. Those
+steps return the same bits at any thread count. With `JAMMA_LOCO_WORKERS` above 1,
+each worker centres its own matrix with that many threads.
 The C extension runs on OpenMP on Linux. On macOS it starts its own threads, so a Mac
 needs no `libomp`. It uses up to one thread per physical core, and JAMMA has no setting
 to lower that.

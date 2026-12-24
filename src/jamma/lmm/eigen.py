@@ -24,6 +24,7 @@ from jamma import jlinalg
 from jamma.core import memory
 from jamma.core.memory_snapshot import log_memory_snapshot
 from jamma.core.progress import timed_progress
+from jamma.core.thread_pool import map_blocks, row_blocks, split_evenly
 from jamma.core.threading import (
     blas_thread_label,
     blas_threads,
@@ -497,14 +498,33 @@ def _zero_small_eigenvalues(
     return int(np.sum(negative)), int(np.sum(near_zero))
 
 
+_MEAN_COLUMNS = 1024
+
+
 def center_kinship(K: np.ndarray) -> None:
     """Centre an analysis kinship matrix in place, as GEMMA's CenterMatrix does.
 
     Apply H K H, where H removes the sample mean, before individual weighting
     and eigendecomposition. A principal submatrix of centred full kinship is
     generally not itself centred. Only O(n) scratch is needed.
+
+    Threads split the column means by column. NumPy adds the rows of a block in
+    order, as it does for the whole matrix, unless the block is one column wide.
+    ``split_evenly`` never cuts one that narrow, so the thread count cannot
+    change the result.
     """
-    means = K.mean(axis=0)
-    K -= means[np.newaxis, :]
-    K -= means[:, np.newaxis]
-    K += means.mean()
+    n = K.shape[0]
+    means = np.concatenate(
+        map_blocks(
+            lambda columns: K[:, columns].mean(axis=0),
+            split_evenly(n, _MEAN_COLUMNS),
+        )
+    )
+    grand_mean = means.mean()
+
+    def center(rows: slice) -> None:
+        K[rows] -= means
+        K[rows] -= means[rows, np.newaxis]
+        K[rows] += grand_mean
+
+    map_blocks(center, row_blocks(n))

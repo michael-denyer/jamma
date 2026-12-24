@@ -32,6 +32,7 @@ from loguru import logger
 from jamma.core import memory
 from jamma.core.memory import array_gb
 from jamma.core.progress import progress_iterator
+from jamma.core.thread_pool import map_blocks, row_blocks
 from jamma.genotype.dataset import GenotypeDataset
 from jamma.genotype.snp_filter import validate_snp_indices
 from jamma.genotype.snp_stats import SnpStats
@@ -100,6 +101,21 @@ class LocoKinshipStream:
         return {chr_name: K.copy() for chr_name, K in self}
 
 
+def _form_loco_matrix(
+    S_full: np.ndarray, S_chr: np.ndarray | None, p_loco: int, out: np.ndarray
+) -> None:
+    """Write ``(S_full - S_chr) / p_loco`` to ``out``; None subtracts nothing."""
+
+    def form(rows: slice) -> None:
+        if S_chr is None:
+            np.divide(S_full[rows], p_loco, out=out[rows])
+        else:
+            np.subtract(S_full[rows], S_chr[rows], out=out[rows])
+            out[rows] /= p_loco
+
+    map_blocks(form, row_blocks(len(S_full)))
+
+
 def _yield_loco_matrices(
     S_full_np: np.ndarray,
     S_chr: dict[str, np.ndarray],
@@ -131,11 +147,9 @@ def _yield_loco_matrices(
                 f"are on chromosome '{chr_name}'."
             )
 
-        if p_chr == 0:
-            np.divide(S_full_np, p_loco, out=K_loco_buf)
-        else:
-            np.subtract(S_full_np, S_chr.pop(chr_name), out=K_loco_buf)
-            K_loco_buf /= p_loco
+        _form_loco_matrix(
+            S_full_np, S_chr.pop(chr_name) if p_chr else None, p_loco, K_loco_buf
+        )
         logger.debug(
             f"LOCO chr {chr_name}: {p_chr} SNPs excluded, {p_loco} SNPs retained"
         )

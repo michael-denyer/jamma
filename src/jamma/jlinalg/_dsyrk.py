@@ -6,6 +6,8 @@ from typing import Protocol
 
 import numpy as np
 
+from jamma.core.thread_pool import map_blocks
+
 
 class DsyrkBackend(Protocol):
     """Compute step behind ``dsyrk``, native or NumPy, after validation."""
@@ -93,6 +95,10 @@ def mirror_lower(result: np.ndarray) -> None:
     axes caps every temporary at the tile edge, so the scratch is constant in
     ``n`` and ``_MIRROR_SCRATCH_BYTES`` can state it exactly.
 
+    Tiles below the diagonal need no scratch and are copied on several threads,
+    longest rows first so that the threads finish together. Diagonal tiles do
+    need it, so the calling thread copies them one at a time.
+
     Raises:
         ValueError: If ``result`` is not a square matrix.
     """
@@ -103,8 +109,10 @@ def mirror_lower(result: np.ndarray) -> None:
     n = result.shape[0]
     block = min(_MIRROR_BLOCK, n) or 1
     full_il = np.tril_indices(block, -1)
-    for i in range(0, n, block):
-        j = min(i + block, n)
+    tile_rows = [slice(i, min(i + block, n)) for i in range(0, n, block)]
+
+    def copy_below_diagonal(rows: slice) -> None:
+        i, j = rows.start, rows.stop
         for column in range(0, i, block):
             # Rows i:j, columns column:column+block lie entirely below the
             # diagonal. Every such tile is full width: i is a multiple of
@@ -113,8 +121,11 @@ def mirror_lower(result: np.ndarray) -> None:
             result[column : column + block, i:j] = result[
                 i:j, column : column + block
             ].T
-        diagonal = result[i:j, i:j]
-        edge = j - i
+
+    map_blocks(copy_below_diagonal, tile_rows[::-1])
+    for rows in tile_rows:
+        diagonal = result[rows, rows]
+        edge = rows.stop - rows.start
         il = full_il if edge == block else np.tril_indices(edge, -1)
         diagonal.T[il] = diagonal[il]
 

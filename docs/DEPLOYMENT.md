@@ -169,7 +169,7 @@ the deployment.
    ```
 
    If GitHub cancelled the macOS job because no runner was free, run
-   `gh run rerun <run-id> --failed`.
+   `gh run rerun <run-id>`.
 
 5. Create a GitHub release from `master`:
 

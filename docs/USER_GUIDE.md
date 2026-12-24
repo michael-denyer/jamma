@@ -297,7 +297,7 @@ jamma -lmm 1 -bfile data/my_study -k output/kinship.cXX.npy \
 - `-cat INT [INT ...]` — Covariate column indices to one-hot encode as categorical (1-based)
 - `-maf FLOAT` — MAF threshold (default: 0.01)
 - `-miss FLOAT` — Missing rate threshold (default: 0.05)
-- `--mem-budget GB` — Memory ceiling in GB for the whole process (default: none; the preflight checks against available RAM). See [Pre-flight checks](#pre-flight-checks)
+- `--mem-budget GB` — Memory in GB that the run is planned to fit, for the whole process (default: none; the preflight checks against available RAM). See [Pre-flight checks](#pre-flight-checks)
 - `--no-check-memory` — Disable pre-flight memory checks
 - `--legacy-text` — Write kinship and eigen files in GEMMA text format instead of binary `.npy`
 - `--backend auto|numpy|numpy-streaming` — Force compute backend (default: auto)

@@ -176,6 +176,7 @@ def test_a_run_that_never_solves_leaves_the_kinship_alone(
             run(genotypes, phenotypes, kinship, config)
 
     np.testing.assert_array_equal(kinship, before)
+    assert kinship.flags.writeable
 
 
 @RUNNERS
@@ -203,7 +204,7 @@ def test_a_second_run_refuses_the_kinship_the_first_one_overwrote(run, dropped, 
     kinship = _laid_out(kinship, layout)
     run(genotypes, phenotypes, kinship, CONFIG)
 
-    with pytest.raises(ValueError, match=r"earlier run .* kinship\.copy\(\)"):
+    with pytest.raises(ValueError, match="load or compute the kinship again"):
         run(genotypes, phenotypes, kinship, CONFIG)
 
 

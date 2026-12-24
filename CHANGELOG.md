@@ -56,10 +56,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Those two runners leave a kinship that they overwrote read-only, and a second
   run with it, or with a view of it such as `kinship.T`, raises `ValueError`. It
   used to test every SNP against the overwritten matrix and report wrong
-  statistics. A matrix sliced out of a larger stack is refused only when the same
-  slice object is passed again. To fill the same array with a new kinship, set
-  `flags.writeable = True` first, on `kinship.base` if it has one and then on
-  `kinship`.
+  statistics. A copy of the overwritten matrix is not refused, so load or compute
+  the kinship again. A matrix that is part of a larger array, such as one of a
+  stack, is refused only when the same array object is passed again. To fill the
+  same array with a new kinship, set `flags.writeable = True` first, on
+  `kinship.base` if that is an array and then on `kinship`.
 
 ### Removed
 

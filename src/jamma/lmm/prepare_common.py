@@ -115,8 +115,9 @@ class KinshipMatrix:
             raise ValueError(
                 "kinship must be writeable: it is consumed in place (centred, "
                 "then overwritten by the eigendecomposition). If an earlier run "
-                "used this matrix, it no longer holds a kinship. Pass "
-                "kinship.copy() to keep the original matrix."
+                "used this matrix, load or compute the kinship again, because "
+                "neither this matrix nor a copy of it holds it any more. "
+                "Otherwise pass kinship.copy()."
             )
 
 

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [8.4.2] - 2026-12-24
+
 ### Added
 
 - `-r2`, `gwas(r2=)` and `LmmConfig.r2_threshold` set how much of a SNP the

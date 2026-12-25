@@ -16,9 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pulling gets every LOCO eigenpair, and the chunk pipeline computes every chunk
   before it reports the end. `timed_progress` shows 100% only after success, also
   while it polls, and does not wait for its worker after an interrupt. The code
-  already did all of this, so the code in the package is the same as in 8.4.3.
-- In the LOCO model, the only item of the run with one worker can now fail, as
-  every item of the larger runs can.
+  already did all of this, so the installed code is the same as in 8.4.3.
+- In the LOCO model, the run with one worker and one item can now fail at that
+  item, as every other run can at each of its items.
 
 ## [8.4.3] - 2026-12-24
 

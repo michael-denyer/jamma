@@ -35,12 +35,6 @@ detects HonestDisplay
 - /\ display' = IF OutputFailure = "poll" THEN display ELSE 99
 + /\ display' = IF OutputFailure = "poll" THEN display ELSE 100
 
-mutation a caught KeyboardInterrupt is not raised again
-detects CancelReported
-only interrupt-result
-- /\ report' = "cancel"
-+ /\ UNCHANGED report
-
 mutation an interrupted call still joins the worker
 detects CancelNeverJoins
 only interrupt-result

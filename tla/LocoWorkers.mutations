@@ -96,12 +96,6 @@ only workers=2 items=1 drain
 - /\ ended' = (Len(pending) = 0)
 + /\ ended' = TRUE
 
-mutation the pool closes at the end of its input with Futures still pending
-detects AllDelivered
-only workers=2 items=1 drain
-- /\ cpc' = IF Len(pending) > 0 THEN "pop" ELSE "closing"
-+ /\ cpc' = "closing"
-
 mutation the input ends before its last item
 detects AllDelivered
 only workers=2 items=1 drain

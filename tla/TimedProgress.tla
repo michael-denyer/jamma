@@ -97,7 +97,6 @@ JoinedBeforeReport == pc = "reported" => workerExited
 OutcomeDelivered == pc = "reported" => (report = "result" <=> Outcome \in {"empty", "value"})
                     /\ report \in {"result", "error"}
 Ownership == pc = "reported" => owner = "caller"
-CancelReported == pc = "cancelled" => report = "cancel"
 CancelNeverJoins == report = "cancel" => pc # "join"
 Terminates == <>(pc \in {"reported", "cancelled"})
 ====

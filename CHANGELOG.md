@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Six more checks in the TLA+ models. A matrix write closes its file, and
+  publishes it unless there was an error. Without an error, a caller that keeps
+  pulling gets every LOCO eigenpair, and the chunk pipeline computes every chunk
+  before it reports the end. `timed_progress` shows 100% only after success, also
+  while it polls, and does not wait for its worker after an interrupt. The code
+  already did all of this.
+
 ## [8.4.3] - 2026-12-24
 
 ### Changed

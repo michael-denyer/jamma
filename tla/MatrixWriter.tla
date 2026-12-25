@@ -122,6 +122,8 @@ DeliveryOrder == \A i \in 1..Len(written) : written[i] = i
 ErrorOrder == error = "format" => /\ reportAt = Len(written)+1 /\ reportAt \in FailAt
 NoDeliveryAfterError == error # "none" => pc \notin {"write","resubmit"}
 PublishComplete == published => error = "none" /\ Len(written) = Items /\ WorkersIdle
+PublishedAtReturn == pc = "closed" /\ error = "none" => published
+FileClosedAtReturn == pc = "closed" => file = "closed"
 JoinedAtReturn == pc = "closed" => WorkersIdle
 NoLeakAtReturn == pc = "closed" => /\ pending = <<>> /\ current = 0
                                   /\ \A j \in Jobs : state[j] \notin Held

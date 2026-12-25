@@ -158,6 +158,7 @@ Partition == /\ allocated = OutputSet \cup discarded \cup Held
              /\ discarded \cap Held = {}
 Order == \A k \in 1..Len(output) : output[k] = k
 NoDuplicate == Cardinality(OutputSet) = Len(output)
+AllComputed == report = "end" => Len(output) = Items
 ErrorOrder == report = "prepare-error" => Len(output) = IF nextItem = 1 THEN 0 ELSE nextItem - 2
 NoLeak == fg = "closed" => /\ Held = {} /\ \A s \in 1..Slots : owner[s] = "free"
 BlasLifetime == ~blasHeld => /\ bg = "off" /\ building = 0 /\ fg = "closed"

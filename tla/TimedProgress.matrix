@@ -1,5 +1,5 @@
 spec TimedProgress.tla
-check INVARIANTS TypeOK HonestCompletion JoinedBeforeReport OutcomeDelivered Ownership
+check INVARIANTS TypeOK HonestCompletion HonestDisplay JoinedBeforeReport OutcomeDelivered Ownership CancelNeverJoins
 check PROPERTIES Terminates
 run empty-value | Outcome="empty" OutputFailure="none" AllowInterrupt=FALSE
 run result | Outcome="value" OutputFailure="none" AllowInterrupt=FALSE

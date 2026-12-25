@@ -34,6 +34,18 @@ only w=2 s=2 n=3 fail=all
 - /\ published' = (error = "none")
 + /\ published' = TRUE
 
+mutation leave the file unpublished after a write without an error
+detects PublishedAtReturn
+only w=2 s=2 n=3 fail=none
+- /\ published' = (error = "none")
++ /\ UNCHANGED published
+
+mutation return without closing the temporary file
+detects FileClosedAtReturn
+only w=2 s=2 n=3 fail=none
+- /\ file' = "closed"
++ /\ UNCHANGED file
+
 mutation return from an interrupted shutdown before the workers drain
 detects JoinedAtReturn
 only w=2 s=2 n=3 fail=none

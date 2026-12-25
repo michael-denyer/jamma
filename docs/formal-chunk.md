@@ -14,9 +14,10 @@ separate model checks one, two and three executor workers.
 `FailAt` and `ComputeFailAt` allow a failure or success at every listed item;
 `prepare-all` therefore explores failures at later items as well as the first.
 The properties cover type bounds, ownership and item partition, exact delivery
-order, duplicate writes, producer-error ordering, no live leases at closed,
-BLAS lifetime, no output after end/error, return from each blocking call, close
-termination, error cleanup and full-drive termination.
+order, duplicate writes, an end only after every item, producer-error ordering,
+no live leases at closed, BLAS lifetime, no output after end/error, return from
+each blocking call, close termination, error cleanup and full-drive
+termination.
 
 ## Counterexamples and reproduction
 

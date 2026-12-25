@@ -30,6 +30,17 @@ detects HonestCompletion
 +         /\ Complete(OutputFailure # "poll", Succeeded)
 +         /\ UNCHANGED <<outcome, worker, shared>>
 
+mutation the bar reaches 100% at the estimated time
+detects HonestDisplay
+- /\ display' = IF OutputFailure = "poll" THEN display ELSE 99
++ /\ display' = IF OutputFailure = "poll" THEN display ELSE 100
+
+mutation an interrupted call still joins the worker
+detects CancelNeverJoins
+only interrupt-result
+- /\ cancelled' = TRUE
++ /\ UNCHANGED cancelled
+
 mutation BaseException escapes the worker without being published
 detects OutcomeDelivered
 only base-exception

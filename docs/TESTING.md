@@ -928,7 +928,7 @@ mutation detected. everystate appends its version, such as
 | --- | --- |
 | `tlc-matrix.sh` on `ChunkPipeline.matrix` | `SUMMARY 17 of 17 runs passed, 1158 distinct states in total` |
 | `tlc-matrix.sh` on `JoiningThreadPool.matrix` | `SUMMARY 36 of 36 runs passed, 712608 distinct states in total` |
-| `tlc-matrix.sh` on `LocoWorkers.matrix` | `SUMMARY 15 of 15 runs passed, 21210 distinct states in total` |
+| `tlc-matrix.sh` on `LocoWorkers.matrix` | `SUMMARY 15 of 15 runs passed, 21224 distinct states in total` |
 | `tlc-matrix.sh` on `MatrixWriter.matrix` | `SUMMARY 57 of 57 runs passed, 53473 distinct states in total` |
 | `tlc-matrix.sh` on `SpawnPool.matrix` | `SUMMARY 12 of 12 runs passed, 59367 distinct states in total` |
 | `tlc-matrix.sh` on `TimedProgress.matrix` | `SUMMARY 8 of 8 runs passed, 288 distinct states in total` |

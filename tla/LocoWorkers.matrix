@@ -2,7 +2,7 @@ spec LocoWorkers.tla
 check INVARIANTS TypeOK Ownership DeliveryOrder EndOrder AllDelivered NoDeliveryAfterFailure ErrorOrder WindowBound ClosedClean SetupClean InterruptNeverJoins ScopeCoversSolve
 check PROPERTIES CallsReturn CloseReturns DrainEnds
 run workers=1 items=0 drain | Workers=1 Items=0 FailAt={} InputFailAt={} SetupFailure=0 Drain=TRUE Interrupt=FALSE
-run workers=1 items=1 drain | Workers=1 Items=1 FailAt={} InputFailAt={} SetupFailure=0 Drain=TRUE Interrupt=FALSE
+run workers=1 items=1 drain | Workers=1 Items=1 FailAt={1} InputFailAt={1} SetupFailure=0 Drain=TRUE Interrupt=FALSE
 run workers=1 items=3 caller | Workers=1 Items=3 FailAt={1,2,3} InputFailAt={1,2,3} SetupFailure=0 Drain=FALSE Interrupt=TRUE
 run workers=1 items=5 drain | Workers=1 Items=5 FailAt={1,2,3,4,5} InputFailAt={1,2,3,4,5} SetupFailure=0 Drain=TRUE Interrupt=FALSE
 run workers=2 items=0 caller | Workers=2 Items=0 FailAt={} InputFailAt={} SetupFailure=0 Drain=FALSE Interrupt=TRUE

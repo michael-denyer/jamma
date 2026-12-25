@@ -83,13 +83,14 @@ callable and positive finite polling/join intervals. There is one worker in
 the shipped protocol, so a 1/2/3-worker or slot matrix would change its API
 rather than check a boundary.
 
-The six checked properties are `TypeOK`, `HonestCompletion`,
-`JoinedBeforeReport`, `OutcomeDelivered`, `Ownership` and `Terminates`.
-They check state domains, truthful completion rendering, normal reports
-following worker exit, correct success/error routing, output ownership
-transfer and eventual report/cancellation. Consumer cancellation permits a
-live daemon worker intentionally. Output/errors retain their source ownership
-until publication, then belong to the box and finally to the caller.
+The nine checked properties are `TypeOK`, `HonestCompletion`, `HonestDisplay`,
+`JoinedBeforeReport`, `OutcomeDelivered`, `Ownership`, `CancelReported`,
+`CancelNeverJoins` and `Terminates`. They check state domains, truthful
+completion rendering, normal reports following worker exit, correct
+success/error routing, output ownership transfer, an interrupt that reaches the
+caller without a join, and eventual report/cancellation. Consumer cancellation
+permits a live daemon worker intentionally. Output/errors retain their source
+ownership until publication, then belong to the box and finally to the caller.
 
 The model does not prove that LAPACK returns, floating-point accuracy, Python
 allocator success or library memory ordering. Output is an abstract value,

@@ -1,5 +1,5 @@
 spec ChunkPipeline.tla
-check INVARIANTS TypeOK Ownership Partition Order NoDuplicate ErrorOrder BlasLifetime NoLeak
+check INVARIANTS TypeOK Ownership Partition Order NoDuplicate AllComputed ErrorOrder BlasLifetime NoLeak
 check PROPERTIES NoOutputAfterTerminal BlockingReturns CloseTerminates UnwindTerminates NoCloseReachesEnd
 run slots=2 items=0 failure=none workers=1 | Slots=2 Items=0 FailAt={} ComputeFailAt={} InterruptJoin=FALSE
 run slots=2 items=0 failure=prepare-all workers=1 | Slots=2 Items=0 FailAt={} ComputeFailAt={} InterruptJoin=FALSE

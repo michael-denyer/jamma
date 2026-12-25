@@ -1,5 +1,5 @@
 spec MatrixWriter.tla
-check INVARIANTS TypeOK Ownership DeliveryOrder ErrorOrder NoDeliveryAfterError PublishComplete JoinedAtReturn NoLeakAtReturn
+check INVARIANTS TypeOK Ownership DeliveryOrder ErrorOrder NoDeliveryAfterError PublishComplete PublishedAtReturn FileClosedAtReturn JoinedAtReturn NoLeakAtReturn
 check PROPERTIES Terminates ResultReturns CloseReturns
 run w=1 s=1 n=0 fail=none | Items=0 Slots=1 Workers=1 FailAt={} InterruptJoin=TRUE
 run w=1 s=1 n=1 fail=none | Items=1 Slots=1 Workers=1 FailAt={} InterruptJoin=TRUE

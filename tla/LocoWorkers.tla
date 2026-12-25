@@ -184,6 +184,8 @@ Ownership == /\ \A i \in I: (owner[i] = "queue") <=> (\E k \in 1..Len(jobs): job
              /\ \A j, k \in 1..Len(jobs): (jobs[j] # 0 /\ jobs[j] = jobs[k]) => j = k
 DeliveryOrder == \A k \in 1..Len(delivered): delivered[k] = k
 EndOrder == ended => Len(delivered) = submitted
+\* A caller that keeps pulling gets every item and then the end, unless an error is raised.
+AllDelivered == cpc = "closed" /\ Drain /\ error = -1 => ended /\ Len(delivered) = Items
 NoDeliveryAfterFailure == \A k \in 1..Len(delivered): outcome[delivered[k]] = "ok"
 ErrorOrder == error > 0 => Len(delivered) = error - 1
 WindowBound == Cardinality({i \in I: owner[i] \in {"queue", "future"}

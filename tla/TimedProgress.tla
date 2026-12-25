@@ -92,9 +92,12 @@ TypeOK == /\ pc \in {"wait", "check", "poll", "finish", "join", "reported", "can
           /\ report \in {"none", "result", "error", "missing", "cancel"}
           /\ owner \in {"worker", "box", "caller", "free"}
 HonestCompletion == ~falseCompletion
+HonestDisplay == display = 100 => Successful
 JoinedBeforeReport == pc = "reported" => workerExited
 OutcomeDelivered == pc = "reported" => (report = "result" <=> Outcome \in {"empty", "value"})
                     /\ report \in {"result", "error"}
 Ownership == pc = "reported" => owner = "caller"
+CancelReported == pc = "cancelled" => report = "cancel"
+CancelNeverJoins == report = "cancel" => pc # "join"
 Terminates == <>(pc \in {"reported", "cancelled"})
 ====

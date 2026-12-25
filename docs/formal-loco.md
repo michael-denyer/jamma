@@ -58,6 +58,8 @@ covers partial startup, while failure entering BLAS creates no live workers.
 `TypeOK` checks state domains. `Ownership` checks queue and worker ownership,
 including duplicate jobs. `DeliveryOrder` checks the input-order prefix.
 `EndOrder` checks that end is not reported while submitted output remains.
+`AllDelivered` requires every item, then the end, when the caller keeps pulling
+and no error is raised.
 `NoDeliveryAfterFailure` requires every delivered item to have a successful
 outcome. `ErrorOrder` requires all preceding items before a solve error is
 reported. Input-producer failures have no promise to drain earlier solves.

@@ -38,6 +38,14 @@ only slots=2 items=3 failure=none
 - output' = Append(output, contents[Slot(current)])
 + output' = Append(output, contents[Slot(current)]) \o <<contents[Slot(current)]>>
 
+mutation the background thread reports the end one chunk early
+detects AllComputed
+only slots=2 items=3 failure=none
+- BeginPrepare == /\ bg = "queued"
+-                 /\ IF nextItem > Items
++ BeginPrepare == /\ bg = "queued"
++                 /\ IF nextItem >= Items
+
 mutation background error reported before the current chunk is computed
 detects ErrorOrder
 only slots=2 items=3 failure=prepare-all

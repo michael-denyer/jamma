@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- CI enforces the 80% coverage floor for the whole package. The
+  `slipcover --fail-under` flag it relied on never ran, because pytest exits the
+  process first.
+
+### Changed
+
+- CI collects coverage with three test workers, and runs the mathematical
+  mutations beside the test jobs instead of after them.
+
 ## [8.4.4] - 2026-12-25
 
 ### Added

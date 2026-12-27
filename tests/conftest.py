@@ -11,8 +11,6 @@ import pytest
 from bed_reader import to_bed
 from loguru import logger
 
-from tests.fixture_paths import SYNTHETIC
-
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
 import check_c_extension_freshness as freshness
@@ -71,6 +69,8 @@ def sample_plink_data() -> Path:
     Returns:
         Path prefix for gemma_synthetic PLINK files (without .bed/.bim/.fam extension)
     """
+    from tests.fixture_paths import SYNTHETIC
+
     return SYNTHETIC.bfile
 
 
@@ -131,6 +131,8 @@ def synthetic_data_with_covariates(synthetic_data):
     The covariates.txt file already includes the intercept column (first column
     is all 1.0), matching GEMMA's internal representation when -c is used.
     """
+    from tests.fixture_paths import SYNTHETIC
+
     genotypes, kinship, phenotypes, snp_info = synthetic_data
     covariates = np.loadtxt(SYNTHETIC.covariates)
     return genotypes, kinship, phenotypes, snp_info, covariates
@@ -143,6 +145,7 @@ def synthetic_data():
     from jamma.io import read_fam_phenotypes
     from jamma.kinship.io import read_kinship_matrix
     from tests.builders import read_plink_genotypes
+    from tests.fixture_paths import SYNTHETIC
 
     genotypes = read_plink_genotypes(SYNTHETIC.bfile)
     kinship = read_kinship_matrix(SYNTHETIC.kinship)

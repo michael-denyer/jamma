@@ -48,3 +48,29 @@ def test_losing_a_quarter_of_one_subsystem_fails(tmp_path, subsystem):
 
     assert proc.returncode == 1, proc.stdout
     assert f"src/jamma/{subsystem}/" in proc.stderr
+
+
+def test_low_total_fails_while_every_subsystem_passes(tmp_path):
+    """Only the whole-package floor sees modules outside the four subsystems."""
+    proc = _check(tmp_path, {**dict.fromkeys(SUBSYSTEMS, 85), "core": 0})
+
+    assert proc.returncode == 1, proc.stdout
+    assert "src/jamma/ " in proc.stderr
+    assert not any(f"src/jamma/{name}/" in proc.stderr for name in SUBSYSTEMS)
+
+
+def test_root_conftest_does_not_import_jamma():
+    """An xdist worker loads it before slipcover starts to record coverage.
+
+    A module imported by then counts only the lines that ran at import.
+    """
+    code = "import sys, tests.conftest; sys.exit('jamma' in sys.modules)"
+    proc = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=SCRIPT.parent.parent,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+    assert proc.returncode == 0, proc.stderr

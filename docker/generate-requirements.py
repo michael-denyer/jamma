@@ -42,25 +42,25 @@ BUILD_TARGET = ROOT / "docker" / "requirements-build.txt"
 
 MKL_PINS = (
     (
-        "mkl==2026.2.2",
-        "da6a4d229212bd108929feab917e250bbed701320b84fdec47676e313c4e6152",
+        "mkl==2026.3.0",
+        "8ace7c0fe1681d6edd5e88caec97cea52cc573a82edbfefeb6ef263bb4e88034",
     ),
     (
-        "intel-openmp==2026.2.1",
-        "3d5ff37f77fc6500bf2f15d66f0d7c0a2dd4bda26d56396ead80f7140b3bbf7f",
+        "intel-openmp==2026.3.0",
+        "d6592dee921909ba13bae4a0a0bfd86bcd4cf96d75670a94a92e598400487e45",
     ),
     (
-        "intel-cmplr-lib-ur==2026.2.1",
-        "5b4569eccc741bc9ccbab95a68df16c985f74034bdac46a5e1dcabcc0cbbbfa5",
+        "intel-cmplr-lib-ur==2026.3.0",
+        "71f248e6e1636f5de140e5a2ca3ffb89d554269a3969f2f8b22d6819ac7d2cf6",
     ),
-    ("umf==1.2.0", "238d186fdd9e9c0fe1489da95b19b0b79045fe26c4aa98bd0a022a2a3603c195"),
+    ("umf==1.3.0", "25428959f4fe9229d1951e2481f467834b0ec9d7d6aca59ebf8b98f4b0adf83f"),
     (
-        "tbb==2023.2.0",
-        "7d80615b6e970f11671fa05b6eaa9483ac864fbfe525ac280271a78b37870b7c",
+        "tbb==2023.3.0",
+        "ad884a8b7b2f7dcc80fbfc995b8d54778a73b1a2cbe7dcf9e867224ccfea25ed",
     ),
     (
-        "tcmlib==1.6.0",
-        "46c2491988bfd18c4733eeb08aca6a386706a497b92cc51d155f37ddea003c14",
+        "tcmlib==1.7.0",
+        "e697db83e6aea89854ddb128f93834eceb03415358c3ff7fde7c4792dadc25d5",
     ),
 )
 

@@ -1,20 +1,17 @@
 #!/usr/bin/env python3
-"""Enforce per-subsystem coverage thresholds on top of the global gate.
+"""Enforce the coverage floors: the whole package and each high-risk subsystem.
 
-The global ``slipcover --fail-under 80`` in CI is a coarse signal. This
-script parses slipcover's JSON output and applies stricter, subsystem-
-specific thresholds for the high-risk areas (LMM, jlinalg, kinship) so
-that a regression in critical numerical code can't be masked by
+This script parses slipcover's JSON output. The subsystem floors (LMM, jlinalg,
+kinship, I/O) stop a regression in critical numerical code from being masked by
 over-tested utility modules.
 
-Subsystem thresholds are intentionally below the *current* coverage of
-each subsystem so the gate enforces a floor without becoming a ratchet
-that drives test-padding for its own sake. Bump them after meaningful
-test additions, not after every measurement.
+Floors are intentionally below the *current* coverage so the gate does not
+become a ratchet that drives test-padding for its own sake. Bump them after
+meaningful test additions, not after every measurement.
 
 Usage::
 
-    slipcover --source src/jamma --json coverage.json -m pytest ...
+    slipcover --source src/jamma --json --out coverage.json -m pytest ...
     python scripts/check_subsystem_coverage.py coverage.json
 """
 
@@ -26,6 +23,7 @@ from pathlib import Path
 from typing import TypedDict
 
 SUBSYSTEM_THRESHOLDS: tuple[tuple[str, float], ...] = (
+    ("src/jamma/", 80.0),
     ("src/jamma/lmm/", 80.0),
     ("src/jamma/jlinalg/", 80.0),
     ("src/jamma/kinship/", 80.0),
@@ -67,7 +65,7 @@ def main(argv: list[str]) -> int:
     if len(argv) != 1:
         sys.stderr.write(
             "usage: check_subsystem_coverage.py <coverage.json>\n"
-            "Generate the input with `slipcover --json coverage.json`.\n"
+            "Generate the input with `slipcover --json --out coverage.json`.\n"
         )
         return 2
     json_path = Path(argv[0])
@@ -107,12 +105,12 @@ def main(argv: list[str]) -> int:
 
     if failures:
         sys.stderr.write(
-            "\nSubsystem coverage check FAILED:\n"
+            "\nCoverage check FAILED:\n"
             + "\n".join(f"  - {line}" for line in failures)
             + "\n"
         )
         return 1
-    sys.stdout.write("\nAll subsystems meet their coverage thresholds.\n")
+    sys.stdout.write("\nAll coverage floors met.\n")
     return 0
 
 

@@ -155,8 +155,9 @@ uv run pytest tests/ --randomly-seed=12345
 uv run pytest tests/ -p no:randomly              # disable
 
 # Coverage (matches CI)
-uv run slipcover --source src/jamma --fail-under 80 -m pytest \
-  -m "not tier2 and not slow and not benchmark" -v -n0 -o 'addopts='
+uv run slipcover --source src/jamma --json --out coverage.json -m pytest \
+  -m "not tier2 and not slow and not benchmark" -v -n 3 -o 'addopts='
+uv run python scripts/check_subsystem_coverage.py coverage.json
 ```
 
 ### 1.8 Benchmarks
@@ -182,7 +183,7 @@ computation.
 |----------|---------|-------------|
 | `ci.yml` → `lint` | push/PR | `prek run --all-files` |
 | `ci.yml` → `test` (Linux 3.11/3.12/3.13/3.14, Linux MKL ILP64) | push/PR | `pytest -m "not tier2 and not slow and not benchmark" -v -n 3` |
-| `ci.yml` → `coverage` | push/PR | `slipcover --fail-under 80 -m pytest ... -n0` plus per-subsystem floors via `scripts/check_subsystem_coverage.py` (80% each for lmm, jlinalg, kinship and io) |
+| `ci.yml` → `coverage` | push/PR | `slipcover -m pytest ... -n 3`, then `scripts/check_subsystem_coverage.py` (80% each for the whole package, lmm, jlinalg, kinship and io) |
 | `ci.yml` → `package-smoke` | push/PR | Verify the sdist and wheel contents, compare installed native libraries with the wheel, check which libraries load, exercise the CLI, and test runtime repair on a disposable copy |
 | `ci.yml` → `link-check` | push/PR | lychee `--offline` over every `.md`, sharing `lychee.toml` with the pre-commit hook |
 | `ci.yml` → `numpy-fallback-parity` | push/PR | `JAMMA_FORCE_NUMPY_FALLBACK=1 pytest -m tier1 tests/ -x -n 3`. GEMMA parity had never once run under the forced fallback; this job closes that gap for the tier1 selection. Not yet a required context — it waits for a week of green on master before joining the branch protection ruleset by name |

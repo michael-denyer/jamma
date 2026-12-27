@@ -322,14 +322,11 @@ jobs:
           uv run slipcover \
             --source src/jamma \
             --json --out coverage.json \
-            --fail-under 80 \
-            -m pytest -m "not tier2 and not slow and not benchmark" -v -n0 -o 'addopts='
+            -m pytest -m "not tier2 and not slow and not benchmark" -v -n 3 -o 'addopts='
 
-      - name: Per-subsystem coverage thresholds
-        # Stricter floor for the high-risk numerical subsystems. The
-        # global --fail-under 80 above is a coarse gate; this step makes
-        # sure regressions in lmm/jlinalg/kinship/io can't be hidden by
-        # over-tested utility modules.
+      - name: Coverage thresholds
+        # The only coverage gate. `slipcover --fail-under` can't gate pytest,
+        # which exits the process before slipcover compares the total.
         run: uv run python scripts/check_subsystem_coverage.py coverage.json
 
   # GEMMA parity under the forced NumPy fallback. No parity test had ever
@@ -368,19 +365,11 @@ jobs:
           path: ${{ runner.temp }}/math-validation
           if-no-files-found: error
 
-  # Always runs, without a paths filter. Safe to require after this job has
-  # passed on master. Fallback keeps its separate one-week stability policy.
-  numerical-validation:
-    name: numerical-validation
-    needs: test
-    if: always()
+  mathematical-mutations:
+    name: mathematical-mutations
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - name: Require every test job's numerical evidence
-        env:
-          PLATFORM_RESULT: ${{ needs.test.result }}
-        run: test "$PLATFORM_RESULT" = success
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
@@ -395,6 +384,23 @@ jobs:
           name: mathematical-mutation-smoke
           path: ${{ runner.temp }}/mutations.json
           if-no-files-found: error
+
+  # Always runs, without a paths filter. Safe to require after this job has
+  # passed on master. Fallback keeps its separate one-week stability policy.
+  numerical-validation:
+    name: numerical-validation
+    needs: [test, mathematical-mutations]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require the test and mutation results
+        env:
+          PLATFORM_RESULT: ${{ needs.test.result }}
+          MUTATION_RESULT: ${{ needs.mathematical-mutations.result }}
+        run: |
+          test "$PLATFORM_RESULT" = success
+          test "$MUTATION_RESULT" = success
 
   # Markdown link checker (offline). Runs on every PR and verifies that
   # every relative link and anchor in every .md file resolves. Does not

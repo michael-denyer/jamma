@@ -8,18 +8,24 @@
 # JAMMA and the ILP64 NumPy wheel are installed separately (see the Dockerfile)
 # so this file can use the default PyPI index safely.
 
-mkl==2026.2.2 \
-    --hash=sha256:da6a4d229212bd108929feab917e250bbed701320b84fdec47676e313c4e6152
-intel-openmp==2026.2.1 \
-    --hash=sha256:3d5ff37f77fc6500bf2f15d66f0d7c0a2dd4bda26d56396ead80f7140b3bbf7f
-intel-cmplr-lib-ur==2026.2.1 \
-    --hash=sha256:5b4569eccc741bc9ccbab95a68df16c985f74034bdac46a5e1dcabcc0cbbbfa5
-umf==1.2.0 \
-    --hash=sha256:238d186fdd9e9c0fe1489da95b19b0b79045fe26c4aa98bd0a022a2a3603c195
-tbb==2023.2.0 \
-    --hash=sha256:7d80615b6e970f11671fa05b6eaa9483ac864fbfe525ac280271a78b37870b7c
-tcmlib==1.6.0 \
-    --hash=sha256:46c2491988bfd18c4733eeb08aca6a386706a497b92cc51d155f37ddea003c14
+mkl==2026.3.0 \
+    --hash=sha256:8ace7c0fe1681d6edd5e88caec97cea52cc573a82edbfefeb6ef263bb4e88034 \
+    --hash=sha256:f8bc30732ace86d56da9665d8d6261f110242affb43eadf14d603f19089d28f3
+intel-openmp==2026.3.0 \
+    --hash=sha256:8cfd19b6b5aac0f96e10ec40ed34930b0761142fb4f056e3a495d440ab559785 \
+    --hash=sha256:d6592dee921909ba13bae4a0a0bfd86bcd4cf96d75670a94a92e598400487e45
+intel-cmplr-lib-ur==2026.3.0 \
+    --hash=sha256:1ea9eda689b800b1cfe394da9aea5b9f0ecb4d14f3723f93d8d4e65ffe6b97c9 \
+    --hash=sha256:71f248e6e1636f5de140e5a2ca3ffb89d554269a3969f2f8b22d6819ac7d2cf6
+umf==1.3.0 \
+    --hash=sha256:25428959f4fe9229d1951e2481f467834b0ec9d7d6aca59ebf8b98f4b0adf83f \
+    --hash=sha256:df274bee794e116d40049243b9e29036bd11091c8ee00f0d4dfca11dcfb93946
+tbb==2023.3.0 \
+    --hash=sha256:5c17113101423a7ca6e6b5054ee45645f552c0c29d55c497d382dadf1bd8060c \
+    --hash=sha256:ad884a8b7b2f7dcc80fbfc995b8d54778a73b1a2cbe7dcf9e867224ccfea25ed
+tcmlib==1.7.0 \
+    --hash=sha256:e697db83e6aea89854ddb128f93834eceb03415358c3ff7fde7c4792dadc25d5 \
+    --hash=sha256:ffef1e8368f110a31096314fad3de2177a89f5b030fa79ed2d1674f83011d208
 bed-reader==1.3.0 \
     --hash=sha256:015e734bebf5fcbf6046b9737343c01ccee05c11ee74c08b43295a3e14522691 \
     --hash=sha256:08b61f71dd96f22aa8068ebc645cc32719820bf4ab196156e82b272971a17cc4 \

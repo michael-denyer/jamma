@@ -120,7 +120,7 @@ repos:
   # rule config, and the CI markdown-lint job (.github/workflows/ci.yml)
   # runs the same binary with the same config so the two cannot drift.
   - repo: https://github.com/DavidAnson/markdownlint-cli2
-    rev: d4df4cec471ce155946474590d7b95920f623ccb  # v0.24.2
+    rev: f9ea9a3fc0aa417e7aa0eef0d2477acbc75278c3  # v0.25.0
     hooks:
       - id: markdownlint-cli2
         files: \.md$

@@ -193,6 +193,7 @@ jobs:
         with:
           name: sanitizer-logs-${{ github.run_id }}
           path: sanitizer-run.log
+          if-no-files-found: error
           retention-days: 30
 
       - name: Upload native sanitizer log
@@ -201,6 +202,7 @@ jobs:
         with:
           name: native-sanitizer-log-${{ github.run_id }}
           path: native-sanitizer-run.log
+          if-no-files-found: error
           retention-days: 30
 
   asan-sentinel-meta-test:
@@ -339,6 +341,7 @@ jobs:
           path: |
             sentinel-run.log
             asan-trace.*
+          if-no-files-found: error
           retention-days: 30
 
   issue-on-failure:

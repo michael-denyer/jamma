@@ -147,7 +147,7 @@ refactor: extract _yield_loco_matrices helper
    - **coverage** job: slipcover over the suite with `-n 3 -m "not tier2 and not slow and not benchmark"`, with whole-package and per-subsystem floors from `scripts/check_subsystem_coverage.py`
    - **link-check** job: lychee in `--offline` mode over every `.md`
 
-5. Other workflows catch what a local run never exercises. Only `fingerprint.yml`, `codeql.yml`, and `security.yml` among them run on a PR:
+5. Other workflows catch what a local run never exercises. Only `fingerprint.yml`, `codeql.yml`, `security.yml`, and `zizmor.yml` among them run on a PR:
 
    | Workflow | What it catches |
    |----------|-----------------|
@@ -157,6 +157,7 @@ refactor: extract _yield_loco_matrices helper
    | `sanitizers.yml` | ASAN and UBSAN over the C extensions, weekly |
    | `flaky-detect.yml` | Repeated runs under five seeds, to surface flaky tests |
    | `codeql.yml`, `security.yml` | Static analysis and dependency scanning |
+   | `zizmor.yml` | Security and correctness problems in the workflows, with zizmor and arbitre. Run arbitre locally with `uv run --isolated --only-group workflow-lint arbitre` |
    | `link-check-external.yml` | Online link check, weekly; opens an issue instead of blocking merge |
 
 ## Benchmarks

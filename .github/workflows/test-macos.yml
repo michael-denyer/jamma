@@ -25,7 +25,7 @@ concurrency:
 jobs:
   test-macos:
     name: ARM Mac + NumPy
-    runs-on: macos-latest
+    runs-on: macos-26
     timeout-minutes: 20
     env:
       EXPECTED_BLAS_BACKEND: Accelerate-ILP64

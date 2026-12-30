@@ -1,0 +1,7 @@
+# Three pedantic rules run beside the default profile. They are warnings by
+# default, and a warning does not fail the job.
+profile: default
+rules:
+  unused-workflow-input: error
+  fail-fast-action-inputs: error
+  mutable-runner-label: error

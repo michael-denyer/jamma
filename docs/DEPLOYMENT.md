@@ -118,7 +118,7 @@ on manual dispatch.
 
 ### Baseline wheels (`build_wheels` job)
 
-Runs on `ubuntu-latest` and `macos-latest`.
+Runs on `ubuntu-24.04` and `macos-26`.
 
 | Setting | Value |
 |---|---|

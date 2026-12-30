@@ -30,3 +30,13 @@ required-checks:
     branches: [master]
   - name: vuln-scan
     branches: [master]
+
+ignores:
+  - rule: unpinnable-action
+    uses: ossf/scorecard-action
+    file: .github/workflows/scorecard.yml
+    reason: Upstream runs its Docker image by release tag, and offers no digest.
+  - rule: unpinnable-action
+    uses: google/osv-scanner-action/osv-scanner-action
+    file: .github/workflows/security.yml
+    reason: Upstream runs its Docker image by release tag, and offers no digest.

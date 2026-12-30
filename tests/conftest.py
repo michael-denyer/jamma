@@ -9,11 +9,14 @@ from pathlib import Path
 import numpy as np
 import pytest
 from bed_reader import to_bed
+from hypothesis import settings
 from loguru import logger
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
 import check_c_extension_freshness as freshness
+
+settings.register_profile("fuzz", derandomize=False, deadline=None, print_blob=True)
 
 
 @pytest.fixture(autouse=True)

@@ -1,0 +1,43 @@
+# arbitre runs beside zizmor in zizmor.yml, and both honor the comment
+# `# zizmor: ignore[...]`. Any finding fails the job, at any level.
+profile: pedantic
+
+rules:
+  # Style only.
+  require-shell: off
+  require-expression-wrapping: off
+  # actionlint 1.7.12 rejects the $/... syntax. .zizmor.yml turns it off too.
+  self-repository: off
+  # Allow main beside master. A filter that misses master is still an error.
+  unmatched-branch-filter:
+    pedantic: false
+  # Same wait as Dependabot's cooldown.
+  action-release-cooldown:
+    days: 7
+
+config-secrets: [BIOTOOLS_TOKEN]
+config-variables: []
+
+# Checks that the ruleset on master requires. The matrix jobs of ci.yml and
+# codeql.yml are missing because arbitre cannot resolve their names.
+required-checks:
+  - name: lint
+    branches: [master]
+  - name: link-check
+    branches: [master]
+  - name: Coverage (slipcover)
+    branches: [master]
+  - name: Package smoke (sdist + wheel import)
+    branches: [master]
+  - name: vuln-scan
+    branches: [master]
+
+ignores:
+  - rule: unpinnable-action
+    uses: ossf/scorecard-action
+    file: .github/workflows/scorecard.yml
+    reason: Upstream runs its Docker image by release tag, and offers no digest.
+  - rule: unpinnable-action
+    uses: google/osv-scanner-action/osv-scanner-action
+    file: .github/workflows/security.yml
+    reason: Upstream runs its Docker image by release tag, and offers no digest.

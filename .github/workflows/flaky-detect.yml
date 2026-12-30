@@ -1,7 +1,8 @@
 name: Flaky-Test Detection
 
-# Rotate the pytest-randomly seed across multiple weekly runs and report any
-# tests that fail under one seed but pass under another. This catches:
+# Run the default suite under ten new random seeds each week and report any
+# test that fails under one of them. The seed sets the test order and the inputs
+# that Hypothesis generates. This catches:
 #
 #   * Order-dependent tests (ones that rely on a previous test's side effect).
 #   * Hypothesis-driven tests with hidden seed-dependent flakes.
@@ -19,7 +20,7 @@ on:
   workflow_dispatch:
     inputs:
       seeds:
-        description: 'Comma-separated seeds (default rotates 5)'
+        description: 'Comma-separated seeds, such as 7,42 (default: 10 random seeds)'
         default: ''
         required: false
 
@@ -34,16 +35,33 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  pick-seeds:
+    name: pick-seeds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      seeds: ${{ steps.pick.outputs.seeds }}
+    steps:
+      - name: Pick seeds
+        id: pick
+        env:
+          SEEDS: ${{ inputs.seeds }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SEEDS" ]; then
+            SEEDS=$(python3 -c 'import secrets; print(*(secrets.randbelow(2**32) for _ in range(10)), sep=",")')
+          fi
+          echo "seeds=[$SEEDS]" >> "$GITHUB_OUTPUT"
+
   rotate-seeds:
     name: rotate-seeds
+    needs: pick-seeds
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        # Five distinct seeds. Keep small until we measure flake rate;
-        # bumping is cheap once the workflow is established.
-        seed: [11, 41867, 2718281, 31415926, 1234567890]
+        seed: ${{ fromJSON(needs.pick-seeds.outputs.seeds) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -54,10 +72,14 @@ jobs:
 
       - name: Run default suite under seed ${{ matrix.seed }}
         env:
-          RANDOMLY_SEED: ${{ matrix.seed }}
+          SEED: ${{ matrix.seed }}
+        # Hypothesis ignores its seed when it detects CI. The fuzz profile, from
+        # tests/conftest.py, makes it use the seed.
         run: |
           uv run pytest \
-            --randomly-seed="$RANDOMLY_SEED" \
+            --randomly-seed="$SEED" \
+            --hypothesis-profile=fuzz \
+            --hypothesis-seed="$SEED" \
             --no-cov \
             -o "addopts=-n 3 --timeout=120 --benchmark-skip -m 'not slow and not tier2'"
 
@@ -83,7 +105,7 @@ jobs:
           label: flaky-test
           body: |
             Weekly seed-rotation run [#${{ github.run_id }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
-            failed for at least one seed. Inspect the matrix run logs to find which seed surfaced the flake.
+            failed for at least one seed. The name of each failed `rotate-seeds` job holds its seed.
 
             This is a non-blocking triage signal — not a merge regression.
-            Reproduce locally with: `uv run pytest --randomly-seed=<seed>`.
+            Reproduce locally with: `uv run pytest --randomly-seed=<seed> --hypothesis-profile=fuzz --hypothesis-seed=<seed>`.

@@ -147,7 +147,7 @@ refactor: extract _yield_loco_matrices helper
    - **coverage** job: slipcover over the suite with `-n 3 -m "not tier2 and not slow and not benchmark"`, with whole-package and per-subsystem floors from `scripts/check_subsystem_coverage.py`
    - **link-check** job: lychee in `--offline` mode over every `.md`
 
-5. Other workflows catch what a local run never exercises. Only `fingerprint.yml`, `codeql.yml`, and `security.yml` among them run on a PR:
+5. Other workflows catch what a local run never exercises. Only `fingerprint.yml`, `codeql.yml`, `security.yml`, and `zizmor.yml` among them run on a PR:
 
    | Workflow | What it catches |
    |----------|-----------------|
@@ -155,8 +155,9 @@ refactor: extract _yield_loco_matrices helper
    | `test-macos.yml` | The default test suite on ARM macOS (3.12) with Accelerate, on push to master and weekly. Test a branch with `gh workflow run test-macos.yml --ref <branch>` |
    | `fingerprint.yml` | Bit-level drift in the C accelerator, on any PR touching `_lmm_*.c`, `_lmm_*.h`, or `_build_support/` |
    | `sanitizers.yml` | ASAN and UBSAN over the C extensions, weekly |
-   | `flaky-detect.yml` | Repeated runs under five seeds, to surface flaky tests |
+   | `flaky-detect.yml` | Repeated runs under ten random seeds, to surface flaky tests and new property-test inputs |
    | `codeql.yml`, `security.yml` | Static analysis and dependency scanning |
+   | `zizmor.yml` | Security and correctness problems in the workflows, with zizmor and arbitre. Run arbitre locally with `uv run --isolated --only-group workflow-lint arbitre`, and add `--online` for the checks that ask GitHub. When the ruleset on master changes, update `required-checks` in `.github/arbitre.yaml` |
    | `link-check-external.yml` | Online link check, weekly; opens an issue instead of blocking merge |
 
 ## Benchmarks

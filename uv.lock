@@ -20,6 +20,19 @@ resolution-markers = [
 ]
 
 [[package]]
+name = "arbitre"
+version = "3.2.0"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/a1/a9/a3b075f639aedb2888727c76024cf348bd1e3e0762be457a6ab507c4c217/arbitre-3.2.0-py3-none-macosx_10_12_x86_64.whl", hash = "sha256:2880486bd787b37d6c1a33f6b60bc13dd14ea834471e7e170d6d85ec4a893802", size = 9565187, upload-time = "2026-12-26T16:12:35.74Z" },
+    { url = "https://files.pythonhosted.org/packages/42/ab/eb4ce89ccf1a0f56ec10738409b2d5ed2a51e702b481ed5dcc9116a94ac9/arbitre-3.2.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:bb04c2787d03ebc11f4f7a53f9819cfff2bf444f2e95ce807d6e6c074efd7395", size = 8627205, upload-time = "2026-12-26T16:12:37.637Z" },
+    { url = "https://files.pythonhosted.org/packages/c4/6e/02246c0c2e2dab16a748374f581465b04cb2149e08dc725ce5c9ba2c064f/arbitre-3.2.0-py3-none-manylinux_2_17_aarch64.whl", hash = "sha256:1a6235b5d3179b645988355270896b6b58dcdaa4a87988b3143b321ddd97d939", size = 8859876, upload-time = "2026-12-26T16:12:39.57Z" },
+    { url = "https://files.pythonhosted.org/packages/21/7c/a2018f5c8b844d5b19eed6eec85007d1ccac5a2046250890cb73da243f36/arbitre-3.2.0-py3-none-manylinux_2_17_x86_64.whl", hash = "sha256:92f9ee005e38ba7c38c6c7b1354f771ac3216a6bffe3e9e586884b21298d569a", size = 9735997, upload-time = "2026-12-26T16:12:41.432Z" },
+    { url = "https://files.pythonhosted.org/packages/aa/34/7dae24c2067530403851c3e7b86e2e9f31a6aac6d72d551396e7d77e9844/arbitre-3.2.0-py3-none-win_amd64.whl", hash = "sha256:ff28ed4d1e2163050a9bfd5ffd066a7bcba265b7cbab2aa43d1e8ac05ac48605", size = 9158872, upload-time = "2026-12-26T16:12:43.671Z" },
+    { url = "https://files.pythonhosted.org/packages/06/59/5b5ba0c10d5dce00a905560ca4b6a8353bce1bfa81b792b1cb87c6070606/arbitre-3.2.0-py3-none-win_arm64.whl", hash = "sha256:4b7068a89e363044fc42892139a97f1315015dccefaf6afe9e51a91fe37824d6", size = 8631338, upload-time = "2026-12-26T16:12:45.507Z" },
+]
+
+[[package]]
 name = "backports-zstd"
 version = "1.7.0"
 source = { registry = "https://pypi.org/simple" }
@@ -496,6 +509,9 @@ docker-build = [
     { name = "hatch-fancy-pypi-readme" },
     { name = "hatchling" },
 ]
+workflow-lint = [
+    { name = "arbitre" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -564,6 +580,7 @@ docker-build = [
     { name = "hatch-fancy-pypi-readme", specifier = "==25.1.0" },
     { name = "hatchling", specifier = "==1.33.0" },
 ]
+workflow-lint = [{ name = "arbitre", specifier = "==3.2.0" }]
 
 [[package]]
 name = "loguru"

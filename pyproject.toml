@@ -321,3 +321,6 @@ docker-build = [
     "hatchling==1.33.0",
     "hatch-fancy-pypi-readme==25.1.0",
 ]
+# GitHub Actions linter for the workflow-lint job. Exact-pinned like ty, and
+# outside dev so that job installs nothing else.
+workflow-lint = ["arbitre==3.2.0"]

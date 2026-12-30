@@ -42,6 +42,8 @@ WRITEABLE = "WRITEABLE"
 hom = "hom"
 # Real macOS tool name for wheel dependency bundling (not "deallocate").
 delocate = "delocate"
+# Name of the GitHub Actions linter (not "arbiter").
+arbitre = "arbitre"
 # einsum index labels. "pn" = "SNPs x samples", "lik" = likelihood.
 pn = "pn"
 lik = "lik"

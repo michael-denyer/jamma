@@ -12,8 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CI enforces the 80% coverage floor for the whole package. The
   `slipcover --fail-under` flag it relied on never ran, because pytest exits the
   process first.
+- The weekly flaky-test run draws ten new random seeds, and each seed now changes
+  the inputs of the property tests. It used to repeat five fixed seeds, and
+  Hypothesis ignored them because it generates the same inputs on every CI run.
 - `flaky-detect.yml` runs the seeds you pass to a manual run. It used to ignore
-  them and run its five defaults.
+  them.
 - Two CI steps fail when a command inside a pipeline fails, and the sanitizer
   workflow fails when a log it should upload is missing.
 
@@ -21,7 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - CI collects coverage with three test workers, and runs the mathematical
   mutations beside the test jobs instead of after them.
-- CI checks the workflows with arbitre 3.2.0 as well as zizmor.
+- CI checks the workflows with arbitre 3.2.0 as well as zizmor, with its pedantic
+  profile and its online checks.
 - The macOS jobs name the `macos-26` runner instead of `macos-latest`, which is the
   same image today.
 

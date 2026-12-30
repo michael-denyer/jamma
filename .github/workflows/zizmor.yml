@@ -50,4 +50,8 @@ jobs:
       # Installed from uv.lock because jdx/arbitre, the published action, does
       # not verify the binary it downloads. Rules are in .github/arbitre.yaml.
       - name: Run arbitre
-        run: uv run --locked --only-group workflow-lint arbitre --no-online --format github
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: >-
+          uv run --locked --only-group workflow-lint
+          arbitre --online --strict-exit --format github

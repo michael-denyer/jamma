@@ -155,9 +155,9 @@ refactor: extract _yield_loco_matrices helper
    | `test-macos.yml` | The default test suite on ARM macOS (3.12) with Accelerate, on push to master and weekly. Test a branch with `gh workflow run test-macos.yml --ref <branch>` |
    | `fingerprint.yml` | Bit-level drift in the C accelerator, on any PR touching `_lmm_*.c`, `_lmm_*.h`, or `_build_support/` |
    | `sanitizers.yml` | ASAN and UBSAN over the C extensions, weekly |
-   | `flaky-detect.yml` | Repeated runs under five seeds, to surface flaky tests |
+   | `flaky-detect.yml` | Repeated runs under ten random seeds, to surface flaky tests and new property-test inputs |
    | `codeql.yml`, `security.yml` | Static analysis and dependency scanning |
-   | `zizmor.yml` | Security and correctness problems in the workflows, with zizmor and arbitre. Run arbitre locally with `uv run --isolated --only-group workflow-lint arbitre` |
+   | `zizmor.yml` | Security and correctness problems in the workflows, with zizmor and arbitre. Run arbitre locally with `uv run --isolated --only-group workflow-lint arbitre`, and add `--online` for the checks that ask GitHub. When the ruleset on master changes, update `required-checks` in `.github/arbitre.yaml` |
    | `link-check-external.yml` | Online link check, weekly; opens an issue instead of blocking merge |
 
 ## Benchmarks

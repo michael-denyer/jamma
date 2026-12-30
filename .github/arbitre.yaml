@@ -1,7 +1,32 @@
-# Three pedantic rules run beside the default profile. They are warnings by
-# default, and a warning does not fail the job.
-profile: default
+# arbitre runs beside zizmor in zizmor.yml, and both honor the comment
+# `# zizmor: ignore[...]`. Any finding fails the job, at any level.
+profile: pedantic
+
 rules:
-  unused-workflow-input: error
-  fail-fast-action-inputs: error
-  mutable-runner-label: error
+  # Style only.
+  require-shell: off
+  require-expression-wrapping: off
+  # actionlint 1.7.12 rejects the $/... syntax. .zizmor.yml turns it off too.
+  self-repository: off
+  # Reads the branches of the clone, and a CI checkout has only one.
+  unmatched-branch-filter: off
+  # Same wait as Dependabot's cooldown.
+  action-release-cooldown:
+    days: 7
+
+config-secrets: [BIOTOOLS_TOKEN]
+config-variables: []
+
+# Checks that the ruleset on master requires. The matrix jobs of ci.yml and
+# codeql.yml are missing because arbitre cannot resolve their names.
+required-checks:
+  - name: lint
+    branches: [master]
+  - name: link-check
+    branches: [master]
+  - name: Coverage (slipcover)
+    branches: [master]
+  - name: Package smoke (sdist + wheel import)
+    branches: [master]
+  - name: vuln-scan
+    branches: [master]

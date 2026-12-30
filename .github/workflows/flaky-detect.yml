@@ -86,7 +86,7 @@ jobs:
   flake-summary:
     name: flake-summary
     needs: rotate-seeds
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

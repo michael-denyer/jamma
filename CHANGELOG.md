@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Hypothesis ignored them because it generates the same inputs on every CI run.
 - `flaky-detect.yml` runs the seeds you pass to a manual run. It used to ignore
   them.
+- `flaky-detect.yml` no longer opens a flaky-test issue when someone cancels the
+  run.
 - Two CI steps fail when a command inside a pipeline fails, and the sanitizer
   workflow fails when a log it should upload is missing.
 

@@ -48,12 +48,10 @@ jobs:
           SEEDS: ${{ inputs.seeds }}
         run: |
           set -euo pipefail
-          if [ -n "$SEEDS" ]; then
-            echo "seeds=[$SEEDS]" >> "$GITHUB_OUTPUT"
-          else
-            seeds=$(python3 -c 'import secrets; print([secrets.randbelow(2**32) for _ in range(10)])')
-            echo "seeds=$seeds" >> "$GITHUB_OUTPUT"
+          if [ -z "$SEEDS" ]; then
+            SEEDS=$(python3 -c 'import secrets; print(*(secrets.randbelow(2**32) for _ in range(10)), sep=",")')
           fi
+          echo "seeds=[$SEEDS]" >> "$GITHUB_OUTPUT"
 
   rotate-seeds:
     name: rotate-seeds

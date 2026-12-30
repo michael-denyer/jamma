@@ -8,8 +8,9 @@ rules:
   require-expression-wrapping: off
   # actionlint 1.7.12 rejects the $/... syntax. .zizmor.yml turns it off too.
   self-repository: off
-  # Reads the branches of the clone, and a CI checkout has only one.
-  unmatched-branch-filter: off
+  # Allow main beside master. A filter that misses master is still an error.
+  unmatched-branch-filter:
+    pedantic: false
   # Same wait as Dependabot's cooldown.
   action-release-cooldown:
     days: 7

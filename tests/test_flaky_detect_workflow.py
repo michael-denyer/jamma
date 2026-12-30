@@ -40,7 +40,6 @@ def jobs() -> dict:
 def _pick_seeds(jobs: dict, requested: str, output: Path) -> list[int]:
     """Run the workflow's own seed script and return the seeds it outputs."""
     (step,) = jobs["pick-seeds"]["steps"]
-    output.write_text("")
     subprocess.run(
         ["bash", "-c", step["run"]],
         env={**os.environ, "SEEDS": requested, "GITHUB_OUTPUT": str(output)},
@@ -75,12 +74,11 @@ def _drawn_under_ci(jobs: dict, seed: int, probe: Path) -> str:
         for word in shlex.split(run)
         if word.startswith("--hypothesis")
     ]
+    command = [sys.executable, "-m", "pytest", str(probe), *options]
+    command += ["-s", "-c", os.devnull, f"--rootdir={probe.parent}"]
+    command += ["-p", "tests.conftest", "-p", "no:randomly", "-p", "no:cacheprovider"]
     result = subprocess.run(
-        [
-            *(sys.executable, "-m", "pytest", str(probe), "-s", "-c", os.devnull),
-            *("-p", "tests.conftest", "-p", "no:randomly", "-p", "no:cacheprovider"),
-            *(f"--rootdir={probe.parent}", *options),
-        ],
+        command,
         cwd=_REPO_ROOT,
         env={**os.environ, "CI": "true"},
         capture_output=True,

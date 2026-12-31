@@ -98,3 +98,15 @@ def test_property_tests_draw_different_inputs_for_each_seed(jobs, tmp_path):
         )
     assert first == repeat
     assert first != other
+
+
+def test_a_cancelled_run_files_no_issue(jobs):
+    """Cancelling the run skips the issue job; any other unsuccessful result files one.
+
+    The step does not test for `failure` alone, so that a seed job stopped by its
+    timeout is still reported.
+    """
+    summary = jobs["flake-summary"]
+    (issue_step,) = [step for step in summary["steps"] if "triage" in step["uses"]]
+    assert summary["if"] == "${{ !cancelled() }}"
+    assert issue_step["if"] == "needs.rotate-seeds.result != 'success'"

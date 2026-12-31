@@ -450,20 +450,22 @@ class TestEighReconstructionAtScale:
     check alone would catch.
     """
 
-    @pytest.mark.parametrize(
-        ("N", "seed", "ortho_tol"),
-        [
-            (100, 5001, 1e-12),
-            pytest.param(500, 5002, 1e-8, marks=pytest.mark.slow),
-        ],
-    )
-    def test_recon_and_ortho(self, N: int, seed: int, ortho_tol: float) -> None:
-        """Reconstruction < 1e-8 and orthogonality < ortho_tol.
+    def test_recon_and_ortho(self) -> None:
+        """Orthogonality holds to 1e-12 at N=100."""
+        self._check_recon_and_ortho(N=100, seed=5001, ortho_tol=1e-12)
 
-        Orthogonality tolerance loosens from 1e-12 at N=100 to 1e-8 at
-        N=500, because the error grows with N and this bound must hold for
-        the NumPy fallback too.
+    @pytest.mark.slow
+    def test_recon_and_ortho_large(self) -> None:
+        """Orthogonality holds to 1e-8 at N=500.
+
+        The bound is looser than at N=100 because the error grows with N and
+        it must hold for the NumPy fallback too.
         """
+        self._check_recon_and_ortho(N=500, seed=5002, ortho_tol=1e-8)
+
+    @staticmethod
+    def _check_recon_and_ortho(N: int, seed: int, ortho_tol: float) -> None:
+        """Assert reconstruction < 1e-8 and orthogonality < ortho_tol."""
         rng = np.random.default_rng(seed)
         K = _random_spd(N, rng)
         K_copy = K.copy()
